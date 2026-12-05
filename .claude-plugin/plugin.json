@@ -1,0 +1,1 @@
+{ "name": "mage-rpg", "version": "0.2.0", "description": "Mini-RPG pixel art : un mage-codeur parcourt une carte infinie au rythme des actions de Claude, affronte un dragon à chaque réponse et garde son butin d'une session à l'autre.", "types": "./types/index.d.ts" }
