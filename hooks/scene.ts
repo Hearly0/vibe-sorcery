@@ -1,29 +1,116 @@
 import type { Cast, Foe, Fx, MapEvent, Quest } from '../types'
 import { fr, gearById, heroMax, rnd, shortTool, spellById } from './game'
 
-// ── Pixel helpers ────────────────────────────────────────────────────────────
+// ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
+//
+// A material is either one fixed colour, or a ramp [light, base, shadow]: the
+// light falls from the top left, so a pixel with nothing above or to its left
+// is lit, one with nothing below or to its right is in shadow, and a pixel
+// under another material is in that material's cast shadow.
 
-type Palette = Record<string, string>
+type Ramp = readonly [string, string, string]
+type Mat = string | Ramp
+type Mats = Record<string, Mat>
 
-function px(rows: readonly string[], pal: Palette, ox: number, oy: number, s: number, flip = false): string {
-  let out = ''
-  rows.forEach((raw, y) => {
-    const r = flip ? raw.split('').reverse().join('') : raw
+const OUTLINE = '#120a18'
+const cache = new Map<string, string>()
+
+function grid(rows: readonly string[], flip: boolean): string[][] {
+  const w = Math.max(...rows.map(r => r.length))
+  return rows.map(r => {
+    const a = r.padEnd(w, '.').split('')
+    return flip ? a.reverse() : a
+  })
+}
+
+/** Lays `top` over `base` at (dx, dy); '.' in `top` lets the base show through. */
+function overlay(base: readonly string[], top: readonly string[], dx = 0, dy = 0): string[] {
+  const out = base.map(r => r.split(''))
+  top.forEach((r, y) => {
+    while (out.length <= y + dy) out.push([])
+    const row = out[y + dy]
+    if (!row) return
+    r.split('').forEach((c, x) => {
+      if (c === '.') return
+      while (row.length < x + dx) row.push('.')
+      row[x + dx] = c
+    })
+  })
+  return out.map(r => r.join(''))
+}
+
+function colours(rows: readonly string[], mats: Mats, flip: boolean, outline: boolean): (string | null)[][] {
+  const g = grid(rows, flip)
+  const h = g.length
+  const w = g[0]?.length ?? 0
+  const at = (x: number, y: number) => g[y]?.[x] ?? '.'
+  const solid = (c: string) => c !== '.' && mats[c] !== undefined
+  const pad = outline ? 1 : 0
+  const out: (string | null)[][] = Array.from({ length: h + 2 * pad }, () => Array<string | null>(w + 2 * pad).fill(null))
+  for (let y = -pad; y < h + pad; y++) {
+    for (let x = -pad; x < w + pad; x++) {
+      const c = at(x, y)
+      const row = out[y + pad] as (string | null)[]
+      if (!solid(c)) {
+        if (outline && (solid(at(x - 1, y)) || solid(at(x + 1, y)) || solid(at(x, y - 1)) || solid(at(x, y + 1)))) row[x + pad] = OUTLINE
+        continue
+      }
+      const m = mats[c] as Mat
+      if (typeof m === 'string') {
+        row[x + pad] = m
+        continue
+      }
+      const up = at(x, y - 1)
+      let col = m[1]
+      if (!solid(at(x, y + 1)) || !solid(at(x + 1, y))) col = m[2]
+      else if (!solid(up) || !solid(at(x - 1, y))) col = m[0]
+      else if (up !== c && typeof mats[up] !== 'string') col = m[2]
+      row[x + pad] = col
+    }
+  }
+  return out
+}
+
+const n2 = (v: number) => +v.toFixed(2)
+
+/** One path per colour: each run of same-coloured cells in a row is a small closed box. */
+function rects(cells: (string | null)[][], p: number, ox: number, oy: number, white: boolean): string {
+  const paths = new Map<string, string>()
+  cells.forEach((row, y) => {
     let x = 0
-    while (x < r.length) {
-      const c = r[x] ?? '.'
-      const fill = pal[c]
-      if (c === '.' || !fill) {
+    while (x < row.length) {
+      const c = row[x]
+      if (!c) {
         x++
         continue
       }
       let w = 1
-      while (x + w < r.length && r[x + w] === c) w++
-      out += `<rect x="${ox + x * s}" y="${oy + y * s}" width="${w * s}" height="${s}" fill="${fill}"/>`
+      while (x + w < row.length && row[x + w] === c) w++
+      const k = white ? '#ffffff' : c
+      paths.set(k, (paths.get(k) ?? '') + `M${n2(ox + x * p)} ${n2(oy + y * p)}h${n2(w * p)}v${p}h-${n2(w * p)}z`)
       x += w
     }
   })
-  return out
+  let s = ''
+  for (const [c, d] of paths) s += `<path d="${d}" fill="${c}"/>`
+  return s
+}
+
+type SpriteOpts = { flip?: boolean; outline?: boolean; white?: boolean }
+
+/** A sprite drawn with its top-left grid cell at the origin (the outline sits one pixel outside). */
+function sprite(key: string, rows: readonly string[], mats: Mats, p: number, o: SpriteOpts = {}): string {
+  const id = `${key}|${p}|${o.flip ? 1 : 0}|${o.outline === false ? 0 : 1}|${o.white ? 1 : 0}`
+  const hit = cache.get(id)
+  if (hit !== undefined) return hit
+  const outline = o.outline !== false
+  const s = rects(colours(rows, mats, !!o.flip, outline), p, outline ? -p : 0, outline ? -p : 0, !!o.white)
+  cache.set(id, s)
+  return s
+}
+
+function at(x: number, y: number, inner: string): string {
+  return `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)})">${inner}</g>`
 }
 
 export function esc(s: string): string {
@@ -45,100 +132,354 @@ function once(name: string, dur: number, delay: number, timing = 'ease-out'): st
   return `animation:${name} ${Math.max(0.01, dur).toFixed(2)}s ${delay.toFixed(2)}s ${timing} both`
 }
 
-// ── Sprites (all original) ───────────────────────────────────────────────────
+// ── Palettes ─────────────────────────────────────────────────────────────────
 
-const HERO_BODY = [
-  '....SSSS....',
-  '...SSSSSS...',
-  '...SESSES...',
-  '...SSSSSS...',
-  '....SSSS....',
-  '...RRRRRR...',
-  '..RRRRRRRR..',
-  '.SRRRRRRRRS.',
-  '..RRBBBBRR..',
-  '..RRRRRRRR..',
-  '..RrRRRRrR..',
-  '.RRRRRRRRRR.',
+const SKIN: Ramp = ['#ffe0c2', '#f1c9a5', '#c4906c']
+const BEARD: Ramp = ['#ffffff', '#d9dce8', '#9aa0b8']
+const GOLD: Ramp = ['#ffe9a0', '#f2c14e', '#a8741f']
+const WOOD: Ramp = ['#c99258', '#8a5a2b', '#55351a']
+const BOOT: Ramp = ['#6e4c38', '#4a3226', '#2b1d16']
+const GEM: Ramp = ['#d6ffff', '#4fd8ff', '#1f7fbf']
+const ROBE_BLUE: Ramp = ['#6f9be0', '#3e62a0', '#263c66']
+const SLEEVE_BLUE: Ramp = ['#5a84c8', '#33548c', '#1f3256']
+const ROBE_PURPLE: Ramp = ['#9a72d8', '#5c3590', '#371e5c']
+const SLEEVE_PURPLE: Ramp = ['#8460c4', '#4d2b7c', '#2c174a']
+
+// ── The hero (26 × 32 cells of 2 px) ─────────────────────────────────────────
+
+const P = 2
+const HERO_BASE = [
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '..........HHHHH',
+  '........HHHHHHHHH',
+  '.......HHHHHHHHHHH',
+  '......HHHHHHHKKKKHH',
+  '......HHHHHHKKKKKKH',
+  '.....HHHHHHKKKKeKKK',
+  '.....HHHHHHKKKKKKKKK',
+  '.....HHHHHHHWKKKKKK',
+  '.....HHHHHHWWWWWWWW',
+  '......HHHHWWWWWWWWW',
+  '......RRRRWWWWWWWWRR',
+  '.....RRRRRRWWWWWWSSSS',
+  '.....RRRRRRRWWWWSSSSShh',
+  '....RRRRRRRRRWWRRRSSShh',
+  '....RRRRRRRRRRRRRRRR',
+  '....RRRRRRRRRyyyyyRR',
+  '....RRRRRRRRRRRRRRRR',
+  '...RRRRRRRRRRRRRRRRRR',
+  '...RRRRRRRRRRRRRRRRRR',
+  '..RRRRRRRRRRRRRRRRRRRR',
+  '..tttttttttttttttttttt',
 ]
-const LEGS_APART = ['..FF....FF..', '.FF......FF.']
-const LEGS_TOGETHER = ['....FFFF....', '...FF..FF...']
-const HOOD = ['...HHHHHH...', '..HHHHHHHH..', '..HH....HH..', '..H......H..']
-const WIZARD_HAT = [
-  '.......Y....',
-  '......PP....',
-  '.....PPP....',
-  '....PPPP....',
-  '...PPPPPP...',
-  '..PPPPPPPP..',
-  '.GGGGGGGGGG.',
+const LEGS_APART = ['.....FFFF.......FFFF', '....FFFFF.......FFFFF']
+const LEGS_TOGETHER = ['.........FFF.FFF', '........FFFF.FFFF']
+const HANDS = ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '.....................hh', '.....................hh']
+const STAFF = ['...cc', '..cCCc', '.wcCCcw', '.w.cc.w', '.ww..ww', '..wwww', '...ww']
+const WAND = ['.c', 'cCc', '.w', '.w', '.w', '.w', '.w', '.w']
+const HAT = [
+  '....PP',
+  '.....PPP',
+  '......PPP',
+  '.......PPPP',
+  '........PPPP',
+  '........PPPPP',
+  '.......PPPPPPP',
+  '.......PPPYPPPP',
+  '......PPPYYYPPPP',
+  '......PPPPYPPPPPP',
+  '.....yyyyyyyyyyyyy',
+  '....PPPPPPPPPPPPPPPPPP',
+]
+const CAPE = [
+  '......QQ',
+  '.....QQQ',
+  '....QQQQ',
+  '....QQQQ',
+  '...QQQQ',
+  '...QQQQ',
+  '..QQQQQ',
+  '..QQQQ',
+  '.QQQQ',
+  '.QQQQ',
+  '..QQ',
+  '...Q',
 ]
 
-const FOES: Record<Foe, { rows: string[]; pal: Palette; fly?: boolean; s: number }> = {
+/** Builds the hero's grid for this gear and leg frame. */
+function heroRows(gear: readonly string[], legs: readonly string[]): string[] {
+  const has = (id: string) => gear.includes(id)
+  let rows = HERO_BASE.slice()
+  if (has('chapeau')) {
+    // no hood under the hat: long grey hair instead
+    rows = rows.map((r, y) => (y < 12 ? '' : r.replace(/H/g, 'W')))
+    rows = overlay(rows, HAT)
+    if (has('couronne')) rows = overlay(rows, ['YgYgYgYgYgYgY'], 5, 10)
+  } else if (has('couronne')) {
+    rows = overlay(rows, ['Y.Y.Y', 'YgYgY'], 10, 7)
+  }
+  rows = overlay(rows, legs, 0, 30)
+  if (has('amulette')) rows = overlay(rows, ['aa', 'aa'], 12, 20)
+  rows = has('baton') ? overlay(rows, STAFF.concat(Array(24).fill('...ww')), 18, 0) : overlay(rows, WAND, 20, 16)
+  rows = overlay(rows, HANDS)
+  if (has('cape')) {
+    // the cape hangs behind: only where nothing else is drawn
+    const cape = overlay(Array(32).fill(''), CAPE, 0, 18)
+    rows = rows.map((r, y) => {
+      const c = cape[y] ?? ''
+      const w = Math.max(r.length, c.length)
+      let out = ''
+      for (let x = 0; x < w; x++) out += r[x] && r[x] !== '.' ? r[x] : c[x] && c[x] !== '.' ? c[x] : '.'
+      return out
+    })
+  }
+  return rows
+}
+
+function heroMats(gear: readonly string[]): Mats {
+  const cape = gear.includes('cape')
+  return {
+    H: cape ? ROBE_PURPLE : ROBE_BLUE,
+    R: cape ? ROBE_PURPLE : ROBE_BLUE,
+    S: cape ? SLEEVE_PURPLE : SLEEVE_BLUE,
+    K: SKIN,
+    h: SKIN,
+    e: '#1b1b2a',
+    W: BEARD,
+    y: GOLD,
+    t: GOLD,
+    F: BOOT,
+    w: WOOD,
+    c: GEM,
+    C: '#ffffff',
+    P: ['#8f72e6', '#5b3fa8', '#36226a'],
+    Y: ['#fff6b8', '#ffe45c', '#d29a1c'],
+    g: '#ff3c5a',
+    Q: ['#d0609e', '#8a2f8f', '#561a5c'],
+    a: ['#e0ffff', '#7df9ff', '#2a9cc0'],
+  }
+}
+
+// ── Monsters (2 px cells, facing left toward the hero) ──────────────────────
+
+type FoeArt = { rows: string[]; mats: Mats; fly?: boolean; p?: number }
+const FOES: Record<Foe, FoeArt> = {
   slime: {
-    rows: ['...SSSS...', '..SSSSSS..', '.SSESSESS.', '.SSSSSSSS.', 'SSSSSSSSSS', 'SSSSSSSSSS', '.S.SS.SS.S'],
-    pal: { S: '#4fd18b', E: '#0d1b14' },
-    s: 3,
+    rows: [
+      '.......SSSS',
+      '.....SSSSSSSS',
+      '....SSSSSSSSSS',
+      '...SSwwSSSSSSSS',
+      '..SSwwSSSSSSSSSS',
+      '..SSwSSSSSSSSSSS',
+      '.SSSSSSSSSSSSSSSS',
+      '.SSSeeSSSSeeSSSSS',
+      '.SSSeESSSSeESSSSS',
+      'SSSSSSSSSSSSSSSSSS',
+      'SSSSSSmmmmSSSSSSSS',
+      'SSSSSSSSSSSSSSSSSS',
+      '.SSSSSSSSSSSSSSSS',
+      '..SS.SSSSS.SSSSS',
+    ],
+    mats: { S: ['#8af0b4', '#3fbf7a', '#1f7a4a'], w: '#d8ffe8', e: '#0d1b14', E: '#ffffff', m: '#0f3a24' },
   },
   bat: {
-    rows: ['B........B', 'BB..BB..BB', 'BBBBBBBBBB', '.BBBEEBBB.', '..BB..BB..'],
-    pal: { B: '#8b6bd6', E: '#ffdf6b' },
+    rows: [
+      'w.....................w',
+      'ww.........b...b.....ww',
+      'www........bbbbb....www',
+      'wwww......bbbbbbb..wwww',
+      'wwwwww...bbebbbebwwwwww',
+      'wwwwwwwwwbbbbbbbbwwwwww',
+      '.wwwwwwwwbbfbbfbbwwwww',
+      '..www.wwwwbbbbbwwww.ww',
+      '.........w.bbb.w',
+      '............b',
+    ],
+    mats: { w: ['#7a5cc0', '#4e3690', '#2e1f5c'], b: ['#b49ae8', '#8b6bd6', '#5a42a0'], e: '#ffdf6b', f: '#ffffff' },
     fly: true,
-    s: 3,
   },
   bug: {
-    rows: ['..A....A..', '...A..A...', '..BBBBBB..', '.BEBBBBEB.', 'BBBBBBBBBB', '.BBBBBBBB.', 'B.B.BB.B.B'],
-    pal: { A: '#f2c14e', B: '#e0525e', E: '#fff6d5' },
-    s: 3,
+    rows: [
+      '..a',
+      '...a',
+      '....a.......SSS',
+      '...HHH...SSSSSSSS',
+      '..HHHHH.SSwwSSSSSSS',
+      '.HeHHHHSSwSSSlSSSSSS',
+      '.HHHHHHSSSSSSlSSSSSSS',
+      'HHHHHHHSSSSSSlSSSSSSS',
+      '.mmHHHHSSSSSSlSSSSSSS',
+      '..HHHHHSSSSSSlSSSSSS',
+      '.....SSSSSSSSlSSSSSS',
+      '......SSSSSSSSSSSSS',
+      '......L.L..L.L..L.L',
+      '.....L..L..L..L.L..L',
+    ],
+    mats: { a: '#f2c14e', H: ['#5a5470', '#3a3450', '#221d33'], S: ['#ff8a7a', '#e0525e', '#982a3a'], w: '#ffd6cf', l: '#6a1a26', e: '#fff6d5', m: '#f2c14e', L: '#2a2238' },
   },
   ghost: {
-    rows: ['..GGGGGG..', '.GGGGGGGG.', 'GGEGGGGEGG', 'GGGGGGGGGG', 'GGGGGGGGGG', 'GGGGGGGGGG', 'G.GG.GG.GG'],
-    pal: { G: '#cfe8ff', E: '#2a3350' },
+    rows: [
+      '.....GGGGGG',
+      '...GGGGGGGGGG',
+      '..GGGGGGGGGGGG',
+      '.GGGGGGGGGGGGGG',
+      '.GGeeGGGeeGGGGG',
+      'GGGeeGGGeeGGGGGG',
+      'GGGGGGGGGGGGGGGG',
+      'GGGGGmmmGGGGGGGG',
+      'GGGGmmmmmGGGGGGG',
+      'GGGGGmmmGGGGGGGG',
+      'GGGGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGGGGG',
+      'GGGGGGGGGGGGGGGG',
+      'GG.GGGG..GGGG.GG',
+      'G...GG....GG...G',
+    ],
+    mats: { G: ['#ffffff', '#cfe8ff', '#86a8d8'], e: '#2a3350', m: '#3a4670' },
     fly: true,
-    s: 3,
   },
   golem: {
-    rows: ['..KKKKKK..', '.KKKKKKKK.', '.KEKKKKEK.', 'KKKKKKKKKK', 'KK.KKKK.KK', 'KK.KKKK.KK', '..KK..KK..'],
-    pal: { K: '#9aa3b5', E: '#ff7a59' },
-    s: 4,
+    rows: [
+      '......ggKKgg',
+      '.....KKKKKKKK',
+      '.....KKeeKKeeK',
+      '.....KKKKKKKKK',
+      '......KKmmmmK',
+      '..ggKKKKKKKKKKKgg',
+      '.KKKKKKKKKKKKKKKKK',
+      'KKKK.KKKKKKKKKK.KKKK',
+      'KKKK.KKKKvvKKKK.KKKK',
+      'KKKK.KKKKvvKKKK.KKKK',
+      'KKK..KKKKKKKKKK..KKK',
+      'KKK..KKKKKKKKKK..KKK',
+      'kkk..KKKK..KKKK..kkk',
+      '.....KKKK..KKKK',
+      '....KKKKK..KKKKK',
+    ],
+    mats: { K: ['#c8cede', '#9aa3b5', '#5f6880'], k: '#5f6880', g: ['#8ad06a', '#4f9a3a', '#2f6a24'], e: '#ff7a59', m: '#3a3f52', v: '#7df9ff' },
+    p: 3,
   },
 }
 
-const CHEST = ['.WWWWWWWW.', 'WwwwwwwwwW', 'WWWWGGWWWW', 'WwwwGGwwwW', 'WwwwwwwwwW', 'WWWWWWWWWW']
-const CHEST_PAL = { W: '#7a4a24', w: '#a8693a', G: '#f2c14e' }
-const SHRINE = ['..YY..', '.YYYY.', 'YYYYYY', '.SSSS.', '.SSSS.', '.SSSS.', 'SSSSSS', 'SSSSSS']
-const SHRINE_PAL = { Y: '#ffd76b', S: '#6b7393' }
-const CRYSTAL = ['..C..', '.CcC.', 'CcccC', '.CcC.', '..C..']
-const CRYSTAL_PAL = { C: '#b18cff', c: '#e9dcff' }
-const COIN = ['.YYY.', 'YYoYY', 'YoYoY', 'YYoYY', '.YYY.']
-const COIN_PAL = { Y: '#f2c14e', o: '#b8862b' }
-const POTION = ['.cc.', '.gg.', 'rrrr', 'rRrr', 'rrrr', '.rr.']
-const POTION_PAL = { c: '#c9a27a', g: '#cfe8ff', r: '#e0405e', R: '#ff9aae' }
-const BOOK = ['BBBBBB', 'BppppB', 'BpBBpB', 'BppppB', 'BpBBpB', 'BppppB', 'BBBBBB']
-const BOOK_PAL = { B: '#3d7bd9', p: '#e9f0ff' }
+// ── Objects ─────────────────────────────────────────────────────────────────
+
+const CHEST = [
+  '..MMMMMMMMMMMM',
+  '.MwwwwwwwwwwwwM',
+  'MwwwwwwwwwwwwwwM',
+  'MwwwwwwwwwwwwwwM',
+  'MMMMMMMLLMMMMMMM',
+  'MwwwwwwLLwwwwwwM',
+  'MwwwwwwwwwwwwwwM',
+  'MwwwwwwwwwwwwwwM',
+  'MwwwwwwwwwwwwwwM',
+  'MMMMMMMMMMMMMMMM',
+]
+const CHEST_MATS: Mats = { M: GOLD, w: WOOD, L: '#fff2b0' }
+const SHRINE = [
+  '.....YY',
+  '....YYYY',
+  '....YfYY',
+  '.....YY',
+  '...SSSSSSSS',
+  '....SSSSSS',
+  '....SsSSsS',
+  '....SSSSSS',
+  '....SSSSSS',
+  '....SsSSsS',
+  '....SSSSSS',
+  '....SSSSSS',
+  '...SSSSSSSS',
+  '..SSSSSSSSSS',
+]
+const SHRINE_MATS: Mats = { Y: ['#fff3b0', '#ffc94a', '#e07a1c'], f: '#ffffff', S: ['#9aa2c0', '#6b7393', '#434a66'], s: '#2e3350' }
+const CRYSTAL = ['....C', '...CCC', '..CcCCC', '.CccCCCC', 'CccCCCCCC', '.CcCCCCC', '..CCCCC', '...CCC', '....C']
+const CRYSTAL_MATS: Mats = { C: ['#e9dcff', '#b18cff', '#6a4cc0'], c: '#ffffff' }
+const COIN = ['..YYY', '.YyyYY', 'YyYYoYY', 'YyYYoYY', 'YYYYoYY', '.YYooY', '..YYY']
+const COIN_MATS: Mats = { Y: GOLD, y: '#fff6c8', o: '#a8741f' }
+const POTION = ['..cc', '..cc', '.gggg', 'rrrrrr', 'rRrrrr', 'rRrrrr', 'rrrrrr', '.rrrr']
+const POTION_MATS: Mats = { c: WOOD, g: ['#ffffff', '#cfe8ff', '#8aa8c8'], r: ['#ff8aa0', '#e0405e', '#9a1f3a'], R: '#ffd0da' }
+const BOOK = ['BBBBBBBB', 'BppppppB', 'BpBBBBpB', 'BppppppB', 'BpBBBpB', 'BppppppB', 'BBBBBBBB']
+const BOOK_MATS: Mats = { B: ['#6aa0ff', '#3d7bd9', '#24509a'], p: '#f0f4ff' }
+
+// spell projectiles
+const ORB = ['..OO', '.OooO', 'OoWWoO', 'OoWWoO', '.OooO', '..OO']
+const ORB_MATS: Mats = { O: '#2fb8e8', o: '#7df9ff', W: '#ffffff' }
+const FIREBALL = ['......rr', '...rrrooy', '.rrooyyyWy', 'rrooyyWWWy', '.rrooyyyWy', '...rrrooy', '......rr']
+const FIRE_MATS: Mats = { r: '#d8361e', o: '#ff8a2a', y: '#ffd24a', W: '#fff8d0' }
+const SHARD = ['......ii', '..iiiiIIi', 'iiiiIIIIIW', '..iiiiIIi', '......ii']
+const SHARD_MATS: Mats = { i: '#6fc4ff', I: '#cfefff', W: '#ffffff' }
+const METEOR = ['......oo', '....ooyyo', '..ooyyWWyR', 'ooyyyWWWRR', '..ooyyRRRR', '....ooRRR', '.......R']
+const METEOR_MATS: Mats = { o: '#ff8a2a', y: '#ffd24a', W: '#fff8d0', R: '#7a3a2a' }
+const VOID = ['..VVVV', '.VvvvvV', 'VvkkkkvV', 'VvkkkkvV', 'VvkkkkvV', '.VvvvvV', '..VVVV']
+const VOID_MATS: Mats = { V: '#b18cff', v: '#5b2a9a', k: '#05010d' }
+const FLAME = ['....yy', '..yyyoo', '.yWWyoor', 'yWWWyoorr', '.yWWyoor', '..yyyoo', '....yy']
 
 const DRAGON = [
-  '......W..W....................',
-  '.....WW..WW...................',
-  '....WWWWWWWW..........DD......',
-  '...WWWWWWWWWW........DDDD.....',
-  '..WWWWWWWWWWWW......DDEDDDD...',
-  '.WWWWW..WWWWWW.....DDDDDDDDDD.',
-  'WWWW......WWWW....DDDDDDDTTTT.',
-  'WW.........WWW...DDDDDD.......',
-  '.............WW.DDDDDD........',
-  '...........DDDDDDDDDD.........',
-  '........DDDDDDDDDDDD..........',
-  '......DDDDDDDDDDDDDD..........',
-  '....DDDDDDBBBBBDDDDD..........',
-  '...DDDDDDBBBBBBBDDDD..........',
-  '..DDD.DDDBBBBBBBDDD...........',
-  '.DDD..DDDDBBBBBDDD............',
-  'DD....DDD.DDDD.DDD............',
-  'D.....DD...DD...DD............',
-  '......CC...CC...CC............',
+  '...............HH',
+  '.............HH......HH...........wwww',
+  '............HH....HHHHH..........Wwwwwww',
+  '...........HH...HHHH............WwwwwwWWwww',
+  '..........HH...HHH.............WWwWwWwWWWWwww',
+  '..........HH..HHH.............WWWwWwWWwWWWWWWwww',
+  '.........HHDDHHH.............WWWwwWwWWwwWWWWWWWwww',
+  '.......DDHHDDHHDD............WWWwWWwWWWwWWWWWWWWWWwww',
+  '...DDDDDDDDDDDDDDD...........WWWwWWwWWWWwWWWWWWWWWWWwww',
+  '..DDDDDDDDEEDDDDDD...........WWwwWWwwWWWwwWWWWWWWWWWWWWw',
+  '..DmDDDDDDDDDDDDDD..........WWWwWWWWwWWWWwWWWWWW.WWWWW',
+  '..DDDDDDDDDDDDDDDD..........WWWwWWWWwWWWWWwWWWW....WW',
+  '..DDDDDDDDDDDDDDDD..........WWwwWWWWwWWWWWwwWWW',
+  '..TmTmTmTmmmDDDDDD..........WWwWWWWWwWWW..WwWW',
+  '..mmmmmmmmmmDDDDDDHH........WWwWWWWWwWWW...WwW',
+  '...mmTmTmTmmDDDDDDHH........WwwWWWWWwWW.....Ww',
+  '....DDDDDDDDbDDDDDDD........WwWWWWWWwW',
+  '.....DDDDDDDbDDDDDDDHH......HwW.HWWWwW',
+  '............bDDDDDDDHHD.H..HHw.HH...Hw',
+  '............bBDDDDDDDDDHHDDDDDDDDD.HH.................H',
+  '.............BBDDDDDDDDDDDDDDDDDDDDD..................HH',
+  '.............BBbDDDDDDDDDDDDDDDDDDDDDD.HH............HHH',
+  '..............BbBDDDDDDDDDDDDDDDDDDDDDDHH............HHH',
+  '...............bBBDDDDDDDDDDDDDDDDDDDDDD.............HHH',
+  '................BBbDDDDDDDDDDDDDDDDDDDDD...HH.......HHHHH',
+  '.................BbBBDDDDDDDDDDDDDDDDDDDD..HH........HHHH',
+  '..................bBBbBDDDDDDDDDDDDDDDDDDL...........DHH',
+  '...................BBbBBDDDDDBbDDDDDDDDDDLL..........DDD',
+  '...................BBbBBDDDbBBbBBDDDDDDDDLLD........DDD',
+  '....................BbBBbBBbBBbBBbDDDDDDLLLDDD.....DDDD',
+  '....................BLLLLLBbBBbBBbBDDDDDLLLDDDDDDDDDDD',
+  '.....................LLLLLBbBBbBBbBDDDDLLLLDDDDDDDDDDD',
+  '.....................LLLLLBbBBbBBbDDDDLLLLLDDDDDDDDDD',
+  '.....................LLLLLBbBBbBBDDDLLLLLLDDDDDDDDDD',
+  '.....................LLLLLBbBBbDDD.LLLLLL.DDDDDDDD',
+  '.....................LLLLL..........LLLLL',
+  '.....................LLLLL..........LLLLL',
+  '...................LLLLLLL........LLLLLLLL',
+  '...................LLLLLLL........LLLLLLLL',
+  '...................C.C.C..........C.C.C.C',
 ]
-const DRAGON_PAL = { W: '#5b1d3a', D: '#b8323f', B: '#f0a04b', E: '#ffe45c', T: '#fff2e0', C: '#2b1020' }
+const DRAGON_MATS: Mats = {
+  W: ['#7a2a50', '#5b1d3a', '#3a1024'],
+  w: ['#d86a6a', '#a8404a', '#6a2030'],
+  D: ['#e85a5a', '#b8323f', '#7a1a28'],
+  B: ['#ffd08a', '#f0a04b', '#b86a24'],
+  H: ['#fff2e0', '#e0cdb0', '#a8906a'],
+  E: '#ffe45c',
+  T: '#fff2e0',
+  m: '#4a0a14',
+  C: '#2b1020',
+  L: ['#c8404a', '#962630', '#5e1420'],
+  b: '#c87a30',
+}
 
 // ── Scene constants ──────────────────────────────────────────────────────────
 
@@ -148,26 +489,27 @@ const GROUND = 214
 /** Ground speed in px per second: one 48px tile every half second. */
 const V = 96
 const STEP = 0.25
-const HX = 64
-const S = 3
-/** Top of the body; the feet end 2px into the grass. */
-const BODY_Y = GROUND + 2 - 14 * S
-const STAFF = { x: HX + 12 * S + 1, y: BODY_Y - 6 * S }
+const HX = 52
+/** Top of the hero's grid; the feet end 2px into the grass. */
+const HERO_Y = GROUND + 2 - 32 * P
+const HCX = HX + 26
+const STAFF_TIP = { x: HX + 44, y: HERO_Y + 4 }
+const WAND_TIP = { x: HX + 45, y: HERO_Y + 35 }
 
 const CSS = `
 text{font-family:ui-monospace,Menlo,monospace}
 .fb{transform-box:fill-box;transform-origin:center}
 @keyframes scroll48{to{transform:translateX(-48px)}}
-@keyframes scroll160{to{transform:translateX(-160px)}}
+@keyframes scroll240{to{transform:translateX(-240px)}}
 @keyframes scroll480{to{transform:translateX(-480px)}}
 @keyframes legA{0%,49.9%{opacity:1}50%,100%{opacity:0}}
 @keyframes legB{0%,49.9%{opacity:0}50%,100%{opacity:1}}
-@keyframes squash{0%{transform:scale(1.08,.9)}35%{transform:scale(1,1)}62%{transform:scale(.96,1.05)}100%{transform:scale(1.08,.9)}}
+@keyframes squash{0%{transform:scale(1.04,.95)}35%{transform:scale(1,1)}62%{transform:scale(.98,1.03)}100%{transform:scale(1.04,.95)}}
 @keyframes shadow{0%,100%{transform:scaleX(1.1)}60%{transform:scaleX(.9)}}
-@keyframes blink{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
 @keyframes glow{0%,100%{opacity:.35}50%{opacity:1}}
-@keyframes orbit{from{transform:rotate(0deg) translateX(26px) rotate(0deg)}to{transform:rotate(360deg) translateX(26px) rotate(-360deg)}}
-@keyframes fly{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@keyframes orbit{from{transform:rotate(0deg) translateX(30px) rotate(0deg)}to{transform:rotate(360deg) translateX(30px) rotate(-360deg)}}
+@keyframes fly{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes approach{from{transform:translateX(170px)}to{transform:translateX(0)}}
 @keyframes drift{to{transform:translateX(-30px)}}
 @keyframes slide{to{transform:translateX(var(--mx))}}
@@ -186,23 +528,25 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes loot{0%{opacity:0;transform:translate(0,0)}15%{opacity:1;transform:translate(0,-22px)}35%{transform:translate(0,0)}60%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--lx),var(--ly)) scale(.4)}}
 @keyframes pillar{0%{opacity:0;transform:scaleY(0)}30%{opacity:.9;transform:scaleY(1)}100%{opacity:0;transform:scaleY(1)}}
 @keyframes flash{0%,100%{opacity:0}35%,65%{opacity:1}}
-@keyframes fire{0%{opacity:0;transform:translateX(0) scale(.3)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(-180px) scale(1.3)}}
+@keyframes fire{0%{opacity:0;transform:translateX(0) scale(.5)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(-180px) scale(1.3)}}
 @keyframes shield{0%,62%,100%{opacity:0}72%,90%{opacity:.85}}
 @keyframes fall{0%{transform:translateY(0);opacity:1;filter:none}10%,30%,50%{filter:brightness(4)}20%,40%{filter:none}100%{transform:translateY(80px);opacity:0}}
 @keyframes rain{from{transform:translateY(-30px)}to{transform:translateY(290px)}}
 @keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
-@keyframes rise{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:translateY(0)}}
 `
 
 // ── Biomes: the region changes every three prompts ──────────────────────────
 
-type Biome = { name: string; far: string; grass: string; hi: string; dirt: string; speck: string; tree: 'oak' | 'pine' | 'cactus' | 'snow' }
+type Tree = 'oak' | 'pine' | 'cactus' | 'snow'
+type Biome = { name: string; far: Ramp; near: Ramp; cap: string; grass: Ramp; dirt: Ramp; tree: Tree; leaf: Ramp }
 const BIOMES: Biome[] = [
-  { name: 'Plaine', far: '#1a2350', grass: '#2f7a4a', hi: '#59c27a', dirt: '#3b2a22', speck: '#5a4033', tree: 'oak' },
-  { name: 'Forêt', far: '#142040', grass: '#1f5e3a', hi: '#3f9a5e', dirt: '#2a2018', speck: '#45321f', tree: 'pine' },
-  { name: 'Désert', far: '#3a2a50', grass: '#c9a24a', hi: '#e8c46a', dirt: '#8a6334', speck: '#a77b44', tree: 'cactus' },
-  { name: 'Toundra', far: '#26305a', grass: '#c8d6ea', hi: '#ffffff', dirt: '#6d7a98', speck: '#8b97b5', tree: 'snow' },
+  { name: 'Plaine', far: ['#3a4a86', '#2a3768', '#1f2a52'], near: ['#2c4a5e', '#213a4c', '#172a38'], cap: '#c8d4f0', grass: ['#7ad68a', '#3f9a56', '#24663a'], dirt: ['#5a4033', '#3b2a22', '#261a15'], tree: 'oak', leaf: ['#5ab86e', '#2f7f4a', '#1c5233'] },
+  { name: 'Forêt', far: ['#31407a', '#232f5e', '#192246'], near: ['#1f3d38', '#16302c', '#0f2220'], cap: '#b8c6e4', grass: ['#5ab06e', '#2a7046', '#18462c'], dirt: ['#45321f', '#2a2018', '#1a140f'], tree: 'pine', leaf: ['#3a8a5a', '#1d5a38', '#103a24'] },
+  { name: 'Désert', far: ['#7a5a8a', '#5a3f6e', '#3e2a52'], near: ['#a8704a', '#8a5638', '#5e3a26'], cap: '#e8c8b0', grass: ['#f4d488', '#d8ac58', '#a87c36'], dirt: ['#b0844a', '#8a6334', '#5e4222'], tree: 'cactus', leaf: ['#6ab05a', '#3d8a4a', '#25603a'] },
+  { name: 'Toundra', far: ['#5a6aa0', '#3e4c80', '#2a3560'], near: ['#6a7aa8', '#4e5c8a', '#36426a'], cap: '#ffffff', grass: ['#ffffff', '#d4e0f2', '#9aaccc'], dirt: ['#8b97b5', '#6d7a98', '#4a5470'], tree: 'snow', leaf: ['#3a7a62', '#1d5a48', '#103a30'] },
 ]
+const BOSS_BIOME: Biome = { name: 'Antre', far: ['#4a2a4a', '#2e1a34', '#201226'], near: ['#3a1a2a', '#26101e', '#180a14'], cap: '#ff6a2e', grass: ['#ff7a3a', '#a8321c', '#5a1a14'], dirt: ['#4a1a12', '#2a0e0b', '#180706'], tree: 'pine', leaf: ['#5a2020', '#3a1414', '#240a0a'] }
+
 export function biomeName(q: Quest): string {
   return biomeOf(q).name
 }
@@ -210,127 +554,274 @@ function biomeOf(q: Quest): Biome {
   return BIOMES[Math.floor(Math.max(0, q.run.prompt - 1) / 3) % BIOMES.length] ?? (BIOMES[0] as Biome)
 }
 
-function tree(kind: Biome['tree'], x: number, y: number, v: number): string {
-  if (kind === 'cactus') {
-    const rows = ['..G..', '..G.G', 'G.GGG', 'GGG..', '..G..', '..G..', '..G..']
-    return px(rows, { G: v ? '#2f6b3a' : '#3d8a4a' }, x, y - 21, 3)
-  }
-  if (kind === 'pine' || kind === 'snow') {
-    const rows = ['...P...', '..PPP..', '..PPP..', '.PPPPP.', '.PPPPP.', 'PPPPPPP', '...T...', '...T...']
-    const pal = kind === 'snow' ? { P: v ? '#e8f0ff' : '#cfdcf2', T: '#5a4a3a' } : { P: v ? '#16452c' : '#1d5a38', T: '#4a3424' }
-    return px(rows, pal, x, y - 24, 3)
-  }
-  const rows = ['.LLLL.', 'LLLLLL', 'LLLLLL', '.LLLL.', '..TT..', '..TT..']
-  return px(rows, { L: v ? '#2c6e45' : '#348152', T: '#5a3d26' }, x, y - 18, 3)
+const TREES: Record<Tree, string[]> = {
+  oak: [
+    '.....LLLLL',
+    '...LLLLLLLLL',
+    '..LLLLLlLLLLL',
+    '.LLLLlLLLLLLLL',
+    'LLLLLLLLLLlLLLL',
+    'LLlLLLLLLLLLLLL',
+    'LLLLLLLLlLLLLLL',
+    '.LLLLLLLLLLLLL',
+    '..LLLLLLLLLLL',
+    '....LLLTTLLL',
+    '.......TT',
+    '.......TT',
+    '.......TT',
+    '......TTTT',
+  ],
+  pine: [
+    '......L',
+    '.....LLL',
+    '....LLLLL',
+    '.....LLL',
+    '....LLLLL',
+    '...LLLLLLL',
+    '....LLLLL',
+    '...LLLLLLL',
+    '..LLLLLLLLL',
+    '...LLLLLLL',
+    '..LLLLLLLLL',
+    '.LLLLLLLLLLL',
+    'LLLLLLLLLLLLL',
+    '......T',
+    '......T',
+  ],
+  snow: [
+    '......N',
+    '.....NNN',
+    '....NLLLN',
+    '.....NNN',
+    '....NNLNN',
+    '...NLLLLLN',
+    '....NNNNN',
+    '...NNLLLNN',
+    '..NLLLLLLLN',
+    '...NNNNNNN',
+    '..NNLLLLLNN',
+    '.NLLLLLLLLLN',
+    'LLLLLLLLLLLLL',
+    '......T',
+    '......T',
+  ],
+  cactus: [
+    '....CC',
+    '...CCCC',
+    '...CCCC',
+    '...CCCC.CC',
+    'CC.CCCC.CC',
+    'CC.CCCC.CC',
+    'CC.CCCCCCC',
+    'CCCCCCCCC',
+    '.CCCCCC',
+    '...CCCC',
+    '...CCCC',
+    '...CCCC',
+    '...CCCC',
+  ],
 }
+const ROCK = ['..RRRR', '.RRrRRR', 'RRRRRRRR', 'RRRRRRRR']
+const BUSH = ['...LLL', '.LLLLLLL', 'LLLLLLLLLL', 'LLLLLLLLLL']
 
-function rock(x: number, y: number, c: string): string {
-  return px(['.RR.', 'RRRR'], { R: c }, x, y - 6, 3)
+function treeSprite(b: Biome, kind: Tree): string {
+  const mats: Mats = { L: b.leaf, l: b.leaf[2], T: WOOD, N: ['#ffffff', '#e4ecfa', '#a8b8d8'], C: b.leaf }
+  return sprite(`tree-${b.name}-${kind}`, TREES[kind], mats, P)
 }
 
 // ── The world: sky, parallax layers and ground, all endlessly scrolling ─────
 
-function defs(): string {
-  return `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1230"/><stop offset="1" stop-color="#2b3a6b"/></linearGradient>
-<linearGradient id="skyB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a0a12"/><stop offset="1" stop-color="#7a1f1f"/></linearGradient>
-<radialGradient id="orb"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#7df9ff"/><stop offset="1" stop-color="#7df9ff" stop-opacity="0"/></radialGradient>
-<radialGradient id="flame"><stop offset="0" stop-color="#fff3b0"/><stop offset=".45" stop-color="#ff9a3c"/><stop offset="1" stop-color="#ff3c2e" stop-opacity="0"/></radialGradient>
-<radialGradient id="voidG"><stop offset="0" stop-color="#05010d"/><stop offset=".55" stop-color="#5b2a9a"/><stop offset="1" stop-color="#b18cff" stop-opacity="0"/></radialGradient>
-<radialGradient id="aura"><stop offset="0" stop-color="#ffd76b" stop-opacity=".55"/><stop offset="1" stop-color="#ffd76b" stop-opacity="0"/></radialGradient>
-<linearGradient id="beamG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7df9ff" stop-opacity=".2"/><stop offset=".5" stop-color="#ffffff"/><stop offset="1" stop-color="#7df9ff" stop-opacity=".2"/></linearGradient></defs>`
+function defs(sky: readonly string[]): string {
+  let d = '<defs>'
+  // checker patterns that dither one sky band into the next
+  sky.forEach((c, i) => {
+    d += `<pattern id="dz${i}" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="${c}"/><rect x="2" y="2" width="2" height="2" fill="${c}"/></pattern>`
+  })
+  d += `<radialGradient id="glowC"><stop offset="0" stop-color="#7df9ff" stop-opacity=".7"/><stop offset="1" stop-color="#7df9ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowF"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".7"/><stop offset="1" stop-color="#ff3c2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowV"><stop offset="0" stop-color="#b18cff" stop-opacity=".7"/><stop offset="1" stop-color="#b18cff" stop-opacity="0"/></radialGradient>
+<radialGradient id="aura"><stop offset="0" stop-color="#ffd76b" stop-opacity=".5"/><stop offset="1" stop-color="#ffd76b" stop-opacity="0"/></radialGradient>`
+  return d + '</defs>'
 }
 
-function world(q: Quest, boss: boolean): string {
-  const at = q.at
-  const b = biomeOf(q)
-  let s = `<rect width="${W}" height="${H}" fill="url(#${boss ? 'skyB' : 'sky'})"/>`
-  for (let i = 0; i < 30; i++) {
-    const x = Math.floor(rnd(i) * W)
-    const y = 34 + Math.floor(rnd(i + 99) * 110)
-    s += `<rect x="${x}" y="${y}" width="2" height="2" fill="${boss ? '#ff8a5c' : '#e8ecff'}" style="${loop('blink', +(1.5 + rnd(i + 7) * 2.5).toFixed(2), at + i * 700, 'ease-in-out')}"/>`
-  }
-  if (!boss) s += px(['.MMM.', 'MMMMM', 'MMMMm', 'MMMmm', '.MMm.'], { M: '#f4f1d0', m: '#c9c49a' }, 404, 72, 5)
+const SKY_NIGHT = ['#0a0e2a', '#0e1436', '#131b44', '#192352', '#202c60', '#28366e', '#31417a']
+const SKY_BOSS = ['#0e0614', '#160a1e', '#200e28', '#2c1230', '#3a1634', '#4a1a34', '#5c2034']
 
-  // far mountains: one 160px tile, repeated, moving at 15 % of ground speed
-  const farCol = boss ? '#3d0f19' : b.far
-  let far = ''
-  for (let x = 0; x < W + 160; x += 160) {
-    far += `<polygon points="${x},${GROUND} ${x + 35},${GROUND - 62} ${x + 70},${GROUND}"/><polygon points="${x + 50},${GROUND} ${x + 92},${GROUND - 86} ${x + 134},${GROUND}"/><polygon points="${x + 115},${GROUND} ${x + 140},${GROUND - 48} ${x + 165},${GROUND}"/>`
-  }
-  s += `<g fill="${farCol}" style="${loop('scroll160', 160 / (V * 0.15), at)}">${far}</g>`
+function skyBands(cols: readonly string[]): string {
+  const top = 0
+  const bottom = GROUND - 30
+  const h = Math.ceil((bottom - top) / cols.length / 2) * 2
+  let s = `<rect width="${W}" height="${H}" fill="${cols[cols.length - 1]}"/>`
+  cols.forEach((c, i) => {
+    s += `<rect y="${top + i * h}" width="${W}" height="${h}" fill="${c}"/>`
+    if (i < cols.length - 1) s += `<rect y="${top + (i + 1) * h - 4}" width="${W}" height="4" fill="url(#dz${i + 1})"/>`
+  })
+  return s
+}
 
-  // mid layer: trees and rocks on a 480px tile, half the ground speed
-  let mid = `<rect x="0" y="${GROUND - 4}" width="${W * 2 + 10}" height="6" fill="${boss ? '#3a1210' : b.grass}" opacity=".55"/>`
-  const spots = [26, 98, 168, 236, 318, 400]
+const MOON_R = 11
+function moon(x: number, y: number): string {
+  const rows: string[] = []
+  for (let j = -MOON_R - 3; j <= MOON_R + 3; j++) {
+    let r = ''
+    for (let i = -MOON_R - 3; i <= MOON_R + 3; i++) {
+      const d = Math.hypot(i + 0.5, j + 0.5)
+      if (d <= MOON_R) {
+        const crater = Math.hypot(i + 4, j + 3) < 2.6 || Math.hypot(i - 4, j - 4) < 2 || Math.hypot(i - 2, j + 6) < 1.4
+        r += crater ? 'c' : Math.hypot(i - 3, j - 3) > MOON_R - 1 ? 'm' : 'M'
+      } else if (d <= MOON_R + 3 && (i + j) % 2 === 0) r += 'h'
+      else r += '.'
+    }
+    rows.push(r)
+  }
+  return at(x, y, sprite('moon', rows, { M: '#f6f2d4', m: '#cfc79a', c: '#dcd4a8', h: '#ffffff18' }, P, { outline: false }))
+}
+
+const CLOUD = ['......CCCC', '...CCCCCCCCC..CCC', '.CCCCCCCCCCCCCCCCCC', 'CCCCCCCCCCCCCCCCCCCCC', '.ccccccccccccccccccc']
+
+type Peak = readonly [number, number]
+const FAR_PEAKS: Peak[] = [[24, 72], [84, 100], [150, 78], [204, 92]]
+const NEAR_PEAKS: Peak[] = [[52, 44], [118, 56], [186, 40]]
+
+/**
+ * A stepped mountain range on a 240px tile (drawn three times to cover the scroll):
+ * lit on the left of each peak, in shadow on the right, snow on the peaks above `capAt`.
+ */
+function range(peaks: readonly Peak[], slope: number, ramp: Ramp, cap: string | null, capAt: number, floor: number): string {
+  const cw = 2
+  const paths = new Map<string, string>()
+  const put = (c: string, x: number, y: number, h: number) => {
+    if (h > 0) paths.set(c, (paths.get(c) ?? '') + `M${x} ${y}h${cw}v${h}h-${cw}z`)
+  }
+  for (let i = 0; i < 240 / cw; i++) {
+    const mid = i * cw + cw / 2
+    let h = floor
+    let lit = true
+    let top = 0
+    for (const [px, ph] of peaks) {
+      for (const off of [-240, 0, 240]) {
+        const v = ph - Math.abs(mid - (px + off)) * slope
+        if (v > h) {
+          h = v
+          lit = mid < px + off
+          top = ph
+        }
+      }
+    }
+    h = Math.round(h / 2) * 2
+    for (let copy = 0; copy < 3; copy++) {
+      const x = copy * 240 + i * cw
+      const y = GROUND - h
+      put(lit ? ramp[0] : ramp[1], x, y, h)
+      put(ramp[2], x, GROUND - Math.min(h, 14), Math.min(h, 14))
+      if (cap && top > capAt) {
+        const snow = h - (top - 16) + (i % 2) * 2
+        if (snow > 0) put(lit ? cap : ramp[0], x, y, Math.min(h, snow))
+      }
+    }
+  }
+  let s = ''
+  for (const [c, d] of paths) s += `<path d="${d}" fill="${c}"/>`
+  return s
+}
+
+function world(q: Quest, isBoss: boolean): string {
+  const at0 = q.at
+  const b = isBoss ? BOSS_BIOME : biomeOf(q)
+  let s = skyBands(isBoss ? SKY_BOSS : SKY_NIGHT)
+  // stars: single pixels, a few bigger crosses that twinkle
+  for (let i = 0; i < 46; i++) {
+    const x = Math.floor(rnd(i) * (W / 2)) * 2
+    const y = 6 + Math.floor(rnd(i + 99) * 60) * 2
+    const c = isBoss ? '#ff9a6a' : i % 5 === 0 ? '#ffe9a8' : '#e8ecff'
+    const anim = loop('blink', +(1.5 + rnd(i + 7) * 2.5).toFixed(2), at0 + i * 700, 'ease-in-out')
+    if (i % 9 === 0) s += `<g fill="${c}" style="${anim}"><rect x="${x}" y="${y - 2}" width="2" height="6"/><rect x="${x - 2}" y="${y}" width="6" height="2"/></g>`
+    else s += `<rect x="${x}" y="${y}" width="2" height="2" fill="${c}" style="${anim}"/>`
+  }
+  if (!isBoss) s += moon(392, 30)
+
+  // clouds: a 480px tile, very slow
+  if (!isBoss) {
+    const cl = sprite('cloud', CLOUD, { C: ['#4a5a96', '#3a4884', '#2e3a70'], c: '#2a3466' }, P, { outline: false })
+    s += `<g opacity=".8" style="${loop('scroll480', W / (V * 0.06), at0)}">${[30, 250, 510, 730].map((x, i) => at(x, 56 + (i % 2) * 34, cl)).join('')}</g>`
+  }
+
+  // two mountain ranges, 240px tiles at 12 % and 25 % of the ground speed
+  s += `<g style="${loop('scroll240', 240 / (V * 0.12), at0)}">${range(FAR_PEAKS, 1, b.far, b.cap, 80, 30)}</g>`
+  s += `<g style="${loop('scroll240', 240 / (V * 0.25), at0)}">${range(NEAR_PEAKS, 0.7, b.near, null, 999, 16)}</g>`
+
+  // mid layer: trees, bushes and rocks on a 480px tile, half the ground speed
+  let mid = ''
+  const spots = [20, 92, 160, 232, 312, 392]
   for (let copy = 0; copy < 2; copy++) {
     spots.forEach((x0, i) => {
       const x = x0 + copy * W
       const pick = rnd(i * 17 + 3)
-      mid += pick < 0.62 ? tree(b.tree, x, GROUND - 2, i % 2) : rock(x, GROUND - 2, boss ? '#4a1a1a' : '#4a4f66')
+      if (pick < 0.62) {
+        const rows = TREES[b.tree]
+        mid += at(x, GROUND - 2 - rows.length * P, treeSprite(b, b.tree))
+      } else if (pick < 0.82) mid += at(x, GROUND - 2 - BUSH.length * P, sprite(`bush-${b.name}`, BUSH, { L: b.leaf }, P))
+      else mid += at(x, GROUND - 2 - ROCK.length * P, sprite(`rock-${b.name}`, ROCK, { R: ['#8a90a8', '#5f6680', '#3e4458'], r: '#a8aec4' }, P))
     })
   }
-  s += `<g opacity=".8" style="${loop('scroll480', W / (V * 0.5), at)}">${mid}</g>`
+  s += `<g opacity=".88" style="${loop('scroll480', W / (V * 0.5), at0)}">${mid}</g>`
 
-  // ground: plain bands stay put, only the details scroll, tile of 48px
-  const grass = boss ? '#5a1a14' : b.grass
-  s += `<rect x="0" y="${GROUND}" width="${W}" height="${H - GROUND}" fill="${boss ? '#2a0e0b' : b.dirt}"/><rect x="0" y="${GROUND}" width="${W}" height="6" fill="${grass}"/>`
-  const hi = boss ? '#ff6a2e' : b.hi
-  const speck = boss ? '#ff4a1c' : b.speck
-  let det = ''
+  // ground: plain bands stay put, the details scroll on a 48px tile
+  s += `<rect x="0" y="${GROUND}" width="${W}" height="${H - GROUND}" fill="${b.dirt[1]}"/>`
+  s += `<rect x="0" y="${GROUND + 34}" width="${W}" height="${H - GROUND - 34}" fill="${b.dirt[2]}"/>`
+  s += `<rect x="0" y="${GROUND}" width="${W}" height="6" fill="${b.grass[1]}"/><rect x="0" y="${GROUND}" width="${W}" height="2" fill="${b.grass[0]}"/>`
+  const det = new Map<string, string>()
+  const box = (x: number, y: number, w: number, h: number, c: string) => det.set(c, (det.get(c) ?? '') + `M${x} ${y}h${w}v${h}h-${w}z`)
   for (let x = 0; x < W + 48; x += 48) {
-    det += `<rect x="${x + 2}" y="${GROUND}" width="6" height="3" fill="${hi}"/><rect x="${x + 18}" y="${GROUND}" width="6" height="3" fill="${hi}"/><rect x="${x + 34}" y="${GROUND}" width="6" height="3" fill="${hi}"/>`
-    det += `<rect x="${x + 7}" y="${GROUND + 14}" width="4" height="4" fill="${speck}"/><rect x="${x + 29}" y="${GROUND + 31}" width="4" height="4" fill="${speck}"/><rect x="${x + 40}" y="${GROUND + 21}" width="4" height="4" fill="${speck}"/><rect x="${x + 18}" y="${GROUND + 45}" width="6" height="3" fill="${speck}"/>`
+    // grass blades above the line, a ragged dark edge below it
+    for (const [dx, h] of [[2, 4], [6, 2], [14, 6], [18, 2], [26, 4], [34, 2], [38, 6], [44, 2]] as const) box(x + dx, GROUND - h, 2, h, b.grass[h > 4 ? 0 : 1])
+    for (let i = 0; i < 48; i += 4) box(x + i, GROUND + 6, 2, 2 + ((i * 7) % 3) * 2, b.grass[2])
+    // stones and specks in the dirt
+    box(x + 8, GROUND + 16, 8, 4, b.dirt[2])
+    box(x + 8, GROUND + 16, 6, 2, b.dirt[0])
+    box(x + 30, GROUND + 26, 6, 4, b.dirt[2])
+    box(x + 30, GROUND + 26, 4, 2, b.dirt[0])
+    box(x + 22, GROUND + 12, 2, 2, b.dirt[0])
+    box(x + 42, GROUND + 20, 2, 2, b.dirt[0])
+    box(x + 4, GROUND + 34, 12, 2, b.dirt[1])
+    box(x + 26, GROUND + 44, 10, 2, b.dirt[1])
+    box(x + 16, GROUND + 50, 2, 2, b.dirt[0])
   }
-  s += `<g style="${loop('scroll48', 48 / V, at)}">${det}</g>`
+  s += `<g style="${loop('scroll48', 48 / V, at0)}">${[...det].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`
   return s
 }
 
 // ── The hero: always walking, feet on the grass, a squash at every step ─────
 
 function hero(q: Quest, flashes: number[]): string {
-  const at = q.at
+  const at0 = q.at
   const gear = q.prog.gear
-  const has = (id: string) => gear.includes(id)
-  const robe = has('cape') ? '#4b2a7a' : '#3b5b8c'
-  const pal: Palette = { S: '#f1c9a5', E: '#1b1b2a', R: robe, r: '#2a2f4a', B: '#f2c14e', F: '#2b1d16', H: '#6b4f3a', P: '#5b3fa8', Y: '#ffe45c', G: '#f2c14e' }
-  const footY = GROUND + 2
-  const cx = HX + 6 * S
+  const key = gear.slice().sort().join(',')
+  const mats = heroMats(gear)
   let s = ''
-  if (has('orbe')) s += `<circle cx="${cx}" cy="${BODY_Y + 16}" r="36" fill="url(#aura)" style="${loop('glow', 1.6, at, 'ease-in-out')}"/>`
-  s += `<ellipse cx="${cx}" cy="${footY}" rx="15" ry="3" fill="#000" opacity=".35" style="transform-origin:${cx}px ${footY}px;${loop('shadow', STEP, at)}"/>`
-  // legs: two frames, one step each quarter second
-  s += `<g style="${loop('legA', STEP, at)}">${px(LEGS_APART, pal, HX, BODY_Y + 12 * S, S)}</g>`
-  s += `<g style="${loop('legB', STEP, at)}">${px(LEGS_TOGETHER, pal, HX, BODY_Y + 12 * S, S)}</g>`
-  // body: squashes from the hips (origin on the line where the legs start)
-  let body = ''
-  if (has('cape')) body += `<rect x="${HX}" y="${BODY_Y + 5 * S}" width="${4 * S}" height="${7 * S}" fill="#8a2f8f"/>`
-  body += px(HERO_BODY, pal, HX, BODY_Y, S)
-  if (has('amulette')) body += `<rect x="${HX + 5 * S}" y="${BODY_Y + 6 * S}" width="${2 * S}" height="${2 * S}" fill="#7df9ff"/>`
-  body += has('chapeau') ? px(WIZARD_HAT, pal, HX, BODY_Y - 7 * S, S) : px(HOOD, pal, HX, BODY_Y - 2 * S, S)
-  if (has('couronne')) body += px(['Y.Y.Y', 'YYYYY'], { Y: '#ffd76b' }, HX + 4 * S, BODY_Y - 9 * S, 2)
-  if (has('baton')) {
-    body += `<rect x="${HX + 12 * S}" y="${BODY_Y - 4 * S}" width="${S}" height="${16 * S}" fill="#8a5a2b"/>`
-    body += `<rect x="${HX + 11 * S}" y="${BODY_Y - 6 * S}" width="${3 * S}" height="${3 * S}" fill="#7df9ff"/>`
-  } else {
-    body += `<rect x="${HX + 11 * S}" y="${BODY_Y + 4 * S}" width="${S}" height="${6 * S}" fill="#8a5a2b"/><rect x="${HX + 11 * S}" y="${BODY_Y + 3 * S}" width="${S}" height="${S}" fill="#7df9ff"/>`
-  }
-  s += `<g style="transform-origin:${cx}px ${BODY_Y + 12 * S}px;${loop('squash', STEP, at)}">${body}</g>`
-  if (has('grimoire')) {
-    s += `<g transform="translate(${cx} ${BODY_Y + 14})"><g style="${loop('orbit', 3, at)}">${px(BOOK, BOOK_PAL, -6, -7, 2)}</g></g>`
+  if (gear.includes('orbe')) s += `<circle cx="${HCX}" cy="${HERO_Y + 40}" r="42" fill="url(#aura)" style="${loop('glow', 1.6, at0, 'ease-in-out')}"/>`
+  // a stepped shadow under the feet
+  s += `<g fill="#000" opacity=".35" style="transform-box:fill-box;transform-origin:center;${loop('shadow', STEP, at0)}"><rect x="${HCX - 16}" y="${GROUND}" width="32" height="2"/><rect x="${HCX - 12}" y="${GROUND + 2}" width="24" height="2"/></g>`
+  const frameA = at(HX, HERO_Y, sprite(`hero-a-${key}`, heroRows(gear, LEGS_APART), mats, P))
+  const frameB = at(HX, HERO_Y, sprite(`hero-b-${key}`, heroRows(gear, LEGS_TOGETHER), mats, P))
+  s += `<g style="transform-origin:${HCX}px ${GROUND + 2}px;${loop('squash', STEP, at0)}"><g style="${loop('legA', STEP, at0)}">${frameA}</g><g style="${loop('legB', STEP, at0)}">${frameB}</g></g>`
+  if (gear.includes('grimoire')) {
+    s += `<g transform="translate(${HCX} ${HERO_Y + 40})"><g style="${loop('orbit', 3, at0)}">${at(-8, -7, sprite('book', BOOK, BOOK_MATS, P))}</g></g>`
   }
   // a small life bar over the hero's head
   const max = heroMax(q.prog.level)
-  const barY = BODY_Y - 36
-  s += `<rect x="${HX + 1}" y="${barY}" width="34" height="5" fill="#2a0e14" stroke="#000" stroke-width=".5"/><rect x="${HX + 2}" y="${barY + 1}" width="${Math.round((32 * Math.max(0, q.heroHp)) / max)}" height="3" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#e0405e'}"/>`
-  const tip = has('baton') ? STAFF : { x: HX + 11 * S + 1, y: BODY_Y + 3 * S }
+  const barY = HERO_Y - 12
+  s += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
+  s += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
+  const tip = staffTip(q)
   for (const d of flashes) {
-    s += `<circle cx="${tip.x}" cy="${tip.y}" r="9" fill="url(#orb)" style="opacity:0;${once('flash', 0.3, d)}"/>`
+    s += `<g style="opacity:0;${once('flash', 0.3, d)}"><circle cx="${tip.x}" cy="${tip.y}" r="12" fill="url(#glowC)"/>${at(tip.x - 6, tip.y - 6, sprite('orb', ORB, ORB_MATS, P, { outline: false }))}</g>`
   }
   return s
 }
 
 function staffTip(q: Quest): { x: number; y: number } {
-  return q.prog.gear.includes('baton') ? STAFF : { x: HX + 11 * S + 1, y: BODY_Y + 3 * S }
+  return q.prog.gear.includes('baton') ? STAFF_TIP : WAND_TIP
 }
 
 // ── Spell effects: one per kind, from the staff to a target ──────────────────
@@ -342,46 +833,59 @@ function spellFx(fx: Fx, o: { x: number; y: number }, t: { x: number; y: number 
     `<g transform="translate(${ox} ${oy})"><g style="opacity:0;--dx:${ddx}px;--dy:${ddy}px;${once('shot', 0.4, delay, 'ease-in')}">${inner}</g></g>`
   switch (fx) {
     case 'orb':
-      return shot(`<circle r="11" fill="url(#orb)"/><text y="4" font-size="10" text-anchor="middle" fill="#0b0f24" font-weight="700">{}</text>`, d)
+      return shot(`<circle r="12" fill="url(#glowC)"/>${at(-6, -6, sprite('orb', ORB, ORB_MATS, P, { outline: false }))}`, d)
     case 'fire':
-      return [0.09, 0.05, 0].map((lag, i) => shot(`<circle r="${6 + i * 4}" fill="url(#flame)"/>`, d + lag)).join('')
+      return [0.1, 0.05, 0].map((lag, i) => shot(`<circle r="${8 + i * 3}" fill="url(#glowF)"/>${at(-12, -7, sprite('fireball', FIREBALL, FIRE_MATS, P, { outline: false }))}`, d + lag)).join('')
     case 'ice':
       return [0, 0.07, 0.14]
-        .map((lag, i) => shot(`<rect x="-9" y="-2" width="18" height="4" fill="#cfefff" transform="rotate(${-8 + i * 8})"/><rect x="5" y="-1" width="5" height="2" fill="#ffffff"/>`, d + lag, o.x, o.y + (i - 1) * 7, dx, dy - (i - 1) * 7))
+        .map((lag, i) => shot(at(-10, -5, sprite('shard', SHARD, SHARD_MATS, P, { outline: false })), d + lag, o.x, o.y + (i - 1) * 8, dx, dy - (i - 1) * 8))
         .join('')
     case 'bolt': {
       let pts = `${t.x},32`
-      for (let y = 52, i = 0; y < t.y; y += 20, i++) pts += ` ${t.x + (i % 2 ? 9 : -9) + Math.round(rnd(seed + i) * 6)},${y}`
+      for (let y = 52, i = 0; y < t.y; y += 20, i++) pts += ` ${Math.round((t.x + (i % 2 ? 10 : -10) + rnd(seed + i) * 6) / 2) * 2},${y}`
       pts += ` ${t.x},${t.y}`
-      return `<polyline points="${pts}" fill="none" stroke="#fff59d" stroke-width="4" style="opacity:0;${once('zap', 0.6, d + 0.25, 'linear')}"/><polyline points="${pts}" fill="none" stroke="#ffffff" stroke-width="1.5" style="opacity:0;${once('zap', 0.6, d + 0.25, 'linear')}"/>`
+      const z = once('zap', 0.6, d + 0.25, 'linear')
+      return `<polyline points="${pts}" fill="none" stroke="#c8a8ff" stroke-width="8" stroke-linejoin="miter" style="opacity:0;${z}"/><polyline points="${pts}" fill="none" stroke="#fff59d" stroke-width="4" stroke-linejoin="miter" style="opacity:0;${z}"/><polyline points="${pts}" fill="none" stroke="#ffffff" stroke-width="2" style="opacity:0;${z}"/>`
     }
     case 'beam': {
-      const len = Math.max(10, dx)
-      return `<g transform="translate(${o.x} ${o.y}) rotate(${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)})"><rect x="0" y="-4" width="${len}" height="8" fill="url(#beamG)" style="opacity:0;transform-origin:0 0;${once('beam', 0.6, d + 0.1, 'ease-out')}"/></g>`
+      const len = Math.max(10, Math.round(Math.hypot(dx, dy) / 2) * 2)
+      const g = `<rect x="0" y="-6" width="${len}" height="12" fill="#2fb8e8"/><rect x="0" y="-4" width="${len}" height="8" fill="#7df9ff"/><rect x="0" y="-2" width="${len}" height="4" fill="#ffffff"/>`
+      return `<g transform="translate(${o.x} ${o.y}) rotate(${((Math.atan2(dy, dx) * 180) / Math.PI).toFixed(1)})"><g style="opacity:0;transform-origin:0 0;${once('beam', 0.6, d + 0.1, 'ease-out')}">${g}</g></g>`
     }
     case 'meteor':
       return [0, 0.08, 0.16]
         .map((lag, i) => {
           const sx = t.x + 70 + i * 26
           const sy = 30
-          return shot(`<circle r="8" fill="url(#flame)"/><circle cx="7" cy="-7" r="4" fill="url(#flame)" opacity=".6"/>`, d + lag, sx, sy, t.x - sx + (i - 1) * 10, t.y - sy)
+          return shot(`<circle r="12" fill="url(#glowF)"/>${at(-10, -7, sprite('meteor', METEOR, METEOR_MATS, P, { outline: false }))}`, d + lag, sx, sy, t.x - sx + (i - 1) * 10, t.y - sy)
         })
         .join('')
     case 'void':
       return (
-        shot(`<circle r="10" fill="url(#voidG)"/>`, d) +
-        `<g transform="translate(${t.x} ${t.y})"><circle r="16" fill="none" stroke="#b18cff" stroke-width="3" style="opacity:0;${once('ring', 0.6, d + 0.4)}"/><circle r="12" fill="url(#voidG)" style="opacity:0;${once('ring', 0.5, d + 0.45)}"/></g>`
+        shot(`<circle r="14" fill="url(#glowV)"/>${at(-8, -7, sprite('void', VOID, VOID_MATS, P, { outline: false }))}`, d) +
+        `<g transform="translate(${t.x} ${t.y})"><circle r="16" fill="none" stroke="#b18cff" stroke-width="4" stroke-dasharray="4 4" style="opacity:0;${once('ring', 0.6, d + 0.4)}"/><circle r="10" fill="url(#glowV)" style="opacity:0;${once('ring', 0.5, d + 0.45)}"/></g>`
       )
   }
+}
+
+// ── Pixel frames for the banners ─────────────────────────────────────────────
+
+/** A box with stepped (pixel) corners. */
+function frame(x: number, y: number, w: number, h: number, fill: string, edge: string, fillOpacity = 0.94): string {
+  const c = 2
+  const path = (o: number) =>
+    `M${x + 2 * c + o} ${y + o}H${x + w - 2 * c - o}V${y + c + o}H${x + w - c - o}V${y + 2 * c + o}H${x + w - o}V${y + h - 2 * c - o}H${x + w - c - o}V${y + h - c - o}H${x + w - 2 * c - o}V${y + h - o}H${x + 2 * c + o}V${y + h - c - o}H${x + c + o}V${y + h - 2 * c - o}H${x + o}V${y + 2 * c + o}H${x + c + o}V${y + c + o}H${x + 2 * c + o}Z`
+  return `<path d="${path(0)}" fill="${edge}"/><path d="${path(2)}" fill="${fill}" fill-opacity="${fillOpacity}"/>`
 }
 
 // ── The spell banner: what the hero casts, as a line of code ────────────────
 
 function banner(label: string, code: string, style: string): string {
   const w = 452
-  let s = `<g transform="translate(14 6)" style="${style}"><rect width="${w}" height="42" rx="4" fill="#0b0f24" fill-opacity=".92" stroke="#7df9ff" stroke-opacity=".55"/>`
-  s += `<text x="10" y="15" font-size="11" fill="#7df9ff">${esc(label)}</text>`
-  s += `<text x="10" y="34" font-size="15" font-weight="700" fill="#e6fbff">${esc(cut(code, 50))}</text>`
+  let s = `<g transform="translate(14 6)" style="${style}">${frame(0, 0, w, 44, '#0b0f24', '#3a8fb0')}`
+  s += `<rect x="4" y="4" width="${w - 8}" height="2" fill="#7df9ff" opacity=".25"/>`
+  s += `<text x="10" y="17" font-size="11" fill="#7df9ff">${esc(label)}</text>`
+  s += `<text x="10" y="36" font-size="15" font-weight="700" fill="#e6fbff">${esc(cut(code, 50))}</text>`
   return s + `</g>`
 }
 
@@ -392,7 +896,6 @@ function typedBanner(label: string, code: string, d: number, dur: number): strin
   const cover = `<rect x="22" y="25" width="440" height="20" fill="#0b0f24" style="transform-box:fill-box;transform-origin:right;${once('reveal', 0.7, d + 0.1, 'steps(14)')}"/>`
   return `<g>${b}<g style="opacity:0;${show}">${cover}</g></g>`
 }
-
 
 function castLabel(c: Cast, prefix = 'SORT'): string {
   const sp = spellById(c.spell)
@@ -410,14 +913,24 @@ export function eventSeconds(ev: Pick<MapEvent, 'kind' | 'casts' | 'speed'>): nu
   return (T0 + n * GAP + 1.1) * ev.speed
 }
 
-function foeSprite(foe: Foe, x: number, y: number, at: number): string {
+function foeSize(foe: Foe): { w: number; h: number } {
+  const f = FOES[foe]
+  const p = f.p ?? P
+  return { w: Math.max(...f.rows.map(x => x.length)) * p, h: f.rows.length * p }
+}
+
+function foeSprite(foe: Foe, x: number, y: number, at0: number): string {
   const d = FOES[foe]
-  const sprite = px(d.rows, d.pal, x, y, d.s)
-  return d.fly ? `<g style="${loop('fly', 0.8, at, 'ease-in-out')}">${sprite}</g>` : sprite
+  const s = at(x, y, sprite(`foe-${foe}`, d.rows, d.mats, d.p ?? P))
+  return d.fly ? `<g style="${loop('fly', 0.8, at0, 'ease-in-out')}">${s}</g>` : s
 }
 
 function numberAt(x: number, y: number, text: string, color: string, d: number): string {
-  return `<text x="${x}" y="${y}" font-size="18" font-weight="700" text-anchor="middle" fill="${color}" stroke="#1a0a00" stroke-width=".6" style="opacity:0;${once('num', 0.9, d)}">${esc(text)}</text>`
+  return `<text x="${x}" y="${y}" font-size="18" font-weight="700" text-anchor="middle" fill="${color}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 0.9, d)}">${esc(text)}</text>`
+}
+
+function tag(x: number, y: number, text: string, style = ''): string {
+  return `<text x="${x}" y="${y}" font-size="12" font-weight="700" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="${style}">${esc(text)}</text>`
 }
 
 function event(q: Quest, ev: MapEvent): string {
@@ -432,10 +945,9 @@ function event(q: Quest, ev: MapEvent): string {
 
   if (ev.kind === 'foe') {
     const f = FOES[ev.foe]
-    const fw = 10 * f.s
-    const fh = f.rows.length * f.s
-    const fx = 330
-    const fy = f.fly ? 132 : GROUND + 2 - fh
+    const { w: fw, h: fh } = foeSize(ev.foe)
+    const fx = 326
+    const fy = f.fly ? 124 : GROUND + 2 - fh
     // where the foe stands at time sec (approach, then a slow drift)
     const xAt = (sec: number) => fx + fw / 2 - 30 * Math.min(1, Math.max(0, (sec * sp - 1.2 * sp) / (dur - 1.2 * sp)))
     let foe = `<g class="fb" style="${ev.killed ? once('die', 0.5 * sp, t(T0 + (n - 1) * GAP + FLY)) : once('fade', 0.4 * sp, dur - 0.5 * sp - el)}">`
@@ -443,10 +955,10 @@ function event(q: Quest, ev: MapEvent): string {
     // flash at each impact that did not finish it
     ev.casts.forEach((_, i) => {
       if (ev.killed && i === n - 1) return
-      foe += `<g style="opacity:0;${once('flash', 0.25, t(T0 + i * GAP + FLY), 'linear')}">${px(f.rows, Object.fromEntries(Object.keys(f.pal).map(k => [k, '#ffffff'])), fx, fy, f.s)}</g>`
+      foe += `<g style="opacity:0;${once('flash', 0.25, t(T0 + i * GAP + FLY), 'linear')}">${at(fx, fy, sprite(`foe-${ev.foe}`, f.rows, f.mats, f.p ?? P, { white: true }))}</g>`
     })
     foe += `</g>`
-    foe += `<text x="${fx + fw / 2}" y="${fy - 8}" font-size="12" font-weight="700" text-anchor="middle" fill="#c8d2ff" style="${once('fade', 0.3, t(T0 + (n - 1) * GAP + FLY))}">${esc(cut(shortTool(ev.label), 18))}</text>`
+    foe += tag(fx + fw / 2, fy - 10, cut(shortTool(ev.label), 18), once('fade', 0.3, t(T0 + (n - 1) * GAP + FLY)))
     s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${once('drift', dur - 1.2 * sp, 1.2 * sp - el, 'linear')}">${foe}</g></g>`
 
     ev.casts.forEach((c, i) => {
@@ -459,72 +971,74 @@ function event(q: Quest, ev: MapEvent): string {
       // the foe strikes back after each cast that did not finish it
       if (!(ev.killed && i === n - 1) && ev.hurt > 0) {
         const per = Math.round(ev.hurt / (ev.killed ? n - 1 : n))
-        s += `<rect x="${HX + 6}" y="${BODY_Y + 6}" width="24" height="24" fill="#ff3c2e" opacity=".0" style="${once('flash', 0.3, t(hitSec + 0.15), 'linear')}"/>`
-        s += numberAt(HX + 18, BODY_Y - 6, `-${per}`, '#ff6a6a', t(hitSec + 0.15))
+        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec + 0.15), 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${q.prog.gear.slice().sort().join(',')}`, heroRows(q.prog.gear, LEGS_APART), { ...heroMats(q.prog.gear) }, P, { white: true }))}</g>`
+        s += numberAt(HCX, HERO_Y - 16, `-${per}`, '#ff6a6a', t(hitSec + 0.15))
       }
       s += typedBanner(castLabel(c), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
     })
     const endSec = T0 + (n - 1) * GAP + FLY
     if (ev.killed) {
       const cx = xAt(endSec)
-      const col = Object.values(f.pal)[0] ?? '#ffffff'
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2
+      const ramp = Object.values(f.mats).find(m => typeof m !== 'string')
+      const col = ramp && typeof ramp !== 'string' ? ramp[1] : '#ffffff'
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2
         const ppx = Math.round(Math.cos(a) * (24 + rnd(q.nonce + i) * 20))
         const ppy = Math.round(Math.sin(a) * (20 + rnd(q.nonce + i + 50) * 16))
-        s += `<rect x="${Math.round(cx) - 2}" y="${fy + fh / 2 - 2}" width="4" height="4" fill="${col}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, t(endSec))}"/>`
+        s += `<rect x="${Math.round(cx / 2) * 2 - 2}" y="${Math.round((fy + fh / 2) / 2) * 2 - 2}" width="4" height="4" fill="${i % 3 ? col : '#ffffff'}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, t(endSec))}"/>`
       }
-      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - cx}px;--ly:${10 - fy}px;${once('loot', 1, t(endSec + 0.15))}">${px(COIN, COIN_PAL, cx - 6, fy, 2.4)}</g>`
+      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - cx}px;--ly:${10 - fy}px;${once('loot', 1, t(endSec + 0.15))}">${at(cx - 7, fy, sprite('coin', COIN, COIN_MATS, P))}</g>`
     } else {
-      s += `<text x="${fx + fw / 2 - 30}" y="${fy - 18}" font-size="10" text-anchor="middle" fill="#c8d2ff" style="opacity:0;${once('num', 1, t(endSec + 0.2))}">s'enfuit !</text>`
+      s += `<text x="${fx + fw / 2 - 30}" y="${fy - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(endSec + 0.2))}">s'enfuit !</text>`
     }
   } else if (ev.kind === 'chest') {
     const mx = -Math.round(V * dur)
-    const cy = GROUND + 2 - 18
-    const xAt = (sec: number) => 500 + 15 - V * sec * sp
-    let g = px(CHEST, CHEST_PAL, 500, cy, 3)
-    g += `<rect x="500" y="${cy - 8}" width="30" height="6" fill="#ffd76b" style="opacity:0;${once('flash', 0.6 * sp, t(T0 + FLY))}"/>`
-    g += `<text x="515" y="${cy - 12}" font-size="12" font-weight="700" text-anchor="middle" fill="#c8d2ff">${esc(cut(shortTool(ev.label), 18))}</text>`
+    const cy = GROUND + 2 - CHEST.length * P
+    const xAt = (sec: number) => 500 + 16 - V * sec * sp
+    let g = at(500, cy, sprite('chest', CHEST, CHEST_MATS, P))
+    g += `<rect x="500" y="${cy - 8}" width="32" height="6" fill="#ffd76b" style="opacity:0;${once('flash', 0.6 * sp, t(T0 + FLY))}"/>`
+    g += tag(516, cy - 12, cut(shortTool(ev.label), 18))
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
     const c = ev.casts[0]
     if (c) {
       flashes.push(t(T0))
-      s += spellFx(spellById(c.spell).fx, o, { x: xAt(T0 + FLY), y: cy + 8 }, t(T0), q.nonce)
+      s += spellFx(spellById(c.spell).fx, o, { x: xAt(T0 + FLY), y: cy + 10 }, t(T0), q.nonce)
       s += typedBanner(castLabel(c, 'COFFRE'), `chest.unlock(${spellById(c.spell).code.split(' ')[0] ?? 'spell'})`, t(T0 - 0.35), 1.6 * sp)
     }
     const lx = xAt(T0 + FLY + 0.1)
-    s += `<g style="opacity:0;--lx:${140 - lx}px;--ly:${10 - cy}px;${once('loot', 1, t(T0 + FLY + 0.1))}">${px(COIN, COIN_PAL, lx - 6, cy - 6, 2.4)}</g>`
-    if (ev.potion) s += `<g style="opacity:0;--lx:${196 - lx}px;--ly:${8 - cy}px;${once('loot', 1.1, t(T0 + FLY + 0.3))}">${px(POTION, POTION_PAL, lx + 4, cy - 10, 2.4)}</g>`
+    s += `<g style="opacity:0;--lx:${140 - lx}px;--ly:${10 - cy}px;${once('loot', 1, t(T0 + FLY + 0.1))}">${at(lx - 7, cy - 6, sprite('coin', COIN, COIN_MATS, P))}</g>`
+    if (ev.potion) s += `<g style="opacity:0;--lx:${196 - lx}px;--ly:${8 - cy}px;${once('loot', 1.1, t(T0 + FLY + 0.3))}">${at(lx + 6, cy - 12, sprite('potion', POTION, POTION_MATS, P))}</g>`
   } else if (ev.kind === 'shrine') {
     const mx = -Math.round(V * dur)
-    const sy = GROUND + 2 - 24
-    let g = px(SHRINE, SHRINE_PAL, 500, sy, 3)
-    g += `<rect x="503" y="40" width="12" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
+    const sy = GROUND + 2 - SHRINE.length * P
+    let g = at(500, sy, sprite('shrine', SHRINE, SHRINE_MATS, P))
+    g += `<rect x="508" y="40" width="8" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
     s += typedBanner('ÉTAPE DU PLAN · sanctuaire : +15 PV', ev.label, t(T0 - 0.6), 2 * sp)
-    s += numberAt(HX + 18, BODY_Y - 6, '+15', '#7de0a0', t(T0 + 0.5))
+    s += numberAt(HCX, HERO_Y - 16, '+15', '#7de0a0', t(T0 + 0.5))
   } else {
     // thought: a crystal floats in and bursts into the hero
     const cx = 330
-    let g = `<g style="${loop('fly', 1.2, q.at, 'ease-in-out')}">${px(CRYSTAL, CRYSTAL_PAL, cx, 118, 4)}</g>`
+    let g = `<g style="${loop('fly', 1.2, q.at, 'ease-in-out')}">${at(cx, 112, sprite('crystal', CRYSTAL, CRYSTAL_MATS, P))}</g>`
     g = `<g class="fb" style="${once('die', 0.5 * sp, t(T0))}">${g}</g>`
     s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}">${g}</g>`
     for (let i = 0; i < 8; i++) {
-      s += `<rect x="${cx + 8 + (i % 3) * 3}" y="${126 + (i % 4) * 3}" width="4" height="4" fill="#d9c8ff" style="opacity:0;--px:${HX + 16 - cx - 8}px;--py:${BODY_Y + 10 - 126 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
+      s += `<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
     }
     s += typedBanner('RÉFLEXION · cristal de pensée : +6 PV, +2 XP', 'think(deeply=True)  # le mage médite', t(T0 - 0.6), 2 * sp)
-    s += numberAt(HX + 18, BODY_Y - 6, '+6', '#c8b4ff', t(T0 + 0.6))
+    s += numberAt(HCX, HERO_Y - 16, '+6', '#c8b4ff', t(T0 + 0.6))
   }
   return hero(q, flashes) + s
 }
 
 // ── The dragon of the answer ─────────────────────────────────────────────────
 
-const DX = 296
-const DY = GROUND - 112
+const DP = 3
+const DX = 300
+const DY = GROUND + 2 - DRAGON.length * DP
 
 function dragonSvg(style: string): string {
-  return `<g class="fb" style="${style}">${px(DRAGON, DRAGON_PAL, DX, DY, 5, true)}</g>`
+  return `<g class="fb" style="${style}">${at(DX, DY, sprite('dragon', DRAGON, DRAGON_MATS, DP))}</g>`
 }
 
 function boss(q: Quest): string {
@@ -532,17 +1046,20 @@ function boss(q: Quest): string {
   if (!b) return hero(q, [])
   const elIntro = Math.max(0, (q.at - b.at) / 1000)
   const o = staffTip(q)
-  const target = { x: DX + 60, y: DY + 50 }
+  const target = { x: DX + 66, y: DY + 62 }
   const d = b.casts === 0 ? 1.2 - elIntro : 0.1
   let s = `<g style="${once('approach', 1.2, -elIntro, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(b.casts > 0 ? once('hit', 0.4, d + FLY) : '')}</g></g>`
   // the dragon breathes fire every 2.4 s, the hero's shield takes it
-  s += `<g transform="translate(${DX + 14} ${DY + 40})"><g style="opacity:0;${loop('fire', 2.4, q.at + 900, 'ease-in')}"><circle r="16" fill="url(#flame)"/><circle cx="12" r="11" fill="url(#flame)"/></g></g>`
-  s += `<circle cx="${HX + 20}" cy="${GROUND - 24}" r="34" fill="none" stroke="#7df9ff" stroke-width="3" style="opacity:0;${loop('shield', 2.4, q.at + 900)}"/>`
+  s += `<g transform="translate(${DX - 6} ${DY + 42})"><g style="opacity:0;${loop('fire', 2.4, q.at + 900, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
+  s += `<circle cx="${HCX + 4}" cy="${GROUND - 30}" r="40" fill="none" stroke="#7df9ff" stroke-width="4" stroke-dasharray="6 2" style="opacity:0;${loop('shield', 2.4, q.at + 900)}"/>`
   s += spellFx(spellById(b.cast.spell).fx, o, target, d, q.nonce)
-  if (b.casts > 0) s += numberAt(target.x, DY - 2, `-${b.cast.damage}`, '#ffdf6b', d + FLY)
+  if (b.casts > 0) s += numberAt(target.x, DY - 4, `-${b.cast.damage}`, '#ffdf6b', d + FLY)
   const hp = Math.max(0, Math.min(1, b.hp / b.max))
-  s += `<text x="${DX}" y="${DY - 18}" font-size="12" font-weight="700" fill="#ffb3a0">DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV</text>`
-  s += `<rect x="${DX}" y="${DY - 13}" width="160" height="7" fill="#2a0e0b" stroke="#ff6a4a"/><rect x="${DX + 1}" y="${DY - 12}" width="${Math.round(158 * hp)}" height="5" fill="#ff3c2e"/>`
+  const bx = DX + 4
+  const by = DY - 16
+  s += `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV</text>`
+  s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
+  s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
   s += typedBanner(castLabel(b.cast, 'SORT ULTIME'), spellById(b.cast.spell).code, d - 0.3, 0)
   return hero(q, [d]) + s
 }
@@ -557,26 +1074,26 @@ function lootScreen(q: Quest): string {
   if (l.win) {
     s += dragonSvg(once('fall', 2.2, -el, 'ease-in'))
     for (let i = 0; i < 18; i++) {
-      const x = 150 + Math.floor(rnd(i + l.prompt) * 310)
-      s += `<g style="opacity:0;${once('rain', 1.4 + rnd(i + 11), 0.2 + rnd(i + 5) * 1.6 - el, 'linear')}">${px(COIN, COIN_PAL, x, 0, 2)}</g>`
+      const x = 150 + Math.floor(rnd(i + l.prompt) * 155) * 2
+      s += `<g style="opacity:0;${once('rain', 1.4 + rnd(i + 11), 0.2 + rnd(i + 5) * 1.6 - el, 'linear')}">${at(x, 0, sprite('coin', COIN, COIN_MATS, P))}</g>`
     }
   }
   const title = l.win ? 'VICTOIRE !' : 'RETRAITE'
   const sub = l.win ? `+${l.gold} or · +${l.xp} XP${l.items.length ? ' · équipement !' : ''}` : `butin partiel · +${l.gold} or`
-  s += `<g style="transform-origin:${W / 2 + 50}px 96px;${once('pop', 0.5, 0.4 - el)}"><rect x="${W / 2 - 90}" y="66" width="280" height="62" rx="5" fill="#0b0f24" fill-opacity=".92" stroke="${l.win ? '#ffd76b' : '#8f9ad0'}" stroke-width="2"/>`
-  s += `<text x="${W / 2 + 50}" y="95" font-size="24" font-weight="700" text-anchor="middle" fill="${l.win ? '#ffd76b' : '#c8d2ff'}">${title}</text>`
-  s += `<text x="${W / 2 + 50}" y="117" font-size="13" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
+  const cx = W / 2 + 50
+  s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, 0.4 - el)}">${frame(cx - 140, 64, 280, 64, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
+  s += `<text x="${cx}" y="95" font-size="24" font-weight="700" text-anchor="middle" fill="${l.win ? '#ffd76b' : '#c8d2ff'}">${title}</text>`
+  s += `<text x="${cx}" y="117" font-size="13" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
   return s
 }
-
 
 // ── Walking between events ───────────────────────────────────────────────────
 
 function walk(q: Quest): string {
   let s = hero(q, [])
   if (q.run.prompt === 0) {
-    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff">Le mage part à l'aventure</text>`
-    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff">envoie un message pour lancer un combat</text>`
+    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">Le mage part à l'aventure</text>`
+    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">envoie un message pour lancer un combat</text>`
   }
   return s
 }
@@ -598,7 +1115,7 @@ export function sceneSvg(q: Quest): string {
       body += walk(q)
   }
   // drawn at twice its size: the surface shrinks it to the pane's width, never past it
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs()}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(isBoss ? SKY_BOSS : SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
 }
 
 export function sceneAlt(q: Quest): string {
