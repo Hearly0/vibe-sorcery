@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Quest } from '../types'
-import { addItem, BAG_MAX, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
 
 const PANE = {
   plugin: 'vibe-sorcery',
@@ -106,17 +106,51 @@ test('HP carry over: a prompt only rests 20 %, a knock-out costs the dragon piec
   const max = heroMax(prog)
   expect(restHeal({ prog, heroHp: 10 })).toBe(Math.round(max * 0.2))
   expect(restHeal({ prog, heroHp: max - 3 })).toBe(3)
-  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [] }
+  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   expect(finalize(q, true, 0).loot.items).toEqual([])
   expect(finalize({ ...q, run: { ...q.run, ko: 0 } }, true, 0).loot.items.length).toBe(1)
   expect(readSave({ ...prog, hp: 42 })?.hp).toBe(42)
   expect(readSave(OLD_SAVE)?.hp).toBe(-1)
 })
 
+test('the stats book counts what Claude did, old saves start it at zero', () => {
+  // a save from before V2: its counters start now, with the potions it holds as the base
+  const old = readSave(OLD_SAVE) ?? NEW_SAVE
+  expect(old.count.since).toBe(3)
+  expect(old.count.actions).toBe(0)
+  expect(readSave(old)).toEqual(old)
+  // a prompt with 2 swarms, a chest, a shrine and a thought crystal, one potion found and one KO
+  const run = { ...freshRun(4), events: 5, chests: 1, shrines: 1, thoughts: 1, kills: 6, gold: 12, potions: 1, ko: 1 }
+  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  // while the prompt runs, the book already counts it
+  const live = book(q)
+  expect(live.live).toBe(true)
+  expect(live.actions).toBe(4)
+  expect(live.swarms).toBe(2)
+  expect(live.kills).toBe(9 + 6)
+  expect(live.prompts).toBe(4)
+  // the end of the prompt rolls it into the save, and the book shows the same numbers, not twice
+  const done = finalize(q, false, 0)
+  const after = book({ prog: done.prog, run })
+  expect(after.live).toBe(false)
+  expect(after.actions).toBe(4)
+  expect(after.kills).toBe(15)
+  expect(after.ko).toBe(1)
+  expect(after.retreats).toBe(1)
+  // potions drunk are what came in minus what is held: 2 held + 1 found, the hero drank one
+  expect(book({ prog: { ...done.prog, potions: 2 }, run }).drunk).toBe(1)
+  // the shop counts what it sells
+  const rich = { ...done.prog, gold: 500 }
+  const pot = buyPotion(rich).prog
+  expect(pot.count.potBought).toBe(1)
+  expect(pot.count.spent).toBe(25)
+  expect(readSave(pot)).toEqual(pot)
+})
+
 test('a swarm shares exactly the HP of one monster', () => {
   const prog = readSave(NEW) ?? NEW_SAVE
   for (let nonce = 0; nonce < 50; nonce++) {
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [] }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
     const ev = buildEvent(q, 'foe', 'Grep', 'Grep', 0, 1)
     expect(ev.foes.reduce((n, f) => n + f.max, 0)).toBe(ev.foeHp)
     expect(ev.kills).toBe(ev.foes.filter(f => f.dies >= 0).length)

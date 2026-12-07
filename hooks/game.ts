@@ -1,4 +1,4 @@
-import type { Cast, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
+import type { Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
 
@@ -272,7 +272,7 @@ export function unequip(p: Progress, uid: number): Progress {
 export function sell(p: Progress, uids: readonly number[]): { prog: Progress; gold: number } {
   const gone = p.bag.filter(x => uids.includes(x.uid) && !isWorn(p, x.uid))
   const gold = gone.reduce((n, x) => n + rarityOf(x.rarity).price, 0)
-  return { prog: { ...p, bag: p.bag.filter(x => !gone.includes(x)), gold: p.gold + gold }, gold }
+  return { prog: { ...p, bag: p.bag.filter(x => !gone.includes(x)), gold: p.gold + gold, count: { ...p.count, sold: p.count.sold + gone.length } }, gold }
 }
 
 // ── The shop: spending gold ──────────────────────────────────────────────────
@@ -320,7 +320,7 @@ export function buyOffer(p: Progress, i: number): Buy {
   if (!o || o.sold) return { prog: p, ok: false, why: 'déjà vendu' }
   const why = pay(p, o.price) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
   if (why) return { prog: p, ok: false, why }
-  const got = addItem({ ...p, gold: p.gold - o.price, shop: { ...sh, sold: [...sh.sold, i] } }, o.item)
+  const got = addItem({ ...p, gold: p.gold - o.price, shop: { ...sh, sold: [...sh.sold, i] }, count: spend(p.count, o.price, { items: 1 }) }, o.item)
   return { prog: got.prog, ok: true, why: '', item: got.prog.bag[got.prog.bag.length - 1] }
 }
 
@@ -329,14 +329,19 @@ export function buyChest(p: Progress): Buy {
   const why = pay(p, PRICES.chest) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
   if (why) return { prog: p, ok: false, why }
   const item = rollItem(p, 9001 + p.uid * 31 + p.prompts)
-  const got = addItem({ ...p, gold: p.gold - PRICES.chest }, item)
+  const got = addItem({ ...p, gold: p.gold - PRICES.chest, count: spend(p.count, PRICES.chest, { items: 1 }) }, item)
   return { prog: got.prog, ok: true, why: '', item: got.prog.bag[got.prog.bag.length - 1] }
 }
 
 export function buyPotion(p: Progress): Buy {
   const why = pay(p, PRICES.potion)
   if (why) return { prog: p, ok: false, why }
-  return { prog: { ...p, gold: p.gold - PRICES.potion, potions: p.potions + 1 }, ok: true, why: '' }
+  return { prog: { ...p, gold: p.gold - PRICES.potion, potions: p.potions + 1, count: spend(p.count, PRICES.potion, { potBought: 1 }) }, ok: true, why: '' }
+}
+
+/** Counts gold spent at the shop, and what it bought. */
+function spend(c: Counters, price: number, add: Partial<Record<'items' | 'forged' | 'potBought', number>>): Counters {
+  return { ...c, spent: c.spent + price, items: c.items + (add.items ?? 0), forged: c.forged + (add.forged ?? 0), potBought: c.potBought + (add.potBought ?? 0) }
 }
 
 /** A new stall for a few coins. */
@@ -344,7 +349,7 @@ export function rerollShop(p: Progress): Buy {
   const why = pay(p, PRICES.reroll)
   if (why) return { prog: p, ok: false, why }
   const sh = shopNow(p)
-  return { prog: { ...p, gold: p.gold - PRICES.reroll, shop: { ...sh, roll: sh.roll + 1, sold: [] } }, ok: true, why: '' }
+  return { prog: { ...p, gold: p.gold - PRICES.reroll, shop: { ...sh, roll: sh.roll + 1, sold: [] }, count: spend(p.count, PRICES.reroll, {}) }, ok: true, why: '' }
 }
 
 /** The forge: the same piece, one rarity higher (its bonus grows with it). */
@@ -355,7 +360,7 @@ export function forge(p: Progress, uid: number): Buy {
   const why = pay(p, c.price)
   if (why) return { prog: p, ok: false, why }
   const up = { ...it, rarity: c.to }
-  return { prog: { ...p, gold: p.gold - c.price, bag: p.bag.map(x => (x.uid === uid ? up : x)) }, ok: true, why: '', item: up }
+  return { prog: { ...p, gold: p.gold - c.price, bag: p.bag.map(x => (x.uid === uid ? up : x)), count: spend(p.count, c.price, { forged: 1 }) }, ok: true, why: '', item: up }
 }
 
 // ── Difficulty ───────────────────────────────────────────────────────────────
@@ -583,15 +588,49 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
     kills: prog.kills + run.kills,
     bosses: prog.bosses + (win ? 1 : 0),
     pity: drop ? 0 : prog.pity + 1,
+    count: rollUp(prog.count, run, { gold, win, items: items.length }),
   }
   const loot: Loot = { prompt: run.prompt, win, gold, xp, potions: run.potions, items, sold, levelUp: level > q.prog.level, level, ko: run.ko, kills: run.kills, diff, at }
   return { prog, loot }
 }
 
+// ── The stats book: counters rolled up at the end of each prompt ─────────────
+
+/** Adds what a prompt gathered to the book's counters. */
+function rollUp(c: Counters, run: Run, end: { gold: number; win: boolean; items: number }): Counters {
+  const swarms = Math.max(0, run.events - run.chests - run.shrines - run.thoughts)
+  return {
+    ...c,
+    actions: c.actions + swarms + run.chests + run.shrines,
+    swarms: c.swarms + swarms,
+    chests: c.chests + run.chests,
+    shrines: c.shrines + run.shrines,
+    thoughts: c.thoughts + run.thoughts,
+    gold: c.gold + end.gold,
+    ko: c.ko + run.ko,
+    retreats: c.retreats + (end.win ? 0 : 1),
+    items: c.items + end.items,
+    potFound: c.potFound + run.potions,
+  }
+}
+
+/** Everything the stats book shows, with the prompt in progress counted in (it rolls up at its end). */
+export type Book = Counters & { prompts: number; kills: number; bosses: number; drunk: number; live: boolean }
+
+export function book(q: Pick<Quest, 'prog' | 'run'>): Book {
+  const p = q.prog
+  // the prompt in progress has not been rolled up yet while its number is ahead of the save's
+  const live = q.run.prompt > p.prompts
+  const c = live ? rollUp(p.count, q.run, { gold: q.run.gold, win: true, items: q.run.found.length }) : p.count
+  const drunk = Math.max(0, c.potBase + c.potFound + c.potBought - p.potions)
+  return { ...c, prompts: live ? q.run.prompt : p.prompts, kills: p.kills + (live ? q.run.kills : 0), bosses: p.bosses, drunk, live }
+}
+
 // ── The save ($.store) ───────────────────────────────────────────────────────
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1 }
+const NO_COUNT: Counters = { since: 0, actions: 0, swarms: 0, chests: 0, shrines: 0, thoughts: 0, gold: 0, spent: 0, ko: 0, retreats: 0, items: 0, sold: 0, forged: 0, potBase: 0, potFound: 0, potBought: 0 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, count: { ...NO_COUNT, potBase: 1 } }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -636,22 +675,37 @@ export function readSave(v: unknown): Progress | undefined {
     }
   }
   const top = bag.reduce((m, x) => Math.max(m, x.uid), 0)
+  const potions = num('potions', 1)
+  const prompts = num('prompts', 0)
   return {
     level: Math.max(1, num('level', 1)),
     xp: num('xp', 0),
     gold: num('gold', 0),
-    potions: num('potions', 1),
+    potions,
     bag,
     worn,
     uid: Math.max(top + 1, num('uid', 1)),
-    prompts: num('prompts', 0),
+    prompts,
     kills: num('kills', 0),
     bosses: num('bosses', 0),
     pity: num('pity', 0),
     off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
     shop: readShop(o.shop),
     hp: Math.round(num('hp', -1)),
+    count: readCount(o.count, prompts, potions),
   }
+}
+
+/** The book's counters; a save from before V2 starts them now, with the potions it holds as the base. */
+function readCount(v: unknown, prompts: number, potions: number): Counters {
+  if (typeof v !== 'object' || v === null) return { ...NO_COUNT, since: prompts, potBase: potions }
+  const o = v as Record<string, unknown>
+  const out: Counters = { ...NO_COUNT }
+  for (const k of Object.keys(NO_COUNT) as (keyof Counters)[]) {
+    const x = o[k]
+    out[k] = typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0
+  }
+  return out
 }
 
 function readShop(v: unknown): Shop {

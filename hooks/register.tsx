@@ -77,10 +77,11 @@ const INITIAL: Quest = {
   tab: 'combat',
   pick: 0,
   log: [],
+  page: 'sorts',
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
-const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-5' })
+const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-6' })
 
 /** Saves the progress with the hero's current HP. */
 async function save($: EngineInterface): Promise<void> {
