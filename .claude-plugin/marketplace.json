@@ -1,5 +1,12 @@
 {
-  "name": "mage-rpg",
-  "owner": { "name": "RunaYomozuni" },
-  "plugins": [{ "name": "mage-rpg", "source": "./" }]
+  "name": "vibe-sorcery",
+  "owner": {
+    "name": "RunaYomozuni"
+  },
+  "plugins": [
+    {
+      "name": "vibe-sorcery",
+      "source": "./"
+    }
+  ]
 }

@@ -1,5 +1,5 @@
 import type { Cast, Foe, Fx, MapEvent, Quest } from '../types'
-import { fr, gearById, heroMax, rnd, shortTool, spellById } from './game'
+import { fr, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
 //
@@ -144,6 +144,10 @@ const ROBE_BLUE: Ramp = ['#6f9be0', '#3e62a0', '#263c66']
 const SLEEVE_BLUE: Ramp = ['#5a84c8', '#33548c', '#1f3256']
 const ROBE_PURPLE: Ramp = ['#9a72d8', '#5c3590', '#371e5c']
 const SLEEVE_PURPLE: Ramp = ['#8460c4', '#4d2b7c', '#2c174a']
+const ROBE_RED: Ramp = ['#e0707a', '#a3323f', '#661a26']
+const SLEEVE_RED: Ramp = ['#cc5c66', '#8c2834', '#55141e']
+const ROBE_TEAL: Ramp = ['#6fd6c0', '#2f9484', '#1a5a52']
+const SLEEVE_TEAL: Ramp = ['#5cc2ac', '#277f71', '#164c45']
 
 // ── The hero (26 × 32 cells of 2 px) ─────────────────────────────────────────
 
@@ -245,11 +249,18 @@ function heroRows(gear: readonly string[], legs: readonly string[]): string[] {
 }
 
 function heroMats(gear: readonly string[]): Mats {
-  const cape = gear.includes('cape')
+  // the body piece colours the robe: purple cape, red coat, teal robe, or the plain blue one
+  const [robe, sleeve] = gear.includes('red')
+    ? [ROBE_RED, SLEEVE_RED]
+    : gear.includes('cape')
+      ? [ROBE_PURPLE, SLEEVE_PURPLE]
+      : gear.includes('teal')
+        ? [ROBE_TEAL, SLEEVE_TEAL]
+        : [ROBE_BLUE, SLEEVE_BLUE]
   return {
-    H: cape ? ROBE_PURPLE : ROBE_BLUE,
-    R: cape ? ROBE_PURPLE : ROBE_BLUE,
-    S: cape ? SLEEVE_PURPLE : SLEEVE_BLUE,
+    H: robe,
+    R: robe,
+    S: sleeve,
     K: SKIN,
     h: SKIN,
     e: '#1b1b2a',
@@ -527,6 +538,7 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes num{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translateY(-34px)}}
 @keyframes loot{0%{opacity:0;transform:translate(0,0)}15%{opacity:1;transform:translate(0,-22px)}35%{transform:translate(0,0)}60%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(var(--lx),var(--ly)) scale(.4)}}
 @keyframes pillar{0%{opacity:0;transform:scaleY(0)}30%{opacity:.9;transform:scaleY(1)}100%{opacity:0;transform:scaleY(1)}}
+@keyframes zing{0%,100%{filter:none;transform:translateX(0)}25%{filter:brightness(0) invert(1);transform:translateX(4px)}60%{filter:brightness(0) invert(1);transform:translateX(-2px)}}
 @keyframes flash{0%,100%{opacity:0}35%,65%{opacity:1}}
 @keyframes fire{0%{opacity:0;transform:translateX(0) scale(.5)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(-180px) scale(1.3)}}
 @keyframes shield{0%,62%,100%{opacity:0}72%,90%{opacity:.85}}
@@ -795,7 +807,7 @@ function world(q: Quest, isBoss: boolean): string {
 
 function hero(q: Quest, flashes: number[]): string {
   const at0 = q.at
-  const gear = q.prog.gear
+  const gear = looks(q.prog)
   const key = gear.slice().sort().join(',')
   const mats = heroMats(gear)
   let s = ''
@@ -809,7 +821,7 @@ function hero(q: Quest, flashes: number[]): string {
     s += `<g transform="translate(${HCX} ${HERO_Y + 40})"><g style="${loop('orbit', 3, at0)}">${at(-8, -7, sprite('book', BOOK, BOOK_MATS, P))}</g></g>`
   }
   // a small life bar over the hero's head
-  const max = heroMax(q.prog.level)
+  const max = heroMax(q.prog)
   const barY = HERO_Y - 12
   s += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
   s += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
@@ -821,7 +833,7 @@ function hero(q: Quest, flashes: number[]): string {
 }
 
 function staffTip(q: Quest): { x: number; y: number } {
-  return q.prog.gear.includes('baton') ? STAFF_TIP : WAND_TIP
+  return looks(q.prog).includes('baton') ? STAFF_TIP : WAND_TIP
 }
 
 // ── Spell effects: one per kind, from the staff to a target ──────────────────
@@ -919,12 +931,6 @@ function foeSize(foe: Foe): { w: number; h: number } {
   return { w: Math.max(...f.rows.map(x => x.length)) * p, h: f.rows.length * p }
 }
 
-function foeSprite(foe: Foe, x: number, y: number, at0: number): string {
-  const d = FOES[foe]
-  const s = at(x, y, sprite(`foe-${foe}`, d.rows, d.mats, d.p ?? P))
-  return d.fly ? `<g style="${loop('fly', 0.8, at0, 'ease-in-out')}">${s}</g>` : s
-}
-
 function numberAt(x: number, y: number, text: string, color: string, d: number): string {
   return `<text x="${x}" y="${y}" font-size="18" font-weight="700" text-anchor="middle" fill="${color}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 0.9, d)}">${esc(text)}</text>`
 }
@@ -946,50 +952,82 @@ function event(q: Quest, ev: MapEvent): string {
   if (ev.kind === 'foe') {
     const f = FOES[ev.foe]
     const { w: fw, h: fh } = foeSize(ev.foe)
-    const fx = 326
-    const fy = f.fly ? 124 : GROUND + 2 - fh
-    // where the foe stands at time sec (approach, then a slow drift)
-    const xAt = (sec: number) => fx + fw / 2 - 30 * Math.min(1, Math.max(0, (sec * sp - 1.2 * sp) / (dur - 1.2 * sp)))
-    let foe = `<g class="fb" style="${ev.killed ? once('die', 0.5 * sp, t(T0 + (n - 1) * GAP + FLY)) : once('fade', 0.4 * sp, dur - 0.5 * sp - el)}">`
-    foe += `<g class="fb">${foeSprite(ev.foe, fx, fy, q.at)}</g>`
-    // flash at each impact that did not finish it
-    ev.casts.forEach((_, i) => {
-      if (ev.killed && i === n - 1) return
-      foe += `<g style="opacity:0;${once('flash', 0.25, t(T0 + i * GAP + FLY), 'linear')}">${at(fx, fy, sprite(`foe-${ev.foe}`, f.rows, f.mats, f.p ?? P, { white: true }))}</g>`
+    // a swarm: several small monsters in a row, sharing one monster's HP
+    const foes = ev.foes.length > 0 ? ev.foes : [{ max: ev.foeHp, dies: ev.killed ? n - 1 : -1 }]
+    const m = foes.length
+    const gap = f.fly ? 6 : 8
+    const total = m * fw + (m - 1) * gap
+    const x0 = Math.max(150, Math.min(300, 466 - total))
+    const pos = foes.map((_, k) => ({ x: x0 + k * (fw + gap), y: f.fly ? 100 + (k % 2) * 28 : GROUND + 2 - fh }))
+    const hitSec = (i: number) => T0 + i * GAP + FLY
+    // the whole swarm comes in, then drifts slowly toward the hero
+    const drift = (sec: number) => -30 * Math.min(1, Math.max(0, (sec * sp - 1.2 * sp) / (dur - 1.2 * sp)))
+    const targetsOf = (c: Cast) => c.targets ?? [0]
+    const centre = (k: number, sec: number) => {
+      const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
+      return { x: p0.x + fw / 2 + drift(sec), y: p0.y + fh / 2 }
+    }
+
+    let group = ''
+    foes.forEach((fo, k) => {
+      const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
+      const life = fo.dies >= 0 ? once('die', 0.5 * sp, t(hitSec(fo.dies))) : once('fade', 0.4 * sp, dur - 0.5 * sp - el)
+      // each hit that does not finish it: a white flash and a jolt (one animation per hit, no fill)
+      const zings = ev.casts
+        .map((c, i) => (targetsOf(c).includes(k) && fo.dies !== i ? `zing .28s ${t(hitSec(i)).toFixed(2)}s linear` : ''))
+        .filter(x => x !== '')
+      const body = at(p0.x, p0.y, sprite(`foe-${ev.foe}`, f.rows, f.mats, f.p ?? P))
+      let g = `<g class="fb" style="${life}"><g class="fb"${zings.length ? ` style="animation:${zings.join(',')}"` : ''}>${body}</g></g>`
+      if (f.fly) g = `<g style="${loop('fly', 0.8, q.at + k * 230, 'ease-in-out')}">${g}</g>`
+      group += g
     })
-    foe += `</g>`
-    foe += tag(fx + fw / 2, fy - 10, cut(shortTool(ev.label), 18), once('fade', 0.3, t(T0 + (n - 1) * GAP + FLY)))
-    s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${once('drift', dur - 1.2 * sp, 1.2 * sp - el, 'linear')}">${foe}</g></g>`
+    const top = Math.min(...pos.map(p0 => p0.y))
+    group += tag(x0 + total / 2, top - 10, cut(shortTool(ev.label), 18) + (m > 1 ? ` ×${m}` : ''), once('fade', 0.3, t(hitSec(n - 1))))
+    s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${once('drift', dur - 1.2 * sp, 1.2 * sp - el, 'linear')}">${group}</g></g>`
 
     ev.casts.forEach((c, i) => {
       const d = t(T0 + i * GAP)
       flashes.push(d)
-      const hitSec = T0 + i * GAP + FLY
-      const target = { x: xAt(hitSec), y: fy + fh / 2 }
-      s += spellFx(spellById(c.spell).fx, o, target, d, q.nonce + i)
-      s += numberAt(target.x, fy - 4, `-${c.damage}`, '#ffdf6b', t(hitSec))
-      // the foe strikes back after each cast that did not finish it
-      if (!(ev.killed && i === n - 1) && ev.hurt > 0) {
-        const per = Math.round(ev.hurt / (ev.killed ? n - 1 : n))
-        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec + 0.15), 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${q.prog.gear.slice().sort().join(',')}`, heroRows(q.prog.gear, LEGS_APART), { ...heroMats(q.prog.gear) }, P, { white: true }))}</g>`
-        s += numberAt(HCX, HERO_Y - 16, `-${per}`, '#ff6a6a', t(hitSec + 0.15))
+      const tg = targetsOf(c)
+      const hits = c.hits ?? tg.map(() => c.damage)
+      const fx = spellById(c.spell).fx
+      // one projectile per monster hit (three at most), a damage number on each
+      tg.slice(0, 3).forEach((k, j) => {
+        s += spellFx(fx, o, centre(k, hitSec(i)), d + j * 0.06, q.nonce + i * 7 + j)
+      })
+      tg.forEach((k, j) => {
+        const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
+        s += numberAt(centre(k, hitSec(i)).x, p0.y - 4 - (j % 2) * 10, `-${hits[j] ?? c.damage}`, '#ffdf6b', t(hitSec(i) + j * 0.04))
+      })
+      // the survivors strike back
+      const hurt = c.hurt ?? 0
+      if (hurt > 0) {
+        const lk = looks(q.prog)
+        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${lk.slice().sort().join(',')}`, heroRows(lk, LEGS_APART), heroMats(lk), P, { white: true }))}</g>`
+        s += numberAt(HCX, HERO_Y - 16, `-${hurt}`, '#ff6a6a', t(hitSec(i) + 0.15))
       }
-      s += typedBanner(castLabel(c), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
+      s += typedBanner(castLabel(c) + (tg.length > 1 ? ` · ${tg.length} cibles` : ''), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
     })
-    const endSec = T0 + (n - 1) * GAP + FLY
-    if (ev.killed) {
-      const cx = xAt(endSec)
-      const ramp = Object.values(f.mats).find(m => typeof m !== 'string')
-      const col = ramp && typeof ramp !== 'string' ? ramp[1] : '#ffffff'
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2
-        const ppx = Math.round(Math.cos(a) * (24 + rnd(q.nonce + i) * 20))
-        const ppy = Math.round(Math.sin(a) * (20 + rnd(q.nonce + i + 50) * 16))
-        s += `<rect x="${Math.round(cx / 2) * 2 - 2}" y="${Math.round((fy + fh / 2) / 2) * 2 - 2}" width="4" height="4" fill="${i % 3 ? col : '#ffffff'}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, t(endSec))}"/>`
+
+    // each monster that falls bursts and drops its coin
+    const ramp = Object.values(f.mats).find(mt => typeof mt !== 'string')
+    const col = ramp && typeof ramp !== 'string' ? ramp[1] : '#ffffff'
+    foes.forEach((fo, k) => {
+      if (fo.dies < 0) return
+      const sec = hitSec(fo.dies)
+      const c0 = centre(k, sec)
+      const parts = m > 2 ? 6 : 10
+      for (let i = 0; i < parts; i++) {
+        const a = (i / parts) * Math.PI * 2
+        const ppx = Math.round(Math.cos(a) * (20 + rnd(q.nonce + i + k * 9) * 18))
+        const ppy = Math.round(Math.sin(a) * (16 + rnd(q.nonce + i + k * 9 + 50) * 14))
+        s += `<rect x="${Math.round(c0.x / 2) * 2 - 2}" y="${Math.round(c0.y / 2) * 2 - 2}" width="4" height="4" fill="${i % 3 ? col : '#ffffff'}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, t(sec))}"/>`
       }
-      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - cx}px;--ly:${10 - fy}px;${once('loot', 1, t(endSec + 0.15))}">${at(cx - 7, fy, sprite('coin', COIN, COIN_MATS, P))}</g>`
-    } else {
-      s += `<text x="${fx + fw / 2 - 30}" y="${fy - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(endSec + 0.2))}">s'enfuit !</text>`
+      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - c0.x}px;--ly:${10 - c0.y}px;${once('loot', 1, t(sec + 0.15 + k * 0.05))}">${at(c0.x - 7, c0.y - 8, sprite('coin', COIN, COIN_MATS, P))}</g>`
+    })
+    if (!ev.killed) {
+      const left = foes.filter(fo => fo.dies < 0).length
+      s += `<text x="${x0 + total / 2 - 30}" y="${top - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(hitSec(n - 1) + 0.2))}">${left > 1 ? 's’enfuient !' : 's’enfuit !'}</text>`
     }
   } else if (ev.kind === 'chest') {
     const mx = -Math.round(V * dur)
@@ -1120,14 +1158,14 @@ export function sceneSvg(q: Quest): string {
 
 export function sceneAlt(q: Quest): string {
   const p = q.prog
-  const head = `Niveau ${p.level}, ${p.gold + q.run.gold} or, ${p.potions} potions, ${p.gear.length} équipements. Difficulté ×${fr(q.diff.mult)} (${q.diff.main}).`
+  const head = `Niveau ${p.level}, ${p.gold + q.run.gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${fr(q.diff.mult)} (${q.diff.main}).`
   switch (q.phase) {
     case 'event': {
       const ev = q.ev
       if (!ev) return head
       if (ev.kind === 'foe') {
         const c = ev.casts[ev.casts.length - 1]
-        return `${head} Le mage affronte un ${ev.foe} (${shortTool(ev.label)}) : ${c ? spellById(c.spell).name : ''}, ${ev.killed ? 'vaincu' : 'il s’enfuit'}.`
+        return `${head} Le mage affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${c ? spellById(c.spell).name : ''}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`
       }
       if (ev.kind === 'chest') return `${head} Le mage ouvre un coffre (${shortTool(ev.label)}).`
       if (ev.kind === 'shrine') return `${head} Sanctuaire, étape du plan : ${ev.label}.`
@@ -1138,7 +1176,7 @@ export function sceneAlt(q: Quest): string {
     case 'loot': {
       const l = q.loot
       if (!l) return head
-      const items = l.items.map(id => gearById(id)?.name ?? id).join(', ')
+      const items = l.items.map(itemName).join(', ')
       return `${head} ${l.win ? 'Butin' : 'Retraite'} du prompt #${l.prompt} : +${l.gold} or, +${l.xp} XP${items ? `, ${items}` : ''}.`
     }
     default:

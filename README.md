@@ -1,6 +1,6 @@
-# mage-rpg
+# Vibe Sorcery
 
-Un mini-RPG pixel art dans un panneau à côté de Claude Code. Pendant que Claude travaille, un mage-codeur marche sans fin sur une carte qui ne se réinitialise jamais. Chaque action de Claude devient une rencontre sur la route, et chaque réponse se termine par un combat contre un dragon.
+La magie du vibe coding, en jeu. Vibe Sorcery est un jeu compagnon pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, un mage-codeur marche sans fin sur une carte qui ne se réinitialise jamais. Chaque action de Claude devient une rencontre sur la route, et chaque réponse se termine par un combat contre un dragon.
 
 <p align="center">
   <img src="docs/combat.svg" alt="Le mage lance un sort de code sur un bug" width="49%">
@@ -16,7 +16,7 @@ Un mini-RPG pixel art dans un panneau à côté de Claude Code. Pendant que Clau
 Dans un terminal, à l'invite de Claude Code :
 
 ```
-/plugin install mage-rpg --marketplace RunaYomozuni/mage-rpg
+/plugin install vibe-sorcery --marketplace RunaYomozuni/vibe-sorcery
 ```
 
 Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la portée.
@@ -24,50 +24,84 @@ Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la p
 Depuis un shell :
 
 ```bash
-claude plugin install mage-rpg --marketplace RunaYomozuni/mage-rpg
+claude plugin install vibe-sorcery --marketplace RunaYomozuni/vibe-sorcery
 ```
 
-Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `RunaYomozuni/mage-rpg`, puis **Add plugin**.
+Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `RunaYomozuni/vibe-sorcery`, puis **Add plugin**.
 
-Le panneau s'ouvre tout seul au début de chaque session. La commande `/rpg` le rouvre et affiche la progression.
+Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery` le rouvre et affiche la progression.
 
 ## Comment ça marche
 
 | Action de Claude | Sur la carte |
 | --- | --- |
-| un outil (Bash, Edit, recherche, web…) | un monstre (slime, bug, chauve-souris, fantôme, golem) |
-| une lecture de fichier ou de page | un coffre (or, parfois une potion) |
+| un outil (Bash, Edit, recherche, web…) | une horde de monstres (slimes, bugs, chauves-souris, fantômes, golems) |
+| une lecture de fichier ou de page | un coffre (or, parfois une potion ou un équipement) |
 | une étape du plan (`update_plan`, `TodoWrite`) | un sanctuaire qui soigne (+15 PV) |
 | une réflexion | un cristal de pensée (+6 PV, +2 XP) |
 | la réponse qui s'écrit | le dragon de la réponse (le boss) |
 
-Chaque prompt est une bataille. Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Si ses PV tombent à zéro, il se relève avec 40 % de ses PV mais perd une partie de l'or gagné. Une potion est bue automatiquement quand il passe sous 30 %.
+Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Si ses PV tombent à zéro, il se relève avec 40 % de ses PV mais perd une partie de l'or gagné. Une potion est bue automatiquement quand il passe sous 30 %.
 
 ## L'écran du bas
 
-Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec quatre onglets cliquables :
+Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec cinq onglets cliquables :
 
 - **Combat** : l'action en cours, le sort lancé avec sa ligne de code, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
-- **Inventaire** : boire une potion, inspecter chaque pièce d'équipement et voir le sort qu'elle débloque.
+- **Inventaire** : boire une potion, voir ce qui est porté, équiper, retirer ou vendre les objets du sac, et suivre les bonus de set.
 - **Grimoire** : tous les sorts débloqués avec leur chance. Un sort peut être mis au repos pour ne plus être tiré (au moins un reste toujours actif).
+- **Boutique** : dépenser l'or gagné (voir plus bas).
 
 ## Équipement et sorts
 
-Chaque pièce d'équipement débloque un sort, une ligne de code de plus en plus avancée :
+Le mage a quatre emplacements : arme, tête, corps et bijou. Les coffres et le dragon donnent de l'équipement, rangé dans un sac de 20 places. Une pièce trouvée est portée tout de suite si son emplacement est vide ; sinon elle attend dans le sac, et l'inventaire permet de l'équiper à la place de l'ancienne ou de la vendre.
 
-| Équipement | Sort débloqué |
-| --- | --- |
-| (de départ) | `hp -= 1`, `print("pew")` |
-| Bâton | `for m in mobs: m.hp -= 3` |
-| Chapeau | `if foe.hp > 0: foe.hp = 0` |
-| Cape | `[m.freeze() for m in mobs if m.hot]` |
-| Grimoire | `reduce(lambda a, b: a \| b, runes)` |
-| Amulette | `await gather(*map(meteor, mobs))` |
-| Couronne | `match foe: case Bug(hp=h) if h > 0: smite(h)` |
-| Orbe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` |
+Chaque pièce a une rareté qui multiplie son bonus :
 
-Plus un sort est puissant, plus il est rare. La progression (niveau, or, potions, équipement, sorts au repos) est sauvegardée d'une session à l'autre.
+| Rareté | Bonus | Prix de vente |
+| --- | --- | --- |
+| ⚪ Commun | ×1 | 5 or |
+| 🔵 Rare | ×1,4 | 15 or |
+| 🟣 Épique | ×1,9 | 40 or |
+| 🟡 Légendaire | ×2,6 | 100 or |
+
+Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+12), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
+
+| Set | Arme | Tête | Corps | Bijou |
+| --- | --- | --- | --- | --- |
+| Compilateur | Bâton à accolades | Capuche du linter | Cape du compilateur | Grimoire typé |
+| Lambda | Baguette lambda | Chapeau étoilé | Robe currifiée | Orbe du point fixe |
+| Async | Sceptre async | Couronne du filtrage | Manteau non bloquant | Amulette promise |
+
+| Set | 2 pièces | 4 pièces |
+| --- | --- | --- |
+| Compilateur | +20 PV max | les monstres frappent 30 % moins fort |
+| Lambda | +15 % de dégâts | les sorts rares sortent deux fois plus souvent |
+| Async | +25 % d'or | chaque sort touche un monstre de plus |
+
+| Sort | Code | Vient de |
+| --- | --- | --- |
+| Étincelle, Print magique | `hp -= 1`, `print("pew")` | (de départ) |
+| Boucle ardente | `for m in mobs: m.hp -= 3` | Bâton, Manteau |
+| Foudre conditionnelle | `if foe.hp > 0: foe.hp = 0` | Capuche, Chapeau |
+| Liste glaciale | `[m.freeze() for m in mobs if m.hot]` | Cape, Robe |
+| Rayon réducteur | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Baguette |
+| Pluie asynchrone | `await gather(*map(meteor, mobs))` | Sceptre, Amulette |
+| Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
+| Point fixe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
+
+Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, or, potions, sac, équipement porté, sorts au repos) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
+
+## Boutique et forge
+
+L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se dépense dans l'onglet Boutique :
+
+- **L'étal du marchand** : trois pièces d'équipement à vendre, un nouvel étal à chaque prompt. Une pièce coûte quatre fois son prix de vente (20 or en commun, 60 en rare, 160 en épique, 400 en légendaire). Les pièces de l'étal sortent un peu plus souvent rares que celles des coffres.
+- **Nouvel étal** (15 or) : remplace les trois pièces sans attendre le prompt suivant.
+- **Coffre mystère** (50 or) : une pièce au hasard, de n'importe quelle rareté.
+- **Potion** (25 or).
+- **La forge**, dans l'inventaire : choisir une pièce et la monter d'une rareté, ce qui augmente son bonus (45 or vers rare, 120 vers épique, 300 vers légendaire).
 
 ## Difficulté
 

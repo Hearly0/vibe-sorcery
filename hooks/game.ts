@@ -1,4 +1,4 @@
-import type { Cast, Difficulty, EventKind, Foe, Fx, Loot, MapEvent, Progress, Quest, Run } from '../types'
+import type { Cast, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
 
@@ -11,76 +11,335 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
 }
 
-// ── Gear and spells ──────────────────────────────────────────────────────────
+// ── Spells ───────────────────────────────────────────────────────────────────
 
-export type GearItem = { id: string; name: string; icon: string; spell: string }
-export type Spell = { id: string; name: string; code: string; fx: Fx; weight: number; power: number; gear: string | null }
-
-/** Gear drops in this order; each piece unlocks one spell. */
-export const GEAR: GearItem[] = [
-  { id: 'baton', name: 'Bâton à accolades', icon: '{}', spell: 'boucle' },
-  { id: 'chapeau', name: 'Chapeau étoilé', icon: '★', spell: 'condition' },
-  { id: 'cape', name: 'Cape du compilateur', icon: '◣', spell: 'liste' },
-  { id: 'grimoire', name: 'Grimoire lambda', icon: 'λ', spell: 'reduce' },
-  { id: 'amulette', name: 'Amulette async', icon: '◎', spell: 'async' },
-  { id: 'couronne', name: 'Couronne du filtrage', icon: '♛', spell: 'match' },
-  { id: 'orbe', name: 'Orbe du point fixe', icon: '✦', spell: 'ycomb' },
-]
+export type Spell = { id: string; name: string; code: string; fx: Fx; weight: number; power: number; starter?: true }
 
 /** weight = how often it comes out of the draw; power = damage multiplier. */
 export const SPELLS: Spell[] = [
-  { id: 'etincelle', name: 'Étincelle', code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, gear: null },
-  { id: 'pew', name: 'Print magique', code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, gear: null },
-  { id: 'boucle', name: 'Boucle ardente', code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5, gear: 'baton' },
-  { id: 'condition', name: 'Foudre conditionnelle', code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9, gear: 'chapeau' },
-  { id: 'liste', name: 'Liste glaciale', code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2, gear: 'cape' },
-  { id: 'reduce', name: 'Rayon réducteur', code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7, gear: 'grimoire' },
-  { id: 'async', name: 'Pluie asynchrone', code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2, gear: 'amulette' },
-  { id: 'match', name: 'Filtrage fatal', code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8, gear: 'couronne' },
-  { id: 'ycomb', name: 'Point fixe', code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5, gear: 'orbe' },
+  { id: 'etincelle', name: 'Étincelle', code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, starter: true },
+  { id: 'pew', name: 'Print magique', code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
+  { id: 'boucle', name: 'Boucle ardente', code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5 },
+  { id: 'condition', name: 'Foudre conditionnelle', code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9 },
+  { id: 'liste', name: 'Liste glaciale', code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2 },
+  { id: 'reduce', name: 'Rayon réducteur', code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
+  { id: 'async', name: 'Pluie asynchrone', code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2 },
+  { id: 'match', name: 'Filtrage fatal', code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8 },
+  { id: 'ycomb', name: 'Point fixe', code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
 ]
+
+/** How many monsters of a swarm each kind of spell hits at once. */
+export const AREA: Record<Fx, number> = { orb: 1, bolt: 1, fire: 2, beam: 2, ice: 3, meteor: 3, void: 99 }
 
 export function spellById(id: string): Spell {
   return SPELLS.find(s => s.id === id) ?? (SPELLS[0] as Spell)
 }
-export function gearById(id: string): GearItem | undefined {
-  return GEAR.find(g => g.id === id)
+
+// ── Equipment: four slots, four rarities, three sets ─────────────────────────
+
+export type SetId = 'compilateur' | 'lambda' | 'async'
+/** A kind of equipment. `look` names what it changes on the hero's sprite. */
+export type Base = { id: string; name: string; icon: string; slot: Slot; set: SetId; spell: string; look: string[] }
+
+export const SLOTS: { id: Slot; name: string; icon: string }[] = [
+  { id: 'arme', name: 'Arme', icon: '🪄' },
+  { id: 'tete', name: 'Tête', icon: '🎩' },
+  { id: 'corps', name: 'Corps', icon: '🧥' },
+  { id: 'bijou', name: 'Bijou', icon: '💍' },
+]
+
+export const SETS: Record<SetId, { name: string; two: string; four: string }> = {
+  compilateur: { name: 'Compilateur', two: '+20 PV max', four: 'les monstres frappent 30 % moins fort' },
+  lambda: { name: 'Lambda', two: '+15 % de dégâts', four: 'les sorts rares sortent deux fois plus souvent' },
+  async: { name: 'Async', two: '+25 % d’or', four: 'chaque sort touche un monstre de plus' },
 }
 
-/** The spells the hero owns with this gear (resting ones included). */
-export function ownedSpells(gear: readonly string[]): Spell[] {
-  return SPELLS.filter(s => s.gear === null || gear.includes(s.gear))
+/** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
+export const BASES: Base[] = [
+  { id: 'baton', name: 'Bâton à accolades', icon: '{}', slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
+  { id: 'capuche', name: 'Capuche du linter', icon: '⌂', slot: 'tete', set: 'compilateur', spell: 'condition', look: [] },
+  { id: 'cape', name: 'Cape du compilateur', icon: '◣', slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
+  { id: 'grimoire', name: 'Grimoire typé', icon: '▤', slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
+  { id: 'baguette', name: 'Baguette lambda', icon: 'λ', slot: 'arme', set: 'lambda', spell: 'reduce', look: [] },
+  { id: 'chapeau', name: 'Chapeau étoilé', icon: '★', slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
+  { id: 'robe', name: 'Robe currifiée', icon: '◇', slot: 'corps', set: 'lambda', spell: 'liste', look: ['teal'] },
+  { id: 'orbe', name: 'Orbe du point fixe', icon: '✦', slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
+  { id: 'sceptre', name: 'Sceptre async', icon: '⚡', slot: 'arme', set: 'async', spell: 'async', look: ['baton'] },
+  { id: 'couronne', name: 'Couronne du filtrage', icon: '♛', slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
+  { id: 'manteau', name: 'Manteau non bloquant', icon: '◢', slot: 'corps', set: 'async', spell: 'boucle', look: ['cape', 'red'] },
+  { id: 'amulette', name: 'Amulette promise', icon: '◎', slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
+]
+
+export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; mark: string; color: string }[] = [
+  { id: 'commun', name: 'Commun', mult: 1, weight: 60, price: 5, mark: '⚪', color: 'gray' },
+  { id: 'rare', name: 'Rare', mult: 1.4, weight: 28, price: 15, mark: '🔵', color: 'cyan' },
+  { id: 'epique', name: 'Épique', mult: 1.9, weight: 10, price: 40, mark: '🟣', color: 'magenta' },
+  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 2, price: 100, mark: '🟡', color: 'yellow' },
+]
+
+export const BAG_MAX = 20
+
+export function baseById(id: string): Base | undefined {
+  return BASES.find(b => b.id === id)
+}
+export function rarityOf(r: Rarity): (typeof RARITIES)[number] {
+  return RARITIES.find(x => x.id === r) ?? (RARITIES[0] as (typeof RARITIES)[number])
+}
+export function slotName(s: Slot): string {
+  return SLOTS.find(x => x.id === s)?.name ?? s
+}
+
+/** What one piece adds, by slot: weapon = damage, head = luck, body = HP, jewel = XP. */
+export function itemStat(it: Item): { kind: 'dmg' | 'luck' | 'pv' | 'xp'; value: number; text: string } {
+  const b = baseById(it.base)
+  const m = rarityOf(it.rarity).mult
+  switch (b?.slot) {
+    case 'arme':
+      return { kind: 'dmg', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % de dégâts` }
+    case 'tete':
+      return { kind: 'luck', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % de chance (or, butin)` }
+    case 'corps':
+      return { kind: 'pv', value: Math.round(12 * m), text: `+${Math.round(12 * m)} PV max` }
+    default:
+      return { kind: 'xp', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % d’XP` }
+  }
+}
+
+export function itemName(it: Item): string {
+  return baseById(it.base)?.name ?? it.base
+}
+
+/** The items worn right now, slot by slot. */
+export function wornItems(p: Pick<Progress, 'bag' | 'worn'>): Item[] {
+  const out: Item[] = []
+  for (const s of SLOTS) {
+    const it = p.bag.find(x => x.uid === p.worn[s.id])
+    if (it) out.push(it)
+  }
+  return out
+}
+
+export function isWorn(p: Pick<Progress, 'worn'>, uid: number): boolean {
+  return uid > 0 && Object.values(p.worn).includes(uid)
+}
+
+/** How many pieces of each set are worn. */
+export function setCounts(p: Pick<Progress, 'bag' | 'worn'>): Record<SetId, number> {
+  const n: Record<SetId, number> = { compilateur: 0, lambda: 0, async: 0 }
+  for (const it of wornItems(p)) {
+    const b = baseById(it.base)
+    if (b) n[b.set] += 1
+  }
+  return n
+}
+
+/** Everything the worn equipment adds, sets included. Fractions, except `pv`. */
+export type Stats = { pv: number; dmg: number; luck: number; xp: number; gold: number; armor: number; rareTwice: boolean; area: number }
+
+export function stats(p: Pick<Progress, 'bag' | 'worn'>): Stats {
+  const s: Stats = { pv: 0, dmg: 0, luck: 0, xp: 0, gold: 0, armor: 0, rareTwice: false, area: 0 }
+  for (const it of wornItems(p)) {
+    const st = itemStat(it)
+    if (st.kind === 'pv') s.pv += st.value
+    else s[st.kind] += st.value / 100
+  }
+  const n = setCounts(p)
+  if (n.compilateur >= 2) s.pv += 20
+  if (n.compilateur >= 4) s.armor = 0.3
+  if (n.lambda >= 2) s.dmg += 0.15
+  if (n.lambda >= 4) s.rareTwice = true
+  if (n.async >= 2) s.gold += 0.25
+  if (n.async >= 4) s.area = 1
+  return s
+}
+
+/** The sprite features of the worn equipment (the ids the hero drawing knows). */
+export function looks(p: Pick<Progress, 'bag' | 'worn'>): string[] {
+  return wornItems(p).flatMap(it => baseById(it.base)?.look ?? [])
+}
+
+// ── Spells from equipment ────────────────────────────────────────────────────
+
+type Gear = Pick<Progress, 'bag' | 'worn' | 'off'>
+
+/** The spells the hero can cast: the two starters and one per worn piece (resting ones included). */
+export function ownedSpells(p: Pick<Progress, 'bag' | 'worn'>): Spell[] {
+  const ids = new Set(wornItems(p).map(it => baseById(it.base)?.spell ?? ''))
+  return SPELLS.filter(s => s.starter || ids.has(s.id))
 }
 
 /** The spells in the draw, each with its % chance; resting spells are left out (at least one stays). */
-export function spellPool(gear: readonly string[], off: readonly string[] = []): { spell: Spell; chance: number }[] {
-  const owned = ownedSpells(gear)
-  const awake = owned.filter(s => !off.includes(s.id))
+export function spellPool(p: Gear): { spell: Spell; chance: number }[] {
+  const owned = ownedSpells(p)
+  const awake = owned.filter(s => !p.off.includes(s.id))
   const pool = awake.length > 0 ? awake : owned
-  const total = pool.reduce((n, s) => n + s.weight, 0)
-  return pool.map(spell => ({ spell, chance: Math.round((spell.weight / total) * 100) }))
+  const twice = stats(p).rareTwice
+  const w = (s: Spell) => (twice && s.weight <= 15 ? s.weight * 2 : s.weight)
+  const total = pool.reduce((n, s) => n + w(s), 0)
+  return pool.map(spell => ({ spell, chance: Math.round((w(spell) / total) * 100) }))
 }
 
-/** Weighted draw: r in [0, 1). */
-export function drawSpell(gear: readonly string[], r: number, off: readonly string[] = []): { spell: Spell; chance: number } {
-  const pool = spellPool(gear, off)
-  const total = pool.reduce((n, p) => n + p.spell.weight, 0)
+/** Weighted draw: r in [0, 1). Uses the same weights as the shown chances. */
+export function drawSpell(p: Gear, r: number): { spell: Spell; chance: number } {
+  const pool = spellPool(p)
+  const total = pool.reduce((n, x) => n + x.chance, 0)
   let pick = r * total
-  for (const p of pool) {
-    pick -= p.spell.weight
-    if (pick < 0) return p
+  for (const x of pool) {
+    pick -= x.chance
+    if (pick < 0) return x
   }
   return pool[pool.length - 1] ?? { spell: SPELLS[0] as Spell, chance: 100 }
 }
 
-export function heroPower(level: number): number {
-  return 8 + level * 2
+export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'>): number {
+  return (8 + p.level * 2) * (1 + stats(p).dmg)
 }
-export function heroMax(level: number): number {
-  return 50 + level * 10
+export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'>): number {
+  return 50 + p.level * 10 + stats(p).pv
 }
 export function xpNeeded(level: number): number {
   return 40 * level
+}
+
+// ── Finding, wearing and selling equipment ───────────────────────────────────
+
+/** Rolls a new piece: any of the 12 kinds, rarer with luck (`bonus` adds to it). */
+export function rollItem(p: Progress, seed: number, bonus = 0): Item {
+  const base = BASES[Math.floor(rnd(seed) * BASES.length)] ?? (BASES[0] as Base)
+  const luck = 1 + stats(p).luck + bonus
+  const weights = RARITIES.map(r => (r.id === 'commun' ? r.weight : r.weight * luck))
+  let pick = rnd(seed + 1) * weights.reduce((a, b) => a + b, 0)
+  let rarity: Rarity = 'commun'
+  for (let i = 0; i < RARITIES.length; i++) {
+    pick -= weights[i] ?? 0
+    if (pick < 0) {
+      rarity = (RARITIES[i] as (typeof RARITIES)[number]).id
+      break
+    }
+  }
+  return { uid: p.uid, base: base.id, rarity }
+}
+
+/** Puts a found item in the bag (worn at once if its slot is empty); a full bag sells it. */
+export function addItem(p: Progress, it: Item): { prog: Progress; kept: boolean; gold: number } {
+  const item = { ...it, uid: p.uid }
+  const b = baseById(item.base)
+  if (!b) return { prog: p, kept: false, gold: 0 }
+  if (p.bag.length >= BAG_MAX) {
+    const gold = rarityOf(item.rarity).price
+    return { prog: { ...p, uid: p.uid + 1, gold: p.gold + gold }, kept: false, gold }
+  }
+  const worn = p.worn[b.slot] === 0 ? { ...p.worn, [b.slot]: item.uid } : p.worn
+  return { prog: { ...p, bag: [...p.bag, item], worn, uid: p.uid + 1 }, kept: true, gold: 0 }
+}
+
+/** After an equipment change: if every spell left is resting, wake them all, so the grimoire shows what is drawn. */
+function wake(p: Progress): Progress {
+  const owned = ownedSpells(p)
+  return owned.some(s => !p.off.includes(s.id)) ? p : { ...p, off: p.off.filter(id => !owned.some(s => s.id === id)) }
+}
+
+export function equip(p: Progress, uid: number): Progress {
+  const it = p.bag.find(x => x.uid === uid)
+  const b = it && baseById(it.base)
+  if (!b) return p
+  return wake({ ...p, worn: { ...p.worn, [b.slot]: uid } })
+}
+
+export function unequip(p: Progress, uid: number): Progress {
+  const worn = { ...p.worn }
+  for (const s of SLOTS) if (worn[s.id] === uid) worn[s.id] = 0
+  return wake({ ...p, worn })
+}
+
+/** Sells pieces that are not worn. */
+export function sell(p: Progress, uids: readonly number[]): { prog: Progress; gold: number } {
+  const gone = p.bag.filter(x => uids.includes(x.uid) && !isWorn(p, x.uid))
+  const gold = gone.reduce((n, x) => n + rarityOf(x.rarity).price, 0)
+  return { prog: { ...p, bag: p.bag.filter(x => !gone.includes(x)), gold: p.gold + gold }, gold }
+}
+
+// ── The shop: spending gold ──────────────────────────────────────────────────
+
+export const PRICES = { potion: 25, chest: 50, reroll: 15 }
+
+/** A piece on the stall costs four times what it sells for. */
+export function buyPrice(r: Rarity): number {
+  return rarityOf(r).price * 4
+}
+
+/** The forge raises a piece to the next rarity; undefined when it is already legendary. */
+export function forgeCost(it: Item): { to: Rarity; price: number } | undefined {
+  const i = RARITIES.findIndex(r => r.id === it.rarity)
+  const next = RARITIES[i + 1]
+  return next ? { to: next.id, price: next.price * 3 } : undefined
+}
+
+/** The stall of the current prompt (a new prompt brings a new one). */
+export function shopNow(p: Progress): Shop {
+  return p.shop.prompt === p.prompts ? p.shop : { prompt: p.prompts, roll: 0, sold: [] }
+}
+
+/** Three pieces for sale, rolled from the prompt number: the same until bought or refreshed. */
+export function shopOffers(p: Progress): { item: Item; price: number; sold: boolean }[] {
+  const sh = shopNow(p)
+  return [0, 1, 2].map(i => {
+    // rolled without the worn gear's luck, so changing equipment does not change the stall
+    const item = rollItem({ ...p, worn: NO_WORN }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5, 0.6)
+    return { item: { ...item, uid: 0 }, price: buyPrice(item.rarity), sold: sh.sold.includes(i) }
+  })
+}
+
+export type Buy = { prog: Progress; ok: boolean; why: string; item?: Item }
+
+function pay(p: Progress, price: number): string {
+  if (p.gold < price) return `il manque ${price - p.gold} or`
+  return ''
+}
+
+/** Buys a piece from the stall: it goes to the bag (worn at once if its slot is empty). */
+export function buyOffer(p: Progress, i: number): Buy {
+  const o = shopOffers(p)[i]
+  const sh = shopNow(p)
+  if (!o || o.sold) return { prog: p, ok: false, why: 'déjà vendu' }
+  const why = pay(p, o.price) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
+  if (why) return { prog: p, ok: false, why }
+  const got = addItem({ ...p, gold: p.gold - o.price, shop: { ...sh, sold: [...sh.sold, i] } }, o.item)
+  return { prog: got.prog, ok: true, why: '', item: got.prog.bag[got.prog.bag.length - 1] }
+}
+
+/** A mystery chest: any piece, any rarity (luck helps). */
+export function buyChest(p: Progress): Buy {
+  const why = pay(p, PRICES.chest) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
+  if (why) return { prog: p, ok: false, why }
+  const item = rollItem(p, 9001 + p.uid * 31 + p.prompts)
+  const got = addItem({ ...p, gold: p.gold - PRICES.chest }, item)
+  return { prog: got.prog, ok: true, why: '', item: got.prog.bag[got.prog.bag.length - 1] }
+}
+
+export function buyPotion(p: Progress): Buy {
+  const why = pay(p, PRICES.potion)
+  if (why) return { prog: p, ok: false, why }
+  return { prog: { ...p, gold: p.gold - PRICES.potion, potions: p.potions + 1 }, ok: true, why: '' }
+}
+
+/** A new stall for a few coins. */
+export function rerollShop(p: Progress): Buy {
+  const why = pay(p, PRICES.reroll)
+  if (why) return { prog: p, ok: false, why }
+  const sh = shopNow(p)
+  return { prog: { ...p, gold: p.gold - PRICES.reroll, shop: { ...sh, roll: sh.roll + 1, sold: [] } }, ok: true, why: '' }
+}
+
+/** The forge: the same piece, one rarity higher (its bonus grows with it). */
+export function forge(p: Progress, uid: number): Buy {
+  const it = p.bag.find(x => x.uid === uid)
+  const c = it && forgeCost(it)
+  if (!it || !c) return { prog: p, ok: false, why: 'déjà légendaire' }
+  const why = pay(p, c.price)
+  if (why) return { prog: p, ok: false, why }
+  const up = { ...it, rarity: c.to }
+  return { prog: { ...p, gold: p.gold - c.price, bag: p.bag.map(x => (x.uid === uid ? up : x)) }, ok: true, why: '', item: up }
 }
 
 // ── Difficulty ───────────────────────────────────────────────────────────────
@@ -128,6 +387,9 @@ const FOE_STATS: Record<Foe, { hp: number; atk: number; gold: number }> = {
   golem: { hp: 46, atk: 8, gold: 6 },
 }
 
+/** How many monsters a swarm of each kind holds (they share one monster's HP). */
+export const SWARM: Record<Foe, [number, number]> = { bat: [3, 5], slime: [2, 4], bug: [2, 3], ghost: [1, 3], golem: [1, 2] }
+
 export function foeFor(tool: string): Foe {
   if (tool === 'Bash' || /terminal/.test(tool)) return 'slime'
   if (/^(Grep|Glob|ToolSearch)$|search|find/i.test(tool)) return 'bat'
@@ -146,48 +408,92 @@ export function shortTool(tool: string): string {
   return tool.startsWith('mcp__') ? (tool.split('__').pop() ?? tool) : tool
 }
 
-/** Builds what happens when the hero meets something on the map. */
+/** Splits `total` HP into `n` parts that add up to it exactly. */
+export function splitHp(total: number, n: number): number[] {
+  const each = Math.floor(total / n)
+  return Array.from({ length: n }, (_, i) => (i === 0 ? total - each * (n - 1) : each))
+}
+
+/** Builds what happens when the hero meets something on the map. Everything is rolled here; the scene only draws. */
 export function buildEvent(q: Quest, kind: EventKind, tool: string, label: string, at: number, speed: number): MapEvent {
   const seed = q.nonce * 7 + q.steps * 13
   const mult = q.diff.mult
-  const level = q.prog.level
-  const base: MapEvent = { kind, foe: 'slime', label, casts: [], foeHp: 0, killed: true, hurt: 0, gold: 0, xp: 0, potion: false, at, speed }
+  const p = q.prog
+  const st = stats(p)
+  const base: MapEvent = { kind, foe: 'slime', label, casts: [], foeHp: 0, foes: [], kills: 0, killed: true, hurt: 0, gold: 0, xp: 0, potion: false, item: null, at, speed }
   if (kind === 'shrine') return { ...base, hurt: -15, xp: 4 }
   if (kind === 'thought') return { ...base, hurt: -6, xp: 2 }
   if (kind === 'chest') {
-    const d = drawSpell(q.prog.gear, rnd(seed), q.prog.off)
+    const d = drawSpell(p, rnd(seed))
     const cast: Cast = { spell: d.spell.id, chance: d.chance, damage: 0 }
-    return { ...base, casts: [cast], gold: 4 + Math.floor(rnd(seed + 1) * 6), xp: 3, potion: rnd(seed + 2) < 0.35 / mult }
+    const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6) : null
+    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold)), xp: 3, potion: rnd(seed + 2) < 0.35 / mult, item }
   }
+
+  // A swarm: several small monsters that share one monster's HP.
   const foe = foeFor(tool)
-  const st = FOE_STATS[foe]
-  const foeHp = Math.round(st.hp * mult * (1 + 0.08 * (level - 1)))
+  const fs = FOE_STATS[foe]
+  const foeHp = Math.round(fs.hp * mult * (1 + 0.08 * (p.level - 1)))
+  const [lo, hi] = SWARM[foe]
+  const n = Math.min(foeHp, lo + Math.floor(rnd(seed + 4) * (hi - lo + 1)))
+  const left = splitHp(foeHp, n)
+  const foes: SwarmFoe[] = left.map(max => ({ max, dies: -1 }))
   const casts: Cast[] = []
-  let left = foeHp
-  for (let i = 0; i < 3 && left > 0; i++) {
-    const d = drawSpell(q.prog.gear, rnd(seed + 10 + i), q.prog.off)
-    const damage = Math.max(1, Math.round(heroPower(level) * d.spell.power * (0.85 + 0.3 * rnd(seed + 20 + i))))
-    casts.push({ spell: d.spell.id, chance: d.chance, damage })
-    left -= damage
+  let hurt = 0
+  const alive = () => left.flatMap((h, i) => (h > 0 ? [i] : []))
+  for (let i = 0; i < 3 && alive().length > 0; i++) {
+    const d = drawSpell(p, rnd(seed + 10 + i))
+    const damage = Math.max(1, Math.round(heroPower(p) * d.spell.power * (0.85 + 0.3 * rnd(seed + 20 + i))))
+    const area = AREA[d.spell.fx] + st.area
+    const targets: number[] = []
+    const hits: number[] = []
+    if (AREA[d.spell.fx] <= 1) {
+      // a single-target spell goes through: what one monster does not need hits the next
+      let rest = damage
+      for (const j of alive()) {
+        if (rest <= 0) break
+        const take = Math.min(left[j] ?? 0, rest)
+        left[j] = (left[j] ?? 0) - take
+        rest -= take
+        targets.push(j)
+        hits.push(take)
+      }
+    } else {
+      for (const j of alive().slice(0, area)) {
+        left[j] = (left[j] ?? 0) - damage
+        targets.push(j)
+        hits.push(damage)
+      }
+    }
+    for (const j of targets) {
+      const f = foes[j]
+      if (f && f.dies < 0 && (left[j] ?? 0) <= 0) f.dies = i
+    }
+    // the survivors strike back, as hard as their share of the swarm (a bit more: they bite from all sides)
+    const standing = alive().length
+    const h = standing > 0 ? Math.round(fs.atk * mult * Math.min(1, (1.25 * standing) / n) * (1 - st.armor)) : 0
+    hurt += h
+    casts.push({ spell: d.spell.id, chance: d.chance, damage, targets, hits, hurt: h })
   }
-  const killed = left <= 0
-  const counters = killed ? casts.length - 1 : casts.length
-  const hurt = Math.round(st.atk * mult * counters)
+  const kills = foes.filter(f => f.dies >= 0).length
+  const share = kills / n
   return {
     ...base,
     foe,
     casts,
     foeHp,
-    killed,
+    foes,
+    kills,
+    killed: kills === n,
     hurt,
-    gold: killed ? st.gold + Math.floor(rnd(seed + 3) * 3) : 0,
-    xp: killed ? Math.round(st.hp / 3) : 1,
+    gold: Math.round((fs.gold + Math.floor(rnd(seed + 3) * 3)) * share * (1 + st.gold)),
+    xp: Math.max(1, Math.round((fs.hp / 3) * share * (1 + st.xp))),
   }
 }
 
 /** Applies damage or healing to the hero; a knock-out drinks a potion or gets back up at 40 %. */
 export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: number; ko: number } {
-  const max = heroMax(q.prog.level)
+  const max = heroMax(q.prog)
   let heroHp = clamp(q.heroHp - hurt, 0, max)
   let potions = q.prog.potions
   let ko = 0
@@ -205,92 +511,142 @@ export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: num
 // ── End of a prompt: the loot ────────────────────────────────────────────────
 
 export function freshRun(prompt: number): Run {
-  return { prompt, gold: 0, xp: 0, kills: 0, chests: 0, shrines: 0, thoughts: 0, potions: 0, events: 0, ko: 0 }
+  return { prompt, gold: 0, xp: 0, kills: 0, chests: 0, shrines: 0, thoughts: 0, potions: 0, events: 0, ko: 0, found: [], sold: 0 }
 }
 
 export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; loot: Loot } {
   const { run, diff } = q
   const mult = diff.mult
-  let gold = run.gold + (win ? Math.round(15 * mult) : 0)
-  let xp = run.xp + (win ? Math.round(25 * mult) : 0)
+  const st = stats(q.prog)
+  let gold = run.gold + (win ? Math.round(15 * mult * (1 + st.gold)) : 0)
+  let xp = run.xp + (win ? Math.round(25 * mult * (1 + st.xp)) : 0)
   if (run.ko > 0) gold = Math.round(gold * 0.6)
   if (!win) xp = Math.round(xp * 0.5)
 
-  const owned = q.prog.gear
-  const next = GEAR.find(g => !owned.includes(g.id))
-  const chance = clamp((0.3 + 0.1 * run.chests + 0.1 * run.shrines) / mult, 0, 0.9)
-  const drop = win && next !== undefined && (rnd(q.nonce * 31 + run.prompt) < chance || q.prog.pity >= 2)
-  const items = drop && next ? [next.id] : []
-  const spells = items.map(id => gearById(id)?.spell ?? '').filter(s => s !== '')
+  // the dragon drops a piece (luckier than a chest); never more than 3 prompts without one
+  const chance = clamp(((0.3 + 0.1 * run.chests + 0.1 * run.shrines) * (1 + st.luck)) / mult, 0, 0.9)
+  const drop = win && (rnd(q.nonce * 31 + run.prompt) < chance || q.prog.pity >= 2)
+  let prog: Progress = q.prog
+  const items = [...run.found]
+  let sold = run.sold
+  if (drop) {
+    const got = addItem(prog, rollItem(prog, q.nonce * 17 + run.prompt, 0.5))
+    prog = got.prog
+    sold += got.gold
+    const last = prog.bag[prog.bag.length - 1]
+    if (got.kept && last) items.push(last)
+  }
 
-  let level = q.prog.level
-  let pool = q.prog.xp + xp
+  let level = prog.level
+  let pool = prog.xp + xp
   while (pool >= xpNeeded(level)) {
     pool -= xpNeeded(level)
     level += 1
   }
-  const prog: Progress = {
-    ...q.prog,
+  prog = {
+    ...prog,
     level,
     xp: pool,
-    gold: q.prog.gold + gold,
-    gear: [...owned, ...items],
-    prompts: Math.max(q.prog.prompts, run.prompt),
-    kills: q.prog.kills + run.kills,
-    bosses: q.prog.bosses + (win ? 1 : 0),
-    pity: drop ? 0 : q.prog.pity + 1,
+    gold: prog.gold + gold,
+    prompts: Math.max(prog.prompts, run.prompt),
+    kills: prog.kills + run.kills,
+    bosses: prog.bosses + (win ? 1 : 0),
+    pity: drop ? 0 : prog.pity + 1,
   }
-  const loot: Loot = {
-    prompt: run.prompt,
-    win,
-    gold,
-    xp,
-    potions: run.potions,
-    items,
-    spells,
-    levelUp: level > q.prog.level,
-    level,
-    ko: run.ko,
-    kills: run.kills,
-    diff,
-    at,
-  }
+  const loot: Loot = { prompt: run.prompt, win, gold, xp, potions: run.potions, items, sold, levelUp: level > q.prog.level, level, ko: run.ko, kills: run.kills, diff, at }
   return { prog, loot }
 }
 
 // ── The save ($.store) ───────────────────────────────────────────────────────
 
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, gear: [], prompts: 0, kills: 0, bosses: 0, pity: 0, off: [] }
+const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] } }
 
-/** $.store hands back unknown JSON: keep only fields of the right type. */
+/**
+ * $.store hands back unknown JSON: keep only fields of the right type.
+ * Reads both formats: v1 (`gear`: ids, one of each) becomes rare pieces, one worn per slot.
+ * Running it again on its own output gives the same save.
+ */
 export function readSave(v: unknown): Progress | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const o = v as Record<string, unknown>
-  const num = (k: keyof Progress, d: number) => {
+  const num = (k: string, d: number) => {
     const x = o[k]
     return typeof x === 'number' && Number.isFinite(x) ? x : d
   }
-  const gear = Array.isArray(o.gear) ? o.gear.filter((g): g is string => typeof g === 'string' && gearById(g) !== undefined) : []
+  const rarities = RARITIES.map(r => r.id as string)
+  let bag: Item[] = []
+  const seen = new Set<number>()
+  if (Array.isArray(o.bag)) {
+    for (const x of o.bag) {
+      if (typeof x !== 'object' || x === null) continue
+      const r = x as Record<string, unknown>
+      if (typeof r.uid !== 'number' || !Number.isInteger(r.uid) || r.uid <= 0 || seen.has(r.uid)) continue
+      if (typeof r.base !== 'string' || !baseById(r.base)) continue
+      if (typeof r.rarity !== 'string' || !rarities.includes(r.rarity)) continue
+      seen.add(r.uid)
+      bag.push({ uid: r.uid, base: r.base, rarity: r.rarity as Rarity })
+    }
+  } else if (Array.isArray(o.gear)) {
+    // v1 save: every piece it had, as a rare one
+    const ids = o.gear.filter((g): g is string => typeof g === 'string' && baseById(g) !== undefined)
+    bag = [...new Set(ids)].map((base, i) => ({ uid: i + 1, base, rarity: 'rare' as const }))
+  }
+  const worn: Worn = { ...NO_WORN }
+  const w = typeof o.worn === 'object' && o.worn !== null ? (o.worn as Record<string, unknown>) : undefined
+  for (const s of SLOTS) {
+    if (w) {
+      const uid = w[s.id]
+      const it = typeof uid === 'number' ? bag.find(x => x.uid === uid) : undefined
+      if (it && baseById(it.base)?.slot === s.id) worn[s.id] = it.uid
+    } else {
+      // no worn record (v1): wear the first piece of each slot
+      worn[s.id] = bag.find(x => baseById(x.base)?.slot === s.id)?.uid ?? 0
+    }
+  }
+  const top = bag.reduce((m, x) => Math.max(m, x.uid), 0)
   return {
     level: Math.max(1, num('level', 1)),
     xp: num('xp', 0),
     gold: num('gold', 0),
     potions: num('potions', 1),
-    gear,
+    bag,
+    worn,
+    uid: Math.max(top + 1, num('uid', 1)),
     prompts: num('prompts', 0),
     kills: num('kills', 0),
     bosses: num('bosses', 0),
     pity: num('pity', 0),
     off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
+    shop: readShop(o.shop),
   }
+}
+
+function readShop(v: unknown): Shop {
+  const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
+  const sold = Array.isArray(o.sold) ? o.sold.filter((x): x is number => x === 0 || x === 1 || x === 2) : []
+  return { prompt: n(o.prompt), roll: n(o.roll), sold: [...new Set(sold)] }
 }
 
 // ── The journal on the bottom screen ─────────────────────────────────────────
 
-const FOE_NAMES: Record<Foe, string> = { slime: 'Slime', bat: 'Chauve-souris', bug: 'Bug', ghost: 'Fantôme', golem: 'Golem' }
+const FOE_NAMES: Record<Foe, [string, string]> = {
+  slime: ['Slime', 'Slimes'],
+  bat: ['Chauve-souris', 'Chauves-souris'],
+  bug: ['Bug', 'Bugs'],
+  ghost: ['Fantôme', 'Fantômes'],
+  golem: ['Golem', 'Golems'],
+}
 
-export function foeName(foe: Foe): string {
-  return FOE_NAMES[foe]
+export function foeName(foe: Foe, n = 1): string {
+  return FOE_NAMES[foe][n > 1 ? 1 : 0]
+}
+
+/** "3 Chauves-souris" or "Bug". */
+export function swarmName(ev: Pick<MapEvent, 'foe' | 'foes'>): string {
+  const n = Math.max(1, ev.foes.length)
+  return n > 1 ? `${n} ${foeName(ev.foe, n)}` : foeName(ev.foe)
 }
 
 /** One line of the journal for a map event. */
@@ -298,10 +654,14 @@ export function logLine(ev: MapEvent): string {
   const tool = shortTool(ev.label)
   if (ev.kind === 'shrine') return `⛩ Sanctuaire · ${ev.label} · +15 PV`
   if (ev.kind === 'thought') return '💭 Cristal de pensée · +6 PV, +2 XP'
-  if (ev.kind === 'chest') return `🎁 Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}`
+  if (ev.kind === 'chest') {
+    const it = ev.item ? ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})` : ''
+    return `🎁 Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`
+  }
   const spells = ev.casts.map(c => spellById(c.spell).name).join(', ')
-  const end = ev.killed ? `vaincu, +${ev.gold} or` : "s'enfuit"
-  return `⚔ ${foeName(ev.foe)} (${tool}) · ${spells} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
+  const n = ev.foes.length
+  const end = ev.killed ? `${n > 1 ? 'tous vaincus' : 'vaincu'}, +${ev.gold} or` : ev.kills > 0 ? `${ev.kills}/${n} vaincus, les autres s'enfuient` : "s'enfuit"
+  return `⚔ ${swarmName(ev)} (${tool}) · ${spells} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
 }
 
 export function pushLog(log: readonly string[], line: string): string[] {
