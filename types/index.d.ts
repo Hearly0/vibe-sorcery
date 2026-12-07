@@ -1,7 +1,9 @@
 // What the scene is showing right now.
 export type Phase = 'walk' | 'event' | 'boss' | 'loot'
 /** The tab shown on the bottom screen. */
-export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique'
+export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 'encyclopedie' | 'livre'
+/** The page open in the encyclopedia. */
+export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv'
 export type EventKind = 'foe' | 'chest' | 'shrine' | 'thought'
 export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem'
 export type Fx = 'orb' | 'fire' | 'bolt' | 'ice' | 'beam' | 'meteor' | 'void'
@@ -79,6 +81,37 @@ export type Shop = { prompt: number; roll: number; sold: number[] }
 
 /** The playable character: the sorcerer, or Claude (the Claude Code mascot). */
 export type Hero = 'sorcier' | 'claude'
+/**
+ * The counters of the "Livre des requêtes", added in V2 (older saves start them at 0).
+ * They are rolled up at the end of each prompt from the Run, except the shop ones,
+ * counted when the button is pressed. Potions drunk are derived: potBase + potFound + potBought − potions held.
+ */
+export type Counters = {
+  /** The prompt number when counting started (0 for a new save). */
+  since: number
+  /** Claude's tool calls: each one is a swarm, a chest or a shrine on the map. */
+  actions: number
+  swarms: number
+  chests: number
+  shrines: number
+  thoughts: number
+  /** Gold won in fights and dragons (after a KO's penalty). */
+  gold: number
+  /** Gold spent at the shop and the forge. */
+  spent: number
+  ko: number
+  /** Prompts cut short: the dragon got away. */
+  retreats: number
+  /** Pieces of equipment found (chests and dragons) or bought. */
+  items: number
+  /** Pieces sold, by hand or because the bag was full. */
+  sold: number
+  forged: number
+  /** Potions held when counting started, found, and bought. */
+  potBase: number
+  potFound: number
+  potBought: number
+}
 
 /** The save: survives sessions through $.store. */
 export type Progress = {
@@ -103,6 +136,8 @@ export type Progress = {
   hp: number
   /** The character played (old saves: the sorcerer). */
   hero: Hero
+  /** The counters of the stats book. */
+  count: Counters
 }
 
 /** What this prompt has gathered so far. */
@@ -160,6 +195,8 @@ export type Quest = {
   tab: Tab
   pick: number
   log: string[]
+  /** The page open in the encyclopedia. */
+  page: Page
 }
 
 declare module 'claude-code' {

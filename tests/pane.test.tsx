@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
-import { addItem, BAG_MAX, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
 
 const PANE = {
   plugin: 'vibe-sorcery',
@@ -108,17 +108,51 @@ test('HP carry over: a prompt only rests 20 %, a knock-out costs the dragon piec
   const max = heroMax(prog)
   expect(restHeal({ prog, heroHp: 10 })).toBe(Math.round(max * 0.2))
   expect(restHeal({ prog, heroHp: max - 3 })).toBe(3)
-  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [] }
+  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   expect(finalize(q, true, 0).loot.items).toEqual([])
   expect(finalize({ ...q, run: { ...q.run, ko: 0 } }, true, 0).loot.items.length).toBe(1)
   expect(readSave({ ...prog, hp: 42 })?.hp).toBe(42)
   expect(readSave(OLD_SAVE)?.hp).toBe(-1)
 })
 
+test('the stats book counts what Claude did, old saves start it at zero', () => {
+  // a save from before V2: its counters start now, with the potions it holds as the base
+  const old = readSave(OLD_SAVE) ?? NEW_SAVE
+  expect(old.count.since).toBe(3)
+  expect(old.count.actions).toBe(0)
+  expect(readSave(old)).toEqual(old)
+  // a prompt with 2 swarms, a chest, a shrine and a thought crystal, one potion found and one KO
+  const run = { ...freshRun(4), events: 5, chests: 1, shrines: 1, thoughts: 1, kills: 6, gold: 12, potions: 1, ko: 1 }
+  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  // while the prompt runs, the book already counts it
+  const live = book(q)
+  expect(live.live).toBe(true)
+  expect(live.actions).toBe(4)
+  expect(live.swarms).toBe(2)
+  expect(live.kills).toBe(9 + 6)
+  expect(live.prompts).toBe(4)
+  // the end of the prompt rolls it into the save, and the book shows the same numbers, not twice
+  const done = finalize(q, false, 0)
+  const after = book({ prog: done.prog, run })
+  expect(after.live).toBe(false)
+  expect(after.actions).toBe(4)
+  expect(after.kills).toBe(15)
+  expect(after.ko).toBe(1)
+  expect(after.retreats).toBe(1)
+  // potions drunk are what came in minus what is held: 2 held + 1 found, the hero drank one
+  expect(book({ prog: { ...done.prog, potions: 2 }, run }).drunk).toBe(1)
+  // the shop counts what it sells
+  const rich = { ...done.prog, gold: 500 }
+  const pot = buyPotion(rich).prog
+  expect(pot.count.potBought).toBe(1)
+  expect(pot.count.spent).toBe(25)
+  expect(readSave(pot)).toEqual(pot)
+})
+
 test('a swarm shares exactly the HP of one monster', () => {
   const prog = readSave(NEW) ?? NEW_SAVE
   for (let nonce = 0; nonce < 50; nonce++) {
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [] }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
     const ev = buildEvent(q, 'foe', 'Grep', 'Grep', 0, 1)
     expect(ev.foes.reduce((n, f) => n + f.max, 0)).toBe(ev.foeHp)
     expect(ev.kills).toBe(ev.foes.filter(f => f.dies >= 0).length)
@@ -148,21 +182,32 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   // the journal shows the fight with the Edit bugs
   expect(await ui.find({ type: 'Text', text: /Bugs? \(Edit\)/ })).toBeTruthy()
 
-  // the grimoire: put a spell to rest, it leaves the draw and the save keeps it
+  // the grimoire: code lines and chances only, no names or power
   await ui.press({ key: 'tab-grimoire' })
-  expect(await ui.find({ type: 'Text', text: /Boucle ardente/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Boucle ardente|puissance/i })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
+  // put a spell to rest: it leaves the draw and the save keeps it
   await ui.press({ key: 'toggle-etincelle' })
-  expect(await ui.find({ type: 'Text', text: /Étincelle · au repos/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'au repos' })).toBeTruthy()
 
-  // the inventory: the old staff is worn, the crown waits in the bag
+  // the inventory: a character sheet with the four slots, then every piece in a grid
   await ui.press({ key: 'tab-inventaire' })
+  expect(await ui.find({ type: 'Text', text: /Corps : vide/ })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
+  // the worn pieces are in the grid too, marked
+  expect(await ui.find({ type: 'Button', key: 'item-1' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '✓' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
   await ui.press({ key: 'slot-arme' })
-  expect(await ui.find({ type: 'Text', text: /Débloque : Boucle ardente/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'unequip' })).toBeTruthy()
   // swap the hat for the crown: its spell joins the grimoire
   await ui.press({ key: 'item-3' })
   await ui.press({ key: 'equip' })
   await ui.press({ key: 'tab-grimoire' })
-  expect(await ui.find({ type: 'Text', text: /Filtrage fatal · \d+ %/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /case Bug/ })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
   await ui.press({ key: 'tab-inventaire' })
   await ui.press({ key: 'item-2' })
@@ -177,7 +222,85 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /Commun 65 %/ })).toBeTruthy()
   await ui.press({ key: 'buy-potion' })
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
+
+  // the encyclopedia holds the details: names, power, area, which piece gives what
+  await ui.press({ key: 'tab-encyclopedie' })
+  expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Puissance ×1,5 · poids 28 · touche 2 monstres/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Donné par : Bâton à accolades, Manteau non bloquant/ })).toBeTruthy()
+  await ui.press({ key: 'page-objets' })
+  expect(await ui.find({ type: 'Text', text: /sort : Filtrage fatal/ })).toBeTruthy()
+  await ui.press({ key: 'page-raretes' })
+  expect(await ui.find({ type: 'Text', text: /Légendaire · 1,0 % · bonus ×2,6/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /2 pièces : \+20 PV max/ })).toBeTruthy()
+  await ui.press({ key: 'page-monstres' })
+  expect(await ui.find({ type: 'Text', text: 'Chauves-souris' })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Golem')).toBe(true)
+  await ui.press({ key: 'page-pv' })
+  expect(await ui.find({ type: 'Text', text: /sous 30 %/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Kenney/ })).toBeTruthy()
+
+  // the stats book: the shop counters are there at once
+  await ui.press({ key: 'tab-livre' })
+  expect(await ui.find({ type: 'Text', text: /actions de Claude = |= actions de Claude/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '🏪 25' })).toBeTruthy() // the potion bought
+  expect(await ui.find({ type: 'Text', text: '🪙 1' })).toBeTruthy() // the hat sold
   await ui.unmount()
+})
+
+test('the stats book counts a whole prompt: each tool call is an action of Claude', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mock.store(on, {})
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Edit', file_path: '/y', old_string: 'a', new_string: 'b' })
+  await $.tool.call({ tool: 'Read', file_path: '/x' })
+  // each encounter plays its animation before the next one
+  for (let i = 0; i < 10; i++) await clock.advance(3000)
+
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.press({ key: 'tab-livre' })
+    // live, before the prompt ends: 3 actions = 2 swarms + 1 chest
+    expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '⚔ 2' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '🎁 1' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '💬 1' })).toBeTruthy()
+    await ui.unmount()
+  }
+
+  await $.turn.complete({ turnId: 't1', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' })
+  for (let i = 0; i < 10; i++) await clock.advance(3000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-livre' })
+  // rolled into the save at the end of the prompt, counted once
+  expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '🐉 1' })).toBeTruthy()
+  await ui.unmount()
+
+  // every tab and encyclopedia page draws on desktop and on a phone
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const m = await $.ui.mount({ ...PANE, surface })
+    for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
+      await m.press({ key: `tab-${tab}` })
+      expect(await m.find({ type: 'Text', text: /Niveau \d/ })).toBeTruthy()
+    }
+    for (const page of ['sorts', 'objets', 'raretes', 'monstres', 'pv']) {
+      await m.press({ key: `page-${page}` })
+      expect(await m.find({ type: 'Button', key: `page-${page}` })).toBeTruthy()
+    }
+    // a phone shows the long lists with glyphs, not one picture each
+    if (surface === 'mobile') expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
+    await m.unmount()
+  }
 })
 
 type Seen = { phase: string; hp: number; lair: boolean; move: string }
@@ -348,7 +471,7 @@ test('switching to Claude persists through the save and the pane still draws', a
     { arme: 1, tete: 2, corps: 3, bijou: 0 },
   ]) {
     const prog = { ...(saved ?? NEW_SAVE), worn }
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [] }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
     expect(sceneAlt(q)).toMatch(/Claude marche/)
     const svg = sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1), at: 1500 })
     expect(svg.length).toBeLessThan(131072)

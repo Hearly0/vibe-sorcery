@@ -63,17 +63,23 @@ Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l
 - 15 PV à chaque sanctuaire et 6 PV à chaque cristal de pensée ;
 - 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 %, et l'inventaire permet d'en boire une quand on veut.
 
+Ces règles sont aussi dans l'onglet Encyclopédie, page PV et potions.
+
 Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mais le prompt rapporte 40 % d'or en moins et le dragon ne lâche pas d'équipement. Les coffres donnent parfois une potion, et la boutique en vend. Dans une session légère, le mage tient sans potion ; dans une session chargée, il en faut environ une par prompt.
 
 ## L'écran du bas
 
-Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec cinq onglets cliquables :
+Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec sept onglets cliquables :
 
-- **Combat** : l'action en cours, le sort lancé avec sa ligne de code, et le journal des derniers combats.
+- **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
-- **Inventaire** : boire une potion, voir ce qui est porté, équiper, retirer ou vendre les objets du sac, et suivre les bonus de set.
-- **Grimoire** : tous les sorts débloqués avec leur chance. Un sort peut être mis au repos pour ne plus être tiré (au moins un reste toujours actif).
+- **Inventaire** : une fiche de personnage avec les quatre emplacements (la tête en haut, le bijou à gauche, le corps au milieu, l'arme à droite), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en grille (les pièces portées sont cochées). Cliquer sur une pièce ouvre sa fiche pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
+- **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Un sort peut être mis au repos pour ne plus sortir (au moins un reste toujours actif).
 - **Boutique** : dépenser l'or gagné (voir plus bas).
+- **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions.
+- **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
+
+Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public) : merci à lui. Certaines sont recolorées pour coller au jeu et entourées d'un contour sombre. Sur mobile, les longues listes montrent un symbole à la place de chaque icône.
 
 ## Équipement et sorts
 
@@ -113,7 +119,7 @@ Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun),
 | Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
 | Point fixe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
 
-Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, sorts au repos) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
+Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, sorts au repos, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
 
 ## Boutique et forge
 
@@ -142,4 +148,4 @@ Le panneau dessiné s'affiche dans l'app de bureau Claude, sur mobile et dans VS
 
 ## Licence
 
-MIT
+MIT pour le code. Les icônes de l'écran du bas sont de Kenney (www.kenney.nl), sous licence CC0.
