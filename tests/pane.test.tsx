@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
-import { addItem, BAG_MAX, book, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
 
 const PANE = {
   plugin: 'vibe-sorcery',
@@ -476,4 +476,65 @@ test('switching to Claude persists through the save and the pane still draws', a
     const svg = sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1), at: 1500 })
     expect(svg.length).toBeLessThan(131072)
   }
+})
+
+test('each level gained gives a choice of 1 upgrade among 3, kept in the save', async ($, on) => {
+  // rules: an old save gets one choice per level it already has
+  const old = readSave({ ...NEW, perks: undefined, pending: undefined, level: 4 })
+  expect(old?.pending).toBe(3)
+  const p = { ...NEW_SAVE, level: 2, pending: 1 }
+  const offer = perkOffer(p)
+  expect(offer.length).toBe(3)
+  expect(new Set(offer.map(x => x.id)).size).toBe(3)
+  // the offer never changes under the player
+  expect(perkOffer(p).map(x => x.id)).toEqual(offer.map(x => x.id))
+  // only an offered upgrade, only with a choice waiting
+  const notOffered = PERKS.find(x => !offer.some(o => o.id === x.id))?.id ?? ''
+  expect(choosePerk(p, notOffered).ok).toBe(false)
+  expect(choosePerk({ ...p, pending: 0 }, offer[0]?.id ?? '').ok).toBe(false)
+  const took = choosePerk(p, offer[0]?.id ?? '')
+  expect(took.ok).toBe(true)
+  expect(took.prog.pending).toBe(0)
+  expect(took.prog.perks[offer[0]?.id ?? '']).toBe(1)
+
+  // effects
+  const strong = { ...NEW_SAVE, perks: { puissance: 2, vitalite: 1, armure: 4, alchimie: 2, portee: 1 } }
+  expect(Math.round(heroPower(strong) * 100)).toBe(Math.round(heroPower(NEW_SAVE) * 1.2 * 100))
+  expect(heroMax(strong)).toBe(heroMax(NEW_SAVE) + 15)
+  expect(Math.round(stats(strong).armor * 100)).toBe(32)
+  expect(stats({ ...strong, bag: [], perks: { armure: 4 } }).armor).toBeLessThanOrEqual(0.6)
+  expect(stats(strong).area).toBe(1)
+  expect(Math.round(potionHeal(strong) * 100)).toBe(80)
+  const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  expect(restHeal(tired)).toBe(Math.round(heroMax(tired.prog) * 0.5))
+
+  // a level gained at the end of a prompt adds a choice
+  const q: Quest = { ...tired, prog: { ...NEW_SAVE, xp: 10_000 }, run: { ...freshRun(1), xp: 0 } }
+  const end = finalize(q, true, 0)
+  expect(end.prog.level).toBeGreaterThan(1)
+  expect(end.prog.pending).toBe(end.prog.level - 1)
+
+  // the pane: the 3 buttons show, a press takes the upgrade and saves it
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.clock(on, { now: 1_000_000 })
+  const waiting = { ...NEW, pending: 2 }
+  const kept = new Map<string, unknown>([['save', waiting]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const first = perkOffer(readSave(waiting) ?? NEW_SAVE)
+  for (const x of first) expect(await ui.find({ type: 'Button', key: `perk-${x.id}` })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /1 parmi 3/ })).toBeTruthy()
+  await ui.press({ key: `perk-${first[0]?.id}` })
+  const saved = readSave(kept.get('save'))
+  expect(saved?.pending).toBe(1)
+  expect(saved?.perks[first[0]?.id ?? '']).toBe(1)
+  expect(readSave(saved)).toEqual(saved)
+  await ui.unmount()
 })

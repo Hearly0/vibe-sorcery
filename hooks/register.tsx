@@ -3,6 +3,12 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { Difficulty, EventKind, Foe, Item, Page, Progress, Quest, Slot, Tab } from '../types'
 import {
+  ARMOR_CAP,
+  PERKS,
+  choosePerk,
+  perkById,
+  perkOffer,
+  potionHeal,
   AREA,
   BAG_MAX,
   book,
@@ -89,7 +95,7 @@ const INITIAL: Quest = {
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
-const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-7' })
+const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-8' })
 
 /** Saves the progress with the hero's current HP. */
 async function save($: EngineInterface): Promise<void> {
@@ -398,7 +404,7 @@ export const register: Register = on => {
       .join(' · ')
     const bk = book(q)
     return {
-      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nLivre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nPersonnage : change-le avec le bouton « Jouer Claude » ou « Jouer le sorcier » du panneau, à côté du niveau.`,
+      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nAméliorations : ${Object.entries(p.perks).map(([id, n]) => `${perkById(id)?.name ?? id} ×${n}`).join(', ') || 'aucune'}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}\nLivre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nPersonnage : change-le avec le bouton « Jouer Claude » ou « Jouer le sorcier » du panneau, à côté du niveau.`,
     }
   })
 
@@ -531,6 +537,7 @@ export const register: Register = on => {
         if (!b.ok) return { ...x, log: pushLog(x.log, `🏪 Pas possible : ${b.why}`) }
         return { ...x, prog: b.prog, pick: b.item?.uid ?? x.pick, heroHp: Math.min(x.heroHp, heroMax(b.prog)), log: pushLog(x.log, line(b)) }
       })
+    const offer = p.pending > 0 ? perkOffer(p) : []
     const TABS: [Tab, string][] = [
       ['combat', '⚔ Combat'],
       ['butin', '🎁 Butin'],
@@ -638,7 +645,7 @@ export const register: Register = on => {
           </Text>
           {l.levelUp && (
             <Text weight="bold" color="cyan">
-              Niveau {l.level} ! PV max et dégâts en hausse.
+              Niveau {l.level} ! PV max et dégâts en hausse.{p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}
             </Text>
           )}
           {l.items.length > 0 && heading('ÉQUIPEMENT TROUVÉ')}
@@ -710,7 +717,7 @@ export const register: Register = on => {
                   keep(x => {
                     const m = heroMax(x.prog)
                     if (x.prog.potions <= 0 || x.heroHp >= m) return x
-                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * 0.5)), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, '🧪 Potion bue') }
+                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * potionHeal(x.prog))), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, '🧪 Potion bue') }
                   })
                 }
               >
@@ -775,7 +782,7 @@ export const register: Register = on => {
               </Box>
             </Box>
           )}
-          {heading('BONUS DE L’ÉQUIPEMENT')}
+          {heading('BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS')}
           <Text>
             ⚔ +{pct(st.dmg)} % dégâts · ❤ +{st.pv} PV max · 🍀 +{pct(st.luck)} % chance · ✨ +{pct(st.xp)} % XP{st.gold > 0 ? ` · 🪙 +${pct(st.gold)} % or` : ''}
             {st.armor > 0 ? ` · 🛡 −${pct(st.armor)} % de dégâts subis` : ''}
@@ -789,6 +796,15 @@ export const register: Register = on => {
               </Text>
             ))}
           {Object.values(sets).every(n => n < 2) && <Text dimColor>Aucun bonus de set : porte 2 pièces du même set.</Text>}
+          {Object.keys(p.perks).length > 0 ? (
+            <Text color="cyan">
+              ⬆ {PERKS.filter(x => (p.perks[x.id] ?? 0) > 0)
+                .map(x => `${x.icon} ${x.name} ×${p.perks[x.id]}`)
+                .join(' · ')}
+            </Text>
+          ) : (
+            <Text dimColor>Aucune amélioration : à chaque niveau, tu en choisis une parmi 3.</Text>
+          )}
           {heading(`TOUT L’ÉQUIPEMENT (${p.bag.length}/${BAG_MAX}) · ✓ = porté`)}
           {p.bag.length === 0 ? (
             <Text dimColor>Rien encore : les coffres et le dragon donnent de l’équipement.</Text>
@@ -955,6 +971,7 @@ export const register: Register = on => {
         ['raretes', 'Raretés et sets'],
         ['monstres', 'Monstres'],
         ['pv', 'PV et potions'],
+        ['niveaux', 'Niveaux'],
       ]
       // one entry: an icon, a title, lines of detail
       const entry = (key: string, ic: JSX.Element, title: string, lines: string[], code?: string) => (
@@ -1043,6 +1060,16 @@ export const register: Register = on => {
             ))}
           </Box>
         )
+      } else if (q.page === 'niveaux') {
+        page = (
+          <Box flexDirection="column" gap="sm">
+            <Text>À chaque niveau gagné, choisis 1 amélioration parmi 3 tirées au hasard. Elles se cumulent jusqu’à leur maximum et restent pour toujours.</Text>
+            {PERKS.map(x => entry(`ency-perk-${x.id}`, <Text>{x.icon}</Text>, `${x.name} (${p.perks[x.id] ?? 0}/${x.max})`, [x.text]))}
+            <Text size="footnote" dimColor>
+              Les dégâts subis ne baissent jamais de plus de {Math.round(ARMOR_CAP * 100)} %, équipement compris.
+            </Text>
+          </Box>
+        )
       } else if (q.page === 'monstres') {
         const FROM: Record<Foe, string> = {
           slime: 'les commandes du terminal (Bash)',
@@ -1073,12 +1100,12 @@ export const register: Register = on => {
         page = (
           <Box flexDirection="column" gap="sm">
             {entry('ency-hp', icon(miscIcon('heart'), 'PV', 28, '❤'), 'Les PV ne remontent pas tout seuls', [
-              `+${Math.round(REST * 100)} % des PV max de repos au début de chaque prompt`,
+              `+${Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100)} % des PV max de repos au début de chaque prompt`,
               '+15 PV aux sanctuaires, +6 aux cristaux de pensée',
               'Les PV restent d’une session à l’autre',
             ])}
             {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, '🧪'), 'Potion', [
-              'Rend 50 % des PV max',
+              `Rend ${Math.round(potionHeal(p) * 100)} % des PV max`,
               'Le mage en boit une tout seul sous 30 % de ses PV',
               `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`,
             ])}
@@ -1173,6 +1200,37 @@ export const register: Register = on => {
             </Text>
             <Text> : {d.main}</Text>
           </Text>
+          {offer.length > 0 && (
+            <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">
+              <Text weight="bold" color="cyan">
+                ⬆ Niveau {p.level} ! Choisis une amélioration (1 parmi 3){p.pending > 1 ? ` · encore ${p.pending} choix` : ''}
+              </Text>
+              <Box flexDirection="row" flexWrap="wrap" gap="sm">
+                {offer.map(x => (
+                  <Box key={`perk-box-${x.id}`} flexDirection="column" gap="xs" minWidth={150} flexGrow={1} flexShrink={1}>
+                    <Button
+                      key={`perk-${x.id}`}
+                      variant="primary"
+                      onPress={() =>
+                        keep(y => {
+                          const c = choosePerk(y.prog, x.id)
+                          if (!c.ok) return y
+                          // more max HP comes with the HP: the new points are filled in
+                          const gain = heroMax(c.prog) - heroMax(y.prog)
+                          return { ...y, prog: c.prog, heroHp: Math.min(heroMax(c.prog), y.heroHp + Math.max(0, gain)), log: pushLog(y.log, `⬆ ${x.name} choisi : ${x.text}`) }
+                        })
+                      }
+                    >
+                      {x.icon} {x.name}
+                    </Button>
+                    <Text size="footnote" dimColor>
+                      {x.text} · {p.perks[x.id] ?? 0}/{x.max}
+                    </Text>
+                  </Box>
+                ))}
+              </Box>
+            </Box>
+          )}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
             {TABS.map(([id, label]) => (
               <Button key={`tab-${id}`} variant={q.tab === id ? 'primary' : 'secondary'} onPress={setTab(id)}>

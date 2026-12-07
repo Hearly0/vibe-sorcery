@@ -67,6 +67,24 @@ Ces règles sont aussi dans l'onglet Encyclopédie, page PV et potions.
 
 Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mais le prompt rapporte 40 % d'or en moins et le dragon ne lâche pas d'équipement. Les coffres donnent parfois une potion, et la boutique en vend. Dans une session légère, le mage tient sans potion ; dans une session chargée, il en faut environ une par prompt.
 
+## Niveaux et améliorations
+
+À chaque niveau gagné, un cadre apparaît au-dessus des onglets : **choisis 1 amélioration parmi 3**, tirées au hasard. Elles se cumulent jusqu'à leur maximum et restent pour toujours.
+
+| Amélioration | Effet par choix | Max |
+| --- | --- | --- |
+| ⚔ Puissance | +10 % de dégâts | 5 |
+| ❤ Vitalité | +15 PV max | 5 |
+| 🍀 Chance | +10 % de chance (meilleures raretés) | 5 |
+| 🪙 Avarice | +15 % d'or | 5 |
+| ✨ Savoir | +15 % d'XP | 5 |
+| 🛡 Peau de pierre | −8 % de dégâts subis (60 % au plus, équipement compris) | 4 |
+| 💤 Sommeil profond | +10 % de PV au repos de chaque prompt | 3 |
+| 🌀 Portée | +1 cible pour chaque sort | 1 |
+| ⚗ Alchimie | +15 % de soin par potion | 3 |
+
+Si plusieurs niveaux arrivent d'un coup, les choix s'empilent. Une partie commencée avant cette version reçoit un choix par niveau déjà gagné. Le détail est dans l'Encyclopédie, page Niveaux.
+
 ## L'écran du bas
 
 Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec sept onglets cliquables :
@@ -76,7 +94,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Inventaire** : une fiche de personnage avec les quatre emplacements (la tête en haut, le bijou à gauche, le corps au milieu, l'arme à droite), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en grille (les pièces portées sont cochées). Cliquer sur une pièce ouvre sa fiche pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
 - **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Un sort peut être mis au repos pour ne plus sortir (au moins un reste toujours actif).
 - **Boutique** : dépenser l'or gagné (voir plus bas).
-- **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions.
+- **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
 
 Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public) : merci à lui. Certaines sont recolorées pour coller au jeu et entourées d'un contour sombre. Sur mobile, les longues listes montrent un symbole à la place de chaque icône.

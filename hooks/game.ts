@@ -136,7 +136,7 @@ export function setCounts(p: Pick<Progress, 'bag' | 'worn'>): Record<SetId, numb
 /** Everything the worn equipment adds, sets included. Fractions, except `pv`. */
 export type Stats = { pv: number; dmg: number; luck: number; xp: number; gold: number; armor: number; rareTwice: boolean; area: number }
 
-export function stats(p: Pick<Progress, 'bag' | 'worn'>): Stats {
+export function stats(p: Pick<Progress, 'bag' | 'worn'> & { perks?: Perks }): Stats {
   const s: Stats = { pv: 0, dmg: 0, luck: 0, xp: 0, gold: 0, armor: 0, rareTwice: false, area: 0 }
   for (const it of wornItems(p)) {
     const st = itemStat(it)
@@ -150,7 +150,66 @@ export function stats(p: Pick<Progress, 'bag' | 'worn'>): Stats {
   if (n.lambda >= 4) s.rareTwice = true
   if (n.async >= 2) s.gold += 0.25
   if (n.async >= 4) s.area = 1
+  // level-up upgrades
+  const k = (id: string) => p.perks?.[id] ?? 0
+  s.dmg += 0.1 * k('puissance')
+  s.pv += 15 * k('vitalite')
+  s.luck += 0.1 * k('chance')
+  s.gold += 0.15 * k('avarice')
+  s.xp += 0.15 * k('savoir')
+  s.armor = Math.min(ARMOR_CAP, s.armor + 0.08 * k('armure'))
+  s.area += k('portee')
   return s
+}
+
+// ── Level-up upgrades: at each level, choose 1 of 3 ──────────────────────────
+
+export type Perks = Record<string, number>
+export type Perk = { id: string; icon: string; name: string; text: string; max: number }
+export const ARMOR_CAP = 0.6
+export const PERKS: Perk[] = [
+  { id: 'puissance', icon: '⚔', name: 'Puissance', text: '+10 % de dégâts', max: 5 },
+  { id: 'vitalite', icon: '❤', name: 'Vitalité', text: '+15 PV max', max: 5 },
+  { id: 'chance', icon: '🍀', name: 'Chance', text: '+10 % de chance (meilleures raretés)', max: 5 },
+  { id: 'avarice', icon: '🪙', name: 'Avarice', text: '+15 % d’or', max: 5 },
+  { id: 'savoir', icon: '✨', name: 'Savoir', text: '+15 % d’XP', max: 5 },
+  { id: 'armure', icon: '🛡', name: 'Peau de pierre', text: '−8 % de dégâts subis', max: 4 },
+  { id: 'regen', icon: '💤', name: 'Sommeil profond', text: '+10 % de PV au repos de chaque prompt', max: 3 },
+  { id: 'portee', icon: '🌀', name: 'Portée', text: '+1 cible pour chaque sort', max: 1 },
+  { id: 'alchimie', icon: '⚗', name: 'Alchimie', text: '+15 % de soin par potion', max: 3 },
+]
+export function perkById(id: string): Perk | undefined {
+  return PERKS.find(x => x.id === id)
+}
+function stacks(p: { perks?: Perks }, id: string): number {
+  return p.perks?.[id] ?? 0
+}
+
+/** The 3 upgrades offered for the next choice: fixed for a given level and choices taken, so it never changes under the player. */
+export function perkOffer(p: Pick<Progress, 'level' | 'perks' | 'pending'>): Perk[] {
+  const open = PERKS.filter(x => stacks(p, x.id) < x.max)
+  const taken = Object.values(p.perks).reduce((a, b) => a + b, 0)
+  const seed = (p.level - p.pending) * 31 + taken * 7 + 5
+  const out: Perk[] = []
+  for (let i = 0; i < 3 && open.length > 0; i++) {
+    const j = Math.floor(rnd(seed + i * 13) * open.length)
+    out.push(open.splice(j, 1)[0] as Perk)
+  }
+  return out
+}
+
+/** Takes one of the offered upgrades. */
+export function choosePerk(p: Progress, id: string): { ok: boolean; prog: Progress } {
+  if (p.pending <= 0 || !perkOffer(p).some(x => x.id === id)) return { ok: false, prog: p }
+  const prog = { ...p, perks: { ...p.perks, [id]: stacks(p, id) + 1 }, pending: p.pending - 1 }
+  // nothing left to offer: the remaining choices are dropped
+  if (perkOffer(prog).length === 0) prog.pending = 0
+  return { ok: true, prog }
+}
+
+/** What a potion heals, as a fraction of max HP. */
+export function potionHeal(p: { perks?: Perks }): number {
+  return 0.5 + 0.15 * stacks(p, 'alchimie')
 }
 
 /** The sprite features of the worn equipment (the ids the hero drawing knows). */
@@ -191,10 +250,10 @@ export function drawSpell(p: Gear, r: number): { spell: Spell; chance: number } 
   return pool[pool.length - 1] ?? { spell: SPELLS[0] as Spell, chance: 100 }
 }
 
-export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'>): number {
+export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
   return (8 + p.level * 2) * (1 + stats(p).dmg)
 }
-export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'>): number {
+export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
   return 50 + p.level * 10 + stats(p).pv
 }
 export function xpNeeded(level: number): number {
@@ -301,7 +360,7 @@ export function shopOffers(p: Progress): { item: Item; price: number; sold: bool
   const sh = shopNow(p)
   return [0, 1, 2].map(i => {
     // rolled at the plain odds (no luck), so the shown % is the real one and equipment does not change the stall
-    const item = rollItem({ ...p, worn: NO_WORN }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5)
+    const item = rollItem({ ...p, worn: NO_WORN, perks: {} }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5)
     return { item: { ...item, uid: 0 }, price: buyPrice(item.rarity), sold: sh.sold.includes(i) }
   })
 }
@@ -531,7 +590,7 @@ export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: num
   }
   if (heroHp < max * 0.3 && potions > 0) {
     potions -= 1
-    heroHp = Math.min(max, heroHp + Math.round(max * 0.5))
+    heroHp = Math.min(max, heroHp + Math.round(max * potionHeal(q.prog)))
   }
   return { heroHp, potions, ko }
 }
@@ -540,7 +599,7 @@ export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: num
 export const REST = 0.2
 export function restHeal(q: Pick<Quest, 'heroHp' | 'prog'>): number {
   const max = heroMax(q.prog)
-  return Math.max(0, Math.min(max, q.heroHp + Math.round(max * REST)) - q.heroHp)
+  return Math.max(0, Math.min(max, q.heroHp + Math.round(max * (REST + 0.1 * stacks(q.prog, 'regen')))) - q.heroHp)
 }
 
 // ── End of a prompt: the loot ────────────────────────────────────────────────
@@ -589,6 +648,8 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
     bosses: prog.bosses + (win ? 1 : 0),
     pity: drop ? 0 : prog.pity + 1,
     count: rollUp(prog.count, run, { gold, win, items: items.length }),
+    // one upgrade to choose per level gained (none once every upgrade is maxed)
+    pending: perkOffer(prog).length > 0 ? prog.pending + (level - prog.level) : 0,
   }
   const loot: Loot = { prompt: run.prompt, win, gold, xp, potions: run.potions, items, sold, levelUp: level > q.prog.level, level, ko: run.ko, kills: run.kills, diff, at }
   return { prog, loot }
@@ -630,7 +691,7 @@ export function book(q: Pick<Quest, 'prog' | 'run'>): Book {
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
 const NO_COUNT: Counters = { since: 0, actions: 0, swarms: 0, chests: 0, shrines: 0, thoughts: 0, gold: 0, spent: 0, ko: 0, retreats: 0, items: 0, sold: 0, forged: 0, potBase: 0, potFound: 0, potBought: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 } }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 }, perks: {}, pending: 0 }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -677,8 +738,9 @@ export function readSave(v: unknown): Progress | undefined {
   const top = bag.reduce((m, x) => Math.max(m, x.uid), 0)
   const potions = num('potions', 1)
   const prompts = num('prompts', 0)
+  const level = Math.max(1, Math.round(num('level', 1)))
   return {
-    level: Math.max(1, num('level', 1)),
+    level,
     xp: num('xp', 0),
     gold: num('gold', 0),
     potions,
@@ -694,7 +756,21 @@ export function readSave(v: unknown): Progress | undefined {
     hp: Math.round(num('hp', -1)),
     hero: o.hero === 'claude' ? 'claude' : 'sorcier',
     count: readCount(o.count, prompts, potions),
+    ...readPerks(o.perks, o.pending, level),
   }
+}
+
+/** The upgrades taken; a save from before them gets one choice per level already gained. */
+function readPerks(v: unknown, pending: unknown, level: number): { perks: Perks; pending: number } {
+  if (typeof v !== 'object' || v === null) return { perks: {}, pending: level - 1 }
+  const o = v as Record<string, unknown>
+  const perks: Perks = {}
+  for (const x of PERKS) {
+    const n = o[x.id]
+    if (typeof n === 'number' && Number.isFinite(n) && n >= 1) perks[x.id] = Math.min(x.max, Math.round(n))
+  }
+  const left = typeof pending === 'number' && Number.isFinite(pending) ? Math.max(0, Math.round(pending)) : 0
+  return { perks, pending: perkOffer({ level, perks, pending: 0 }).length > 0 ? left : 0 }
 }
 
 /** The book's counters; a save from before V2 starts them now, with the potions it holds as the base. */

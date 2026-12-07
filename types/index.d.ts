@@ -3,7 +3,7 @@ export type Phase = 'walk' | 'event' | 'boss' | 'loot'
 /** The tab shown on the bottom screen. */
 export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 'encyclopedie' | 'livre'
 /** The page open in the encyclopedia. */
-export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv'
+export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv' | 'niveaux'
 export type EventKind = 'foe' | 'chest' | 'shrine' | 'thought'
 export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem'
 export type Fx = 'orb' | 'fire' | 'bolt' | 'ice' | 'beam' | 'meteor' | 'void'
@@ -138,6 +138,10 @@ export type Progress = {
   hero: Hero
   /** The counters of the stats book. */
   count: Counters
+  /** Level-up upgrades taken: perk id → stacks. */
+  perks: Record<string, number>
+  /** Level-up choices still waiting (one per level gained). */
+  pending: number
 }
 
 /** What this prompt has gathered so far. */
