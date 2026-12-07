@@ -454,7 +454,7 @@ export const register: Register = on => {
     } else if (q.tab === 'butin') {
       const l = q.loot
       body = !l ? (
-        <Text dimColor>Termine un prompt pour gagner ton premier butin.</Text>
+        <Text dimColor>Le premier butin arrive à la fin du premier prompt.</Text>
       ) : (
         <Box flexDirection="column" gap="sm">
           <Text size="heading" weight="bold" color={l.win ? 'yellow' : undefined}>
@@ -526,7 +526,7 @@ export const register: Register = on => {
             )}
           </Box>
           <Text size="footnote" dimColor>
-            ÉQUIPEMENT ({p.gear.length}/7) · clique pour inspecter
+            ÉQUIPEMENT ({p.gear.length}/7) · cliquer pour inspecter
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
             {GEAR.map(g =>

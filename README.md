@@ -19,7 +19,7 @@ Dans un terminal, à l'invite de Claude Code :
 /plugin install mage-rpg --marketplace RunaYomozuni/mage-rpg
 ```
 
-Réponds `y` pour ajouter la source, puis Entrée pour choisir la portée.
+Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la portée.
 
 Depuis un shell :
 
@@ -27,9 +27,9 @@ Depuis un shell :
 claude plugin install mage-rpg --marketplace RunaYomozuni/mage-rpg
 ```
 
-Dans l'app de bureau, où `/plugin` ne marche pas : clique sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `RunaYomozuni/mage-rpg`, puis **Add plugin**.
+Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `RunaYomozuni/mage-rpg`, puis **Add plugin**.
 
-Le panneau s'ouvre tout seul au début de chaque session. La commande `/rpg` le rouvre et affiche ta progression.
+Le panneau s'ouvre tout seul au début de chaque session. La commande `/rpg` le rouvre et affiche la progression.
 
 ## Comment ça marche
 
@@ -50,7 +50,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Combat** : l'action en cours, le sort lancé avec sa ligne de code, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
 - **Inventaire** : boire une potion, inspecter chaque pièce d'équipement et voir le sort qu'elle débloque.
-- **Grimoire** : tous tes sorts avec leur chance. Tu peux mettre un sort au repos pour qu'il ne soit plus tiré (il en reste toujours au moins un).
+- **Grimoire** : tous les sorts débloqués avec leur chance. Un sort peut être mis au repos pour ne plus être tiré (au moins un reste toujours actif).
 
 ## Équipement et sorts
 
