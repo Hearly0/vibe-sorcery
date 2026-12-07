@@ -214,20 +214,20 @@ const CLAUDE_BASE = [
   '',
   '',
   '',
-  '...OOOOOOOOOOOOOOOOOOOO',
-  '...OOOOOOOOOOOOOOOOOOOO',
-  '...OOOOOOOOOOOOOOOOOOOO',
-  '...OOOOOOEEOOOOOEEOOOOO',
-  '...OOOOOOEEOOOOOEEOOOOO',
-  '...OOOOOOEEOOOOOEEOOOOO',
-  '...OOOOOOOOOOOOOOOOOOOO',
-  'OOOOOOOOOOOOOOOOOOOOOOO',
-  'OOOOOOOOOOOOOOOOOOOOOOO',
-  'OOOrrrrrrrrrrrrrrrrrrrr',
-  '...RRRRRRRRRRRRRRRRRRRR',
-  '...RRRRRRRRRRRRRRRRRRRR',
-  '...RRRRRRRRRRRRRRRRRRRR',
-  '...RRRRRRRRRRRRRRRRRRRR',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '....OOOOOOOOOOOOOOOOOOOOOOO',
+  '....OOOOOOOOOOOOOOOOOOOOOOO',
+  '.......rrrrrrrrrrrrrrrrrrrr',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
 ]
 
 type AnchorId = 'head' | 'hood' | 'hand' | 'back' | 'neck'
@@ -248,6 +248,10 @@ type Character = {
   behind?: readonly AnchorId[]
   /** Where an orb floats, in cells. */
   orb: Pin
+  /** Where column 0 of the grid is drawn, in cells from the hero's spot (default 0). */
+  ox?: number
+  /** The body with no body piece worn. */
+  undressed?: (rows: string[]) => string[]
   /** The body under a hat that hides the head (the sorcerer's hood becomes long grey hair). */
   bare?: (rows: string[]) => string[]
   /** The body's own colours; `robe` and `sleeve` are the body piece's, or none. */
@@ -287,15 +291,19 @@ const CHARACTERS: Record<Hero, Character> = {
     name: 'Claude',
     base: CLAUDE_BASE,
     legs: [
-      ['....OO...OO....OO...OO', '....OO...OO....OO...OO', '....OO...OO....OO...OO'],
-      ['......OO..OO..OO..OO', '......OO..OO..OO..OO', '......OO..OO..OO..OO'],
+      ['........OO...OO....OO...OO', '........OO...OO....OO...OO', '........OO...OO....OO...OO'],
+      ['..........OO..OO..OO..OO', '..........OO..OO..OO..OO', '..........OO..OO..OO..OO'],
     ],
     legsY: 29,
-    hand: [...Array<string>(22).fill(''), '.......................OOO', '.......................OOO'],
+    hand: [...Array<string>(22).fill(''), '...........................OOO', '...........................OOO'],
+    // four free columns on the left for the cape to flow out behind; drawn 4 cells left to stay in place
+    ox: -4,
     // the hood hangs behind its head, pulled back like a cowl
-    anchors: { head: [13, 15], hood: [12, 10], hand: [24, 23], back: [1, 18], neck: [13, 22] },
+    anchors: { head: [17, 15], hood: [16, 10], hand: [28, 23], back: [1, 15], neck: [17, 22] },
     behind: ['hood'],
-    orb: [-3, 11],
+    orb: [1, 11],
+    // bare, its lower half is plain orange: one letter, so no seam is shaded across it
+    undressed: rows => rows.map(r => r.replace(/[rR]/g, 'O')),
     mats: (robe, sleeve) => ({
       O: CLAUDE_ORANGE,
       E: '#1a1210',
@@ -304,6 +312,11 @@ const CHARACTERS: Record<Hero, Character> = {
       S: sleeve ?? CLAUDE_ORANGE,
     }),
   },
+}
+
+/** The x of the hero's grid in the scene. */
+function heroX(ch: Character): number {
+  return HX + (ch.ox ?? 0) * P
 }
 
 function characterOf(q: Pick<Quest, 'prog'>): Character {
@@ -442,6 +455,7 @@ function heroRows(ch: Character, gear: readonly string[], frame: 0 | 1): string[
   const arts = artOf(gear)
   let rows = ch.base.slice()
   if (ch.bare && arts.some(a => a.hidesHead)) rows = ch.bare(rows)
+  if (ch.undressed && !arts.some(a => a.robe)) rows = ch.undressed(rows)
   rows = overlay(rows, ch.legs[frame], 0, ch.legsY)
   const place = (l: Layer): [number, number] => {
     const [ax, ay] = ch.anchors[l.anchor]
@@ -1037,15 +1051,15 @@ function hero(q: Quest, flashes: number[]): string {
   if (gear.includes('orbe')) s += `<circle cx="${HCX}" cy="${HERO_Y + 40}" r="42" fill="url(#aura)" style="${loop('glow', 1.6, at0, 'ease-in-out')}"/>`
   // a stepped shadow under the feet
   s += `<g fill="#000" opacity=".35" style="transform-box:fill-box;transform-origin:center;${loop('shadow', STEP, at0)}"><rect x="${HCX - 16}" y="${GROUND}" width="32" height="2"/><rect x="${HCX - 12}" y="${GROUND + 2}" width="24" height="2"/></g>`
-  const frameA = at(HX, HERO_Y, heroSprite(ch, gear, 0))
-  const frameB = at(HX, HERO_Y, heroSprite(ch, gear, 1))
+  const frameA = at(heroX(ch), HERO_Y, heroSprite(ch, gear, 0))
+  const frameB = at(heroX(ch), HERO_Y, heroSprite(ch, gear, 1))
   s += `<g style="transform-origin:${HCX}px ${GROUND + 2}px;${loop('squash', STEP, at0)}"><g style="${loop('legA', STEP, at0)}">${frameA}</g><g style="${loop('legB', STEP, at0)}">${frameB}</g></g>`
   if (gear.includes('grimoire')) {
     s += `<g transform="translate(${HCX} ${HERO_Y + 40})"><g style="${loop('orbit', 3, at0)}">${at(-8, -7, sprite('book', BOOK, ITEM_MATS, P))}</g></g>`
   }
   if (gear.includes('orbe')) {
     // the orb of the fixed point hovers by the hero's shoulder
-    s += `<g style="${loop('fly', 1.4, at0 + 300, 'ease-in-out')}">${at(HX + ch.orb[0] * P, HERO_Y + ch.orb[1] * P, sprite('orb-ball', ORB_BALL, ITEM_MATS, P))}</g>`
+    s += `<g style="${loop('fly', 1.4, at0 + 300, 'ease-in-out')}">${at(heroX(ch) + ch.orb[0] * P, HERO_Y + ch.orb[1] * P, sprite('orb-ball', ORB_BALL, ITEM_MATS, P))}</g>`
   }
   // a small life bar over the hero's head
   const max = heroMax(q.prog)
@@ -1064,7 +1078,8 @@ function hero(q: Quest, flashes: number[]): string {
 /** Where spells leave from: the tip of what the hero holds. */
 function staffTip(q: Quest): { x: number; y: number } {
   const c = tipCell(characterOf(q), looks(q.prog))
-  return { x: HX + c.x * P, y: HERO_Y + c.y * P }
+  const ch = characterOf(q)
+  return { x: heroX(ch) + c.x * P, y: HERO_Y + c.y * P }
 }
 
 // ── Spell effects: one per kind, from the staff to a target ──────────────────
@@ -1233,7 +1248,7 @@ function event(q: Quest, ev: MapEvent): string {
       // the survivors strike back
       const hurt = c.hurt ?? 0
       if (hurt > 0) {
-        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(HX, HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
+        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
         s += numberAt(HCX, HERO_Y - 16, `-${hurt}`, '#ff6a6a', t(hitSec(i) + 0.15))
       }
       s += typedBanner(castLabel(c) + (tg.length > 1 ? ` · ${tg.length} cibles` : ''), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
