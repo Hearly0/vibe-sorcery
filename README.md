@@ -43,6 +43,18 @@ Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery`
 
 Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
 
+## Personnages
+
+Deux héros jouables, au choix : **le sorcier** (le mage barbu, par défaut) et **Claude**, la petite créature orange du logo de Claude Code. Les deux marchent, lancent les mêmes sorts et portent le même équipement ; seul le dessin change.
+
+<p align="center">
+  <img src="docs/personnages.svg" alt="Le sorcier puis Claude, sans équipement puis avec les sets Compilateur, Lambda et Async" width="100%">
+</p>
+
+Pour changer de héros, cliquer sur **Jouer Claude** (ou **Jouer le sorcier**) à côté du niveau, dans le panneau. Le choix est gardé dans la sauvegarde.
+
+Chaque objet a son propre petit dessin (chapeau, couronne, capuche, bâton, baguette, sceptre, cape, amulette, orbe, grimoire…), accroché au bon endroit du héros : la tête, la main, le dos ou le cou. Le même dessin sert sur les deux personnages. Les pièces de corps habillent le héros de leur couleur : la robe du sorcier, la tunique de Claude.
+
 ## PV et potions
 
 Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l'autre. Le mage récupère :
