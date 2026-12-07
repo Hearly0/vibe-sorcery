@@ -502,7 +502,13 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   expect(Math.round(heroPower(strong) * 100)).toBe(Math.round(heroPower(NEW_SAVE) * 1.2 * 100))
   expect(heroMax(strong)).toBe(heroMax(NEW_SAVE) + 15)
   expect(Math.round(stats(strong).armor * 100)).toBe(32)
-  expect(stats({ ...strong, bag: [], perks: { armure: 4 } }).armor).toBeLessThanOrEqual(0.6)
+  // the full compilateur set (30 %) plus 4 × 8 % stops at the 60 % cap
+  const tank = {
+    bag: ['baton', 'capuche', 'cape', 'grimoire'].map((base, i) => ({ uid: i + 1, base, rarity: 'commun' as const })),
+    worn: { arme: 1, tete: 2, corps: 3, bijou: 4 },
+    perks: { armure: 4 },
+  }
+  expect(Math.round(stats(tank).armor * 100)).toBe(60)
   expect(stats(strong).area).toBe(1)
   expect(Math.round(potionHeal(strong) * 100)).toBe(80)
   const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
