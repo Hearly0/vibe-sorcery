@@ -591,7 +591,7 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
 // ── The save ($.store) ───────────────────────────────────────────────────────
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier' }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -651,6 +651,7 @@ export function readSave(v: unknown): Progress | undefined {
     off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
     shop: readShop(o.shop),
     hp: Math.round(num('hp', -1)),
+    hero: o.hero === 'claude' ? 'claude' : 'sorcier',
   }
 }
 

@@ -67,6 +67,9 @@ export type Difficulty = {
 /** The merchant's stall: a new one each prompt; `roll` counts paid refreshes, `sold` the offers bought. */
 export type Shop = { prompt: number; roll: number; sold: number[] }
 
+/** The playable character: the sorcerer, or Claude (the Claude Code mascot). */
+export type Hero = 'sorcier' | 'claude'
+
 /** The save: survives sessions through $.store. */
 export type Progress = {
   level: number
@@ -88,6 +91,8 @@ export type Progress = {
   shop: Shop
   /** The hero's HP when saved (-1 = full): they no longer refill by themselves between prompts. */
   hp: number
+  /** The character played (old saves: the sorcerer). */
+  hero: Hero
 }
 
 /** What this prompt has gathered so far. */
