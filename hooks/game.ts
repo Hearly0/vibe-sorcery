@@ -38,7 +38,7 @@ export function spellById(id: string): Spell {
 // ── Equipment: four slots, four rarities, three sets ─────────────────────────
 
 export type SetId = 'compilateur' | 'lambda' | 'async'
-/** A kind of equipment. `look` names what it changes on the hero's sprite. */
+/** A kind of equipment. `look` names its sprite in scene.ts (ITEM_ART): each piece has its own. */
 export type Base = { id: string; name: string; icon: string; slot: Slot; set: SetId; spell: string; look: string[] }
 
 export const SLOTS: { id: Slot; name: string; icon: string }[] = [
@@ -57,16 +57,16 @@ export const SETS: Record<SetId, { name: string; two: string; four: string }> = 
 /** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
 export const BASES: Base[] = [
   { id: 'baton', name: 'Bâton à accolades', icon: '{}', slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
-  { id: 'capuche', name: 'Capuche du linter', icon: '⌂', slot: 'tete', set: 'compilateur', spell: 'condition', look: [] },
+  { id: 'capuche', name: 'Capuche du linter', icon: '⌂', slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
   { id: 'cape', name: 'Cape du compilateur', icon: '◣', slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
   { id: 'grimoire', name: 'Grimoire typé', icon: '▤', slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
-  { id: 'baguette', name: 'Baguette lambda', icon: 'λ', slot: 'arme', set: 'lambda', spell: 'reduce', look: [] },
+  { id: 'baguette', name: 'Baguette lambda', icon: 'λ', slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
   { id: 'chapeau', name: 'Chapeau étoilé', icon: '★', slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
-  { id: 'robe', name: 'Robe currifiée', icon: '◇', slot: 'corps', set: 'lambda', spell: 'liste', look: ['teal'] },
+  { id: 'robe', name: 'Robe currifiée', icon: '◇', slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
   { id: 'orbe', name: 'Orbe du point fixe', icon: '✦', slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
-  { id: 'sceptre', name: 'Sceptre async', icon: '⚡', slot: 'arme', set: 'async', spell: 'async', look: ['baton'] },
+  { id: 'sceptre', name: 'Sceptre async', icon: '⚡', slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
   { id: 'couronne', name: 'Couronne du filtrage', icon: '♛', slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
-  { id: 'manteau', name: 'Manteau non bloquant', icon: '◢', slot: 'corps', set: 'async', spell: 'boucle', look: ['cape', 'red'] },
+  { id: 'manteau', name: 'Manteau non bloquant', icon: '◢', slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
   { id: 'amulette', name: 'Amulette promise', icon: '◎', slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
 ]
 
@@ -591,7 +591,7 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
 // ── The save ($.store) ───────────────────────────────────────────────────────
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier' }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -651,6 +651,7 @@ export function readSave(v: unknown): Progress | undefined {
     off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
     shop: readShop(o.shop),
     hp: Math.round(num('hp', -1)),
+    hero: o.hero === 'claude' ? 'claude' : 'sorcier',
   }
 }
 

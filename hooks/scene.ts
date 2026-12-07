@@ -1,4 +1,4 @@
-import type { Cast, Foe, Fx, MapEvent, Quest } from '../types'
+import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
 import { fr, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
@@ -149,10 +149,18 @@ const SLEEVE_RED: Ramp = ['#cc5c66', '#8c2834', '#55141e']
 const ROBE_TEAL: Ramp = ['#6fd6c0', '#2f9484', '#1a5a52']
 const SLEEVE_TEAL: Ramp = ['#5cc2ac', '#277f71', '#164c45']
 
-// ── The hero (26 × 32 cells of 2 px) ─────────────────────────────────────────
+// ── The heroes (26 × 32 cells of 2 px) ───────────────────────────────────────
+//
+// A character is a bare body (no gear), two leg frames, a front hand drawn over
+// what it holds, and anchors: the cells where each kind of equipment is pinned.
+// Each equipment look is one small sprite of its own (ITEM_ART below) with a pin,
+// the cell of the sprite that sits on the character's anchor. The same sprite
+// goes on the sorcerer, on Claude, and in the inventory (itemIconSvg).
 
 const P = 2
-const HERO_BASE = [
+
+/** The sorcerer: hooded, white-bearded, in a robe the body piece colours. */
+const SORCERER_BASE = [
   '',
   '',
   '',
@@ -184,11 +192,170 @@ const HERO_BASE = [
   '..RRRRRRRRRRRRRRRRRRRR',
   '..tttttttttttttttttttt',
 ]
-const LEGS_APART = ['.....FFFF.......FFFF', '....FFFFF.......FFFFF']
-const LEGS_TOGETHER = ['.........FFF.FFF', '........FFFF.FFFF']
-const HANDS = ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '.....................hh', '.....................hh']
-const STAFF = ['...cc', '..cCCc', '.wcCCcw', '.w.cc.w', '.ww..ww', '..wwww', '...ww']
-const WAND = ['.c', 'cCc', '.w', '.w', '.w', '.w', '.w', '.w']
+
+/**
+ * Claude, the little orange creature of the Claude Code logo: a wide block with
+ * two tall dark eyes, a stub arm on each side and four short legs. Its lower half
+ * (R, belt r) is plain orange until a body piece dresses it in that piece's colour.
+ */
+const CLAUDE_BASE = [
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOEEOOOOOEEOOOOO',
+  '.......OOOOOOOOOOOOOOOOOOOO',
+  '....OOOOOOOOOOOOOOOOOOOOOOO',
+  '....OOOOOOOOOOOOOOOOOOOOOOO',
+  '.......rrrrrrrrrrrrrrrrrrrr',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+  '.......RRRRRRRRRRRRRRRRRRRR',
+]
+
+type AnchorId = 'head' | 'hood' | 'hand' | 'back' | 'neck'
+type Pin = readonly [number, number]
+
+type Character = {
+  id: Hero
+  /** How the scene's text names it. */
+  name: string
+  base: readonly string[]
+  /** The two walking frames, laid from row `legsY`. */
+  legs: readonly [readonly string[], readonly string[]]
+  legsY: number
+  /** The hand (or arm) drawn over the weapon it holds. */
+  hand: readonly string[]
+  anchors: Record<AnchorId, Pin>
+  /** Anchors whose items go behind the body instead of over it. */
+  behind?: readonly AnchorId[]
+  /** Where an orb floats, in cells. */
+  orb: Pin
+  /** Where column 0 of the grid is drawn, in cells from the hero's spot (default 0). */
+  ox?: number
+  /** The body with no body piece worn. */
+  undressed?: (rows: string[]) => string[]
+  /** The body under a hat that hides the head (the sorcerer's hood becomes long grey hair). */
+  bare?: (rows: string[]) => string[]
+  /** The body's own colours; `robe` and `sleeve` are the body piece's, or none. */
+  mats: (robe: Ramp | null, sleeve: Ramp | null) => Mats
+}
+
+const CLAUDE_ORANGE: Ramp = ['#f09a76', '#d97757', '#a24f33']
+
+const CHARACTERS: Record<Hero, Character> = {
+  sorcier: {
+    id: 'sorcier',
+    name: 'le mage',
+    base: SORCERER_BASE,
+    legs: [
+      ['.....FFFF.......FFFF', '....FFFFF.......FFFFF'],
+      ['.........FFF.FFF', '........FFFF.FFFF'],
+    ],
+    legsY: 30,
+    hand: [...Array<string>(21).fill(''), '.....................hh', '.....................hh'],
+    anchors: { head: [12, 9], hood: [12, 9], hand: [21, 21], back: [0, 18], neck: [12, 19] },
+    orb: [-2, 8],
+    bare: rows => rows.map((r, y) => (y < 12 ? '' : r.replace(/H/g, 'W'))),
+    mats: (robe, sleeve) => ({
+      H: robe ?? ROBE_BLUE,
+      R: robe ?? ROBE_BLUE,
+      S: sleeve ?? SLEEVE_BLUE,
+      K: SKIN,
+      h: SKIN,
+      e: '#1b1b2a',
+      W: BEARD,
+      t: GOLD,
+      F: BOOT,
+    }),
+  },
+  claude: {
+    id: 'claude',
+    name: 'Claude',
+    base: CLAUDE_BASE,
+    legs: [
+      ['........OO...OO....OO...OO', '........OO...OO....OO...OO', '........OO...OO....OO...OO'],
+      ['..........OO..OO..OO..OO', '..........OO..OO..OO..OO', '..........OO..OO..OO..OO'],
+    ],
+    legsY: 29,
+    hand: [...Array<string>(22).fill(''), '...........................OOO', '...........................OOO'],
+    // four free columns on the left for the cape to flow out behind; drawn 4 cells left to stay in place
+    ox: -4,
+    // the hood hangs behind its head, pulled back like a cowl
+    anchors: { head: [17, 15], hood: [16, 10], hand: [28, 23], back: [1, 15], neck: [17, 22] },
+    behind: ['hood'],
+    orb: [1, 11],
+    // bare, its lower half is plain orange: one letter, so no seam is shaded across it
+    undressed: rows => rows.map(r => r.replace(/[rR]/g, 'O')),
+    mats: (robe, sleeve) => ({
+      O: CLAUDE_ORANGE,
+      E: '#1a1210',
+      R: robe ?? CLAUDE_ORANGE,
+      r: robe ? GOLD : CLAUDE_ORANGE,
+      S: sleeve ?? CLAUDE_ORANGE,
+    }),
+  },
+}
+
+/** The x of the hero's grid in the scene. */
+function heroX(ch: Character): number {
+  return HX + (ch.ox ?? 0) * P
+}
+
+function characterOf(q: Pick<Quest, 'prog'>): Character {
+  return CHARACTERS[q.prog.hero] ?? CHARACTERS.sorcier
+}
+
+/** How the scene's text names the hero ("le mage" or "Claude"). */
+export function heroName(hero: Hero): string {
+  return (CHARACTERS[hero] ?? CHARACTERS.sorcier).name
+}
+
+// ── Equipment sprites ────────────────────────────────────────────────────────
+
+/** Every equipment colour, one letter each, shared by all the item sprites. */
+const ITEM_MATS: Mats = {
+  w: WOOD,
+  n: ['#6a5a7a', '#3e3050', '#241a30'],
+  c: GEM,
+  C: '#ffffff',
+  l: ['#c8fff0', '#4fe0c0', '#1f9a84'],
+  v: ['#efe4ff', '#b18cff', '#6a4cc0'],
+  P: ['#8f72e6', '#5b3fa8', '#36226a'],
+  Y: ['#fff6b8', '#ffe45c', '#d29a1c'],
+  y: GOLD,
+  g: '#ff3c5a',
+  Q: ['#d0609e', '#8a2f8f', '#561a5c'],
+  a: ['#e0ffff', '#7df9ff', '#2a9cc0'],
+  U: ['#7a8ad8', '#4a5aa8', '#2c3870'],
+  u: GOLD,
+  B: ['#6aa0ff', '#3d7bd9', '#24509a'],
+  p: '#f0f4ff',
+}
+
+const STAFF_HEAD = ['...cc', '..cCCc', '.wcCCcw', '.w.cc.w', '.ww..ww', '..wwww', '...ww']
+const STAFF = STAFF_HEAD.concat(Array<string>(24).fill('...ww'))
+/** What the hero holds with no weapon worn: a plain wooden wand. */
+const STICK = ['.c', 'cCc', '.w', '.w', '.w', '.w', '.w', '.w']
+const LAMBDA_WAND = ['.l', 'lCl', '.l', '.y', '.n', '.n', '.n', '.n', '.n']
+const SCEPTRE = ['..v', '.vCv', 'vCCCv', '.vvv', '..v', '.yYy', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '..y', '.yyy']
 const HAT = [
   '....PP',
   '.....PPP',
@@ -203,80 +370,155 @@ const HAT = [
   '.....yyyyyyyyyyyyy',
   '....PPPPPPPPPPPPPPPPPP',
 ]
-const CAPE = [
-  '......QQ',
-  '.....QQQ',
-  '....QQQQ',
-  '....QQQQ',
-  '...QQQQ',
-  '...QQQQ',
-  '..QQQQQ',
-  '..QQQQ',
-  '.QQQQ',
-  '.QQQQ',
-  '..QQ',
-  '...Q',
+const CROWN = ['Y..Y..Y', 'YY.Y.YY', 'YgYYYgY', 'YYYYYYY']
+const HOOD = [
+  '.....UUUUU',
+  '...UUUUUUUUU',
+  '..UUUUUUUUUUU',
+  '.UUUUUUu....uU',
+  '.UUUUUu......U',
+  'UUUUUu',
+  'UUUUUu',
+  'UUUUUUu',
+  'UUUUUu',
+  '.UUUu',
 ]
+const CAPE = ['......QQ', '.....QQQ', '....QQQQ', '....QQQQ', '...QQQQ', '...QQQQ', '..QQQQQ', '..QQQQ', '.QQQQ', '.QQQQ', '..QQ', '...Q']
+const ROBE = ['...RRRR', '..SRRRRS', '.SSRyRRSS', 'SS.RRRR.SS', '...RRRR', '..RRRRRR', '..RRyRRR', '.RRRRRRRR', '.RRRyRRRR', 'RRRRRRRRRR', 'yyyyyyyyyy']
+const COAT = ['..QQ..QQ', '.QQRRRRQQ', '.SSRyRRSS', 'SS.RRRR.SS', '...RyRR', '..RRRRRR', '..RRyRRR', '.RRRRRRRR', '.RRRyRRRR', 'RRRRRRRRRR', 'RRRRRRRRRR']
+const AMULET = ['y..y', 'yaay', '.aa.']
+const ORB_BALL = ['..aaa', '.aCaaa', 'aCaaaaa', 'aaaaaaa', '.aaaaa', '..aaa']
+const BOOK = ['BBBBBBBB', 'BppppppB', 'BpBBBBpB', 'BppppppB', 'BpBBBpB', 'BppppppB', 'BBBBBBBB']
 
-/** Builds the hero's grid for this gear and leg frame. */
-function heroRows(gear: readonly string[], legs: readonly string[]): string[] {
-  const has = (id: string) => gear.includes(id)
-  let rows = HERO_BASE.slice()
-  if (has('chapeau')) {
-    // no hood under the hat: long grey hair instead
-    rows = rows.map((r, y) => (y < 12 ? '' : r.replace(/H/g, 'W')))
-    rows = overlay(rows, HAT)
-    if (has('couronne')) rows = overlay(rows, ['YgYgYgYgYgYgY'], 5, 10)
-  } else if (has('couronne')) {
-    rows = overlay(rows, ['Y.Y.Y', 'YgYgY'], 10, 7)
+/** One sprite pinned on a character: `pin` is the cell that sits on the anchor. */
+type Layer = { rows: readonly string[]; anchor: AnchorId; pin: Pin; behind?: boolean }
+
+type ItemArt = {
+  /** The sprite alone, for the inventory. */
+  icon: readonly string[]
+  /** What it adds to the hero's grid. */
+  layers: Layer[]
+  /** A weapon: the cell spells leave from. */
+  tip?: Pin
+  /** A head piece that hides the head under it. */
+  hidesHead?: boolean
+  /** A body piece: the colour it dresses the hero in. */
+  robe?: readonly [Ramp, Ramp]
+  /** A bijou drawn around the hero instead of on it. */
+  float?: 'orbit' | 'hover'
+}
+
+const STICK_ART: ItemArt = { icon: STICK, layers: [{ rows: STICK, anchor: 'hand', pin: [1, 5] }], tip: [1, 1] }
+
+/** Each equipment look (BASES[].look in game.ts) drawn once. */
+export const ITEM_ART: Record<string, ItemArt> = {
+  baton: { icon: STAFF_HEAD.concat(Array<string>(8).fill('...ww')), layers: [{ rows: STAFF, anchor: 'hand', pin: [3, 21] }], tip: [4, 2] },
+  baguette: { icon: LAMBDA_WAND, layers: [{ rows: LAMBDA_WAND, anchor: 'hand', pin: [1, 6] }], tip: [1, 1] },
+  sceptre: { icon: SCEPTRE, layers: [{ rows: SCEPTRE, anchor: 'hand', pin: [2, 14] }], tip: [2, 2] },
+  chapeau: { icon: HAT, layers: [{ rows: HAT, anchor: 'head', pin: [12, 9] }], hidesHead: true },
+  couronne: { icon: CROWN, layers: [{ rows: CROWN, anchor: 'head', pin: [3, 4] }] },
+  capuche: { icon: HOOD, layers: [{ rows: HOOD, anchor: 'hood', pin: [7, 0] }] },
+  cape: { icon: CAPE, layers: [{ rows: CAPE, anchor: 'back', pin: [0, 0], behind: true }], robe: [ROBE_PURPLE, SLEEVE_PURPLE] },
+  robe: { icon: ROBE, layers: [], robe: [ROBE_TEAL, SLEEVE_TEAL] },
+  manteau: { icon: COAT, layers: [{ rows: CAPE, anchor: 'back', pin: [0, 0], behind: true }], robe: [ROBE_RED, SLEEVE_RED] },
+  amulette: { icon: AMULET, layers: [{ rows: AMULET, anchor: 'neck', pin: [1, 0] }] },
+  orbe: { icon: ORB_BALL, layers: [], float: 'hover' },
+  grimoire: { icon: BOOK, layers: [], float: 'orbit' },
+}
+
+function artOf(gear: readonly string[]): ItemArt[] {
+  return gear.map(id => ITEM_ART[id]).filter((x): x is ItemArt => x !== undefined)
+}
+
+function weaponOf(gear: readonly string[]): ItemArt {
+  return artOf(gear).find(a => a.tip) ?? STICK_ART
+}
+
+function bodyPiece(gear: readonly string[]): ItemArt | undefined {
+  return artOf(gear).find(a => a.robe)
+}
+
+/** Lays `top` under `base`: it shows only where the base is empty. */
+function underlay(base: readonly string[], top: readonly string[], dx: number, dy: number): string[] {
+  const under = overlay(Array<string>(base.length).fill(''), top, dx, dy)
+  return base.map((r, y) => {
+    const c = under[y] ?? ''
+    const w = Math.max(r.length, c.length)
+    let out = ''
+    for (let x = 0; x < w; x++) out += r[x] && r[x] !== '.' ? r[x] : c[x] && c[x] !== '.' ? c[x] : '.'
+    return out
+  })
+}
+
+/** Builds a character's grid for this gear and leg frame (0 or 1). */
+function heroRows(ch: Character, gear: readonly string[], frame: 0 | 1): string[] {
+  const arts = artOf(gear)
+  let rows = ch.base.slice()
+  if (ch.bare && arts.some(a => a.hidesHead)) rows = ch.bare(rows)
+  if (ch.undressed && !arts.some(a => a.robe)) rows = ch.undressed(rows)
+  rows = overlay(rows, ch.legs[frame], 0, ch.legsY)
+  const place = (l: Layer): [number, number] => {
+    const [ax, ay] = ch.anchors[l.anchor]
+    return [ax - l.pin[0], ay - l.pin[1]]
   }
-  rows = overlay(rows, legs, 0, 30)
-  if (has('amulette')) rows = overlay(rows, ['aa', 'aa'], 12, 20)
-  rows = has('baton') ? overlay(rows, STAFF.concat(Array(24).fill('...ww')), 18, 0) : overlay(rows, WAND, 20, 16)
-  rows = overlay(rows, HANDS)
-  if (has('cape')) {
-    // the cape hangs behind: only where nothing else is drawn
-    const cape = overlay(Array(32).fill(''), CAPE, 0, 18)
-    rows = rows.map((r, y) => {
-      const c = cape[y] ?? ''
-      const w = Math.max(r.length, c.length)
-      let out = ''
-      for (let x = 0; x < w; x++) out += r[x] && r[x] !== '.' ? r[x] : c[x] && c[x] !== '.' ? c[x] : '.'
-      return out
-    })
+  // the neck, then the head, then the weapon, then the hand that holds it
+  const back = (l: Layer) => l.behind === true || (ch.behind ?? []).includes(l.anchor)
+  const front = arts.flatMap(a => a.layers).filter(l => !back(l))
+  const order: AnchorId[] = ['neck', 'hood', 'head']
+  for (const id of order) for (const l of front.filter(x => x.anchor === id)) rows = overlay(rows, l.rows, ...place(l))
+  for (const l of weaponOf(gear).layers) rows = overlay(rows, l.rows, ...place(l))
+  rows = overlay(rows, ch.hand)
+  for (const l of arts.flatMap(a => a.layers).filter(back)) {
+    const [dx, dy] = place(l)
+    rows = underlay(rows, l.rows, dx, dy)
   }
   return rows
 }
 
-function heroMats(gear: readonly string[]): Mats {
-  // the body piece colours the robe: purple cape, red coat, teal robe, or the plain blue one
-  const [robe, sleeve] = gear.includes('red')
-    ? [ROBE_RED, SLEEVE_RED]
-    : gear.includes('cape')
-      ? [ROBE_PURPLE, SLEEVE_PURPLE]
-      : gear.includes('teal')
-        ? [ROBE_TEAL, SLEEVE_TEAL]
-        : [ROBE_BLUE, SLEEVE_BLUE]
-  return {
-    H: robe,
-    R: robe,
-    S: sleeve,
-    K: SKIN,
-    h: SKIN,
-    e: '#1b1b2a',
-    W: BEARD,
-    y: GOLD,
-    t: GOLD,
-    F: BOOT,
-    w: WOOD,
-    c: GEM,
-    C: '#ffffff',
-    P: ['#8f72e6', '#5b3fa8', '#36226a'],
-    Y: ['#fff6b8', '#ffe45c', '#d29a1c'],
-    g: '#ff3c5a',
-    Q: ['#d0609e', '#8a2f8f', '#561a5c'],
-    a: ['#e0ffff', '#7df9ff', '#2a9cc0'],
-  }
+function heroMats(ch: Character, gear: readonly string[]): Mats {
+  const robe = bodyPiece(gear)?.robe
+  return { ...ITEM_MATS, ...ch.mats(robe?.[0] ?? null, robe?.[1] ?? null) }
+}
+
+/** The cell, relative to the hero's grid, that spells leave from. */
+function tipCell(ch: Character, gear: readonly string[]): { x: number; y: number } {
+  const w = weaponOf(gear)
+  const l = w.layers[0]
+  const tip = w.tip ?? [0, 0]
+  if (!l) return { x: 0, y: 0 }
+  const [ax, ay] = ch.anchors[l.anchor]
+  return { x: ax - l.pin[0] + tip[0] + 0.5, y: ay - l.pin[1] + tip[1] + 0.5 }
+}
+
+/** One frame of the hero as SVG paths, its grid's top-left at the origin. */
+function heroSprite(ch: Character, gear: readonly string[], frame: 0 | 1, white = false): string {
+  const key = gear.slice().sort().join(',')
+  return sprite(`hero-${ch.id}-${frame}-${key}`, heroRows(ch, gear, frame), heroMats(ch, gear), P, { white })
+}
+
+/**
+ * A standalone SVG of one equipment piece (a base id of game.ts, e.g. 'chapeau'),
+ * drawn with the same sprite the hero wears, `cell` px per grid cell. Empty for an unknown id.
+ */
+export function itemIconSvg(base: string, cell = 3): string {
+  const art = ITEM_ART[base]
+  if (!art) return ''
+  const robe = art.robe
+  const mats: Mats = robe ? { ...ITEM_MATS, R: robe[0], S: robe[1] } : ITEM_MATS
+  const w = Math.max(...art.icon.map(r => r.length)) + 2
+  const h = art.icon.length + 2
+  const paths = sprite(`icon-${base}`, art.icon, mats, cell)
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * cell} ${h * cell}" width="${w * cell}" height="${h * cell}" shape-rendering="crispEdges"><g transform="translate(${cell} ${cell})">${paths}</g></svg>`
+}
+
+/** A standalone SVG of a character wearing `gear` (look ids), standing, for portraits and previews. */
+export function heroPortraitSvg(hero: Hero, gear: readonly string[], cell = 3): string {
+  const ch = CHARACTERS[hero] ?? CHARACTERS.sorcier
+  const rows = heroRows(ch, gear, 0)
+  const w = Math.max(...rows.map(r => r.length)) + 2
+  const h = rows.length + 2
+  const paths = sprite(`portrait-${hero}-${gear.slice().sort().join(',')}`, rows, heroMats(ch, gear), cell)
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w * cell} ${h * cell}" width="${w * cell}" height="${h * cell}" shape-rendering="crispEdges"><g transform="translate(${cell} ${cell})">${paths}</g></svg>`
 }
 
 // ── Monsters (2 px cells, facing left toward the hero) ──────────────────────
@@ -420,8 +662,6 @@ const COIN = ['..YYY', '.YyyYY', 'YyYYoYY', 'YyYYoYY', 'YYYYoYY', '.YYooY', '..Y
 const COIN_MATS: Mats = { Y: GOLD, y: '#fff6c8', o: '#a8741f' }
 const POTION = ['..cc', '..cc', '.gggg', 'rrrrrr', 'rRrrrr', 'rRrrrr', 'rrrrrr', '.rrrr']
 const POTION_MATS: Mats = { c: WOOD, g: ['#ffffff', '#cfe8ff', '#8aa8c8'], r: ['#ff8aa0', '#e0405e', '#9a1f3a'], R: '#ffd0da' }
-const BOOK = ['BBBBBBBB', 'BppppppB', 'BpBBBBpB', 'BppppppB', 'BpBBBpB', 'BppppppB', 'BBBBBBBB']
-const BOOK_MATS: Mats = { B: ['#6aa0ff', '#3d7bd9', '#24509a'], p: '#f0f4ff' }
 
 // spell projectiles
 const ORB = ['..OO', '.OooO', 'OoWWoO', 'OoWWoO', '.OooO', '..OO']
@@ -504,8 +744,6 @@ const HX = 52
 /** Top of the hero's grid; the feet end 2px into the grass. */
 const HERO_Y = GROUND + 2 - 32 * P
 const HCX = HX + 26
-const STAFF_TIP = { x: HX + 44, y: HERO_Y + 4 }
-const WAND_TIP = { x: HX + 45, y: HERO_Y + 35 }
 
 const CSS = `
 text{font-family:ui-monospace,Menlo,monospace}
@@ -809,21 +1047,26 @@ function world(q: Quest, isBoss: boolean): string {
 function hero(q: Quest, flashes: number[]): string {
   const at0 = q.at
   const gear = looks(q.prog)
-  const key = gear.slice().sort().join(',')
-  const mats = heroMats(gear)
+  const ch = characterOf(q)
   let s = ''
   if (gear.includes('orbe')) s += `<circle cx="${HCX}" cy="${HERO_Y + 40}" r="42" fill="url(#aura)" style="${loop('glow', 1.6, at0, 'ease-in-out')}"/>`
   // a stepped shadow under the feet
   s += `<g fill="#000" opacity=".35" style="transform-box:fill-box;transform-origin:center;${loop('shadow', STEP, at0)}"><rect x="${HCX - 16}" y="${GROUND}" width="32" height="2"/><rect x="${HCX - 12}" y="${GROUND + 2}" width="24" height="2"/></g>`
-  const frameA = at(HX, HERO_Y, sprite(`hero-a-${key}`, heroRows(gear, LEGS_APART), mats, P))
-  const frameB = at(HX, HERO_Y, sprite(`hero-b-${key}`, heroRows(gear, LEGS_TOGETHER), mats, P))
+  const frameA = at(heroX(ch), HERO_Y, heroSprite(ch, gear, 0))
+  const frameB = at(heroX(ch), HERO_Y, heroSprite(ch, gear, 1))
   s += `<g style="transform-origin:${HCX}px ${GROUND + 2}px;${loop('squash', STEP, at0)}"><g style="${loop('legA', STEP, at0)}">${frameA}</g><g style="${loop('legB', STEP, at0)}">${frameB}</g></g>`
   if (gear.includes('grimoire')) {
-    s += `<g transform="translate(${HCX} ${HERO_Y + 40})"><g style="${loop('orbit', 3, at0)}">${at(-8, -7, sprite('book', BOOK, BOOK_MATS, P))}</g></g>`
+    s += `<g transform="translate(${HCX} ${HERO_Y + 40})"><g style="${loop('orbit', 3, at0)}">${at(-8, -7, sprite('book', BOOK, ITEM_MATS, P))}</g></g>`
+  }
+  if (gear.includes('orbe')) {
+    // the orb of the fixed point hovers by the hero's shoulder
+    s += `<g style="${loop('fly', 1.4, at0 + 300, 'ease-in-out')}">${at(heroX(ch) + ch.orb[0] * P, HERO_Y + ch.orb[1] * P, sprite('orb-ball', ORB_BALL, ITEM_MATS, P))}</g>`
   }
   // a small life bar over the hero's head
   const max = heroMax(q.prog)
-  const barY = HERO_Y - 12
+  // just over the top of the sprite: where the sorcerer's hood ends, or lower for a shorter hero
+  const top = heroRows(ch, gear, 0).findIndex(r => /[^.]/.test(r))
+  const barY = HERO_Y - 12 + Math.max(0, top - 9) * P
   s += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
   s += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
   const tip = staffTip(q)
@@ -833,8 +1076,11 @@ function hero(q: Quest, flashes: number[]): string {
   return s
 }
 
+/** Where spells leave from: the tip of what the hero holds. */
 function staffTip(q: Quest): { x: number; y: number } {
-  return looks(q.prog).includes('baton') ? STAFF_TIP : WAND_TIP
+  const c = tipCell(characterOf(q), looks(q.prog))
+  const ch = characterOf(q)
+  return { x: heroX(ch) + c.x * P, y: HERO_Y + c.y * P }
 }
 
 // ── Spell effects: one per kind, from the staff to a target ──────────────────
@@ -1003,8 +1249,7 @@ function event(q: Quest, ev: MapEvent): string {
       // the survivors strike back
       const hurt = c.hurt ?? 0
       if (hurt > 0) {
-        const lk = looks(q.prog)
-        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${lk.slice().sort().join(',')}`, heroRows(lk, LEGS_APART), heroMats(lk), P, { white: true }))}</g>`
+        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
         s += numberAt(HCX, HERO_Y - 16, `-${hurt}`, '#ff6a6a', t(hitSec(i) + 0.15))
       }
       s += typedBanner(castLabel(c) + (tg.length > 1 ? ` · ${tg.length} cibles` : ''), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
@@ -1064,7 +1309,7 @@ function event(q: Quest, ev: MapEvent): string {
     for (let i = 0; i < 8; i++) {
       s += `<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
     }
-    s += typedBanner('RÉFLEXION · cristal de pensée : +6 PV, +2 XP', 'think(deeply=True)  # le mage médite', t(T0 - 0.6), 2 * sp)
+    s += typedBanner('RÉFLEXION · cristal de pensée : +6 PV, +2 XP', `think(deeply=True)  # ${characterOf(q).name} médite`, t(T0 - 0.6), 2 * sp)
     s += numberAt(HCX, HERO_Y - 16, '+6', '#c8b4ff', t(T0 + 0.6))
   }
   return hero(q, flashes) + s
@@ -1119,8 +1364,7 @@ function boss(q: Quest): string {
     s += `<g transform="translate(${DRAGON_MOUTH.x} ${DRAGON_MOUTH.y})"><g style="opacity:0;${once('fire', 0.6, 0.2, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
     s += `<circle cx="${HCX + 4}" cy="${GROUND - 30}" r="40" fill="none" stroke="#7df9ff" stroke-width="4" stroke-dasharray="6 2" style="opacity:0;transform-box:fill-box;transform-origin:center;${once('guard', 0.8, 0.55)}"/>`
     if (b.breath > 0) {
-      const lk = looks(q.prog)
-      s += `<g style="opacity:0;${once('flash', 0.3, 0.75, 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${lk.slice().sort().join(',')}`, heroRows(lk, LEGS_APART), heroMats(lk), P, { white: true }))}</g>`
+      s += `<g style="opacity:0;${once('flash', 0.3, 0.75, 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
       s += numberAt(HCX, HERO_Y - 16, `-${b.breath}`, '#ff6a6a', 0.75)
     } else s += numberAt(HCX + 4, HERO_Y - 16, 'BLOQUÉ', '#7df9ff', 0.75)
     s += typedBanner('LE DRAGON CRACHE DU FEU · le bouclier se lève', b.breath > 0 ? `hero.hp -= ${b.breath}  # roussi` : 'try: breath() except Fire: shield.block()', -0.2, 0)
@@ -1176,7 +1420,7 @@ function lootScreen(q: Quest): string {
 function walk(q: Quest): string {
   let s = hero(q, [])
   if (q.run.prompt === 0) {
-    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">Le mage part à l'aventure</text>`
+    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">${esc(cap(characterOf(q).name))} part à l'aventure</text>`
     s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">envoie un message pour lancer un combat</text>`
   }
   return s
@@ -1203,8 +1447,13 @@ export function sceneSvg(q: Quest): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(isBoss ? SKY_BOSS : SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
 }
 
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 export function sceneAlt(q: Quest): string {
   const p = q.prog
+  const who = cap(characterOf(q).name)
   const head = `Niveau ${p.level}, ${p.gold + q.run.gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${fr(q.diff.mult)} (${q.diff.main}).`
   switch (q.phase) {
     case 'event': {
@@ -1212,11 +1461,11 @@ export function sceneAlt(q: Quest): string {
       if (!ev) return head
       if (ev.kind === 'foe') {
         const c = ev.casts[ev.casts.length - 1]
-        return `${head} Le mage affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${c ? spellById(c.spell).name : ''}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`
+        return `${head} ${who} affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${c ? spellById(c.spell).name : ''}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`
       }
-      if (ev.kind === 'chest') return `${head} Le mage ouvre un coffre (${shortTool(ev.label)}).`
+      if (ev.kind === 'chest') return `${head} ${who} ouvre un coffre (${shortTool(ev.label)}).`
       if (ev.kind === 'shrine') return `${head} Sanctuaire, étape du plan : ${ev.label}.`
-      return `${head} Le mage médite devant un cristal de pensée.`
+      return `${head} ${who} médite devant un cristal de pensée.`
     }
     case 'boss': {
       const b = q.boss
@@ -1236,6 +1485,6 @@ export function sceneAlt(q: Quest): string {
       return `${head} ${l.win ? 'Butin' : 'Retraite'} du prompt #${l.prompt} : +${l.gold} or, +${l.xp} XP${items ? `, ${items}` : ''}.`
     }
     default:
-      return `${head} Le mage marche.`
+      return `${head} ${who} marche.`
   }
 }
