@@ -180,21 +180,32 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   // the journal shows the fight with the Edit bugs
   expect(await ui.find({ type: 'Text', text: /Bugs? \(Edit\)/ })).toBeTruthy()
 
-  // the grimoire: put a spell to rest, it leaves the draw and the save keeps it
+  // the grimoire: code lines and chances only, no names or power
   await ui.press({ key: 'tab-grimoire' })
-  expect(await ui.find({ type: 'Text', text: /Boucle ardente/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Boucle ardente|puissance/i })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
+  // put a spell to rest: it leaves the draw and the save keeps it
   await ui.press({ key: 'toggle-etincelle' })
-  expect(await ui.find({ type: 'Text', text: /Étincelle · au repos/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'au repos' })).toBeTruthy()
 
-  // the inventory: the old staff is worn, the crown waits in the bag
+  // the inventory: a character sheet with the four slots, then every piece in a grid
   await ui.press({ key: 'tab-inventaire' })
+  expect(await ui.find({ type: 'Text', text: /Corps : vide/ })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
+  // the worn pieces are in the grid too, marked
+  expect(await ui.find({ type: 'Button', key: 'item-1' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '✓' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
   await ui.press({ key: 'slot-arme' })
-  expect(await ui.find({ type: 'Text', text: /Débloque : Boucle ardente/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'unequip' })).toBeTruthy()
   // swap the hat for the crown: its spell joins the grimoire
   await ui.press({ key: 'item-3' })
   await ui.press({ key: 'equip' })
   await ui.press({ key: 'tab-grimoire' })
-  expect(await ui.find({ type: 'Text', text: /Filtrage fatal · \d+ %/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /case Bug/ })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
   await ui.press({ key: 'tab-inventaire' })
   await ui.press({ key: 'item-2' })
@@ -209,5 +220,82 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /Commun 65 %/ })).toBeTruthy()
   await ui.press({ key: 'buy-potion' })
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
+
+  // the encyclopedia holds the details: names, power, area, which piece gives what
+  await ui.press({ key: 'tab-encyclopedie' })
+  expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Puissance ×1,5 · poids 28 · touche 2 monstres/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Donné par : Bâton à accolades, Manteau non bloquant/ })).toBeTruthy()
+  await ui.press({ key: 'page-objets' })
+  expect(await ui.find({ type: 'Text', text: /sort : Filtrage fatal/ })).toBeTruthy()
+  await ui.press({ key: 'page-raretes' })
+  expect(await ui.find({ type: 'Text', text: /Légendaire · 1,0 % · bonus ×2,6/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /2 pièces : \+20 PV max/ })).toBeTruthy()
+  await ui.press({ key: 'page-monstres' })
+  expect(await ui.find({ type: 'Text', text: 'Chauves-souris' })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Golem')).toBe(true)
+  await ui.press({ key: 'page-pv' })
+  expect(await ui.find({ type: 'Text', text: /sous 30 %/ })).toBeTruthy()
+
+  // the stats book: the shop counters are there at once
+  await ui.press({ key: 'tab-livre' })
+  expect(await ui.find({ type: 'Text', text: /actions de Claude = |= actions de Claude/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '🏪 25' })).toBeTruthy() // the potion bought
+  expect(await ui.find({ type: 'Text', text: '🪙 1' })).toBeTruthy() // the hat sold
   await ui.unmount()
+})
+
+test('the stats book counts a whole prompt: each tool call is an action of Claude', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mock.store(on, {})
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Edit', file_path: '/y', old_string: 'a', new_string: 'b' })
+  await $.tool.call({ tool: 'Read', file_path: '/x' })
+  // each encounter plays its animation before the next one
+  for (let i = 0; i < 10; i++) await clock.advance(3000)
+
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    await ui.press({ key: 'tab-livre' })
+    // live, before the prompt ends: 3 actions = 2 swarms + 1 chest
+    expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '⚔ 2' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '🎁 1' })).toBeTruthy()
+    expect(await ui.find({ type: 'Text', text: '💬 1' })).toBeTruthy()
+    await ui.unmount()
+  }
+
+  await $.turn.complete({ turnId: 't1', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' })
+  for (let i = 0; i < 10; i++) await clock.advance(3000)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-livre' })
+  // rolled into the save at the end of the prompt, counted once
+  expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: '🐉 1' })).toBeTruthy()
+  await ui.unmount()
+
+  // every tab and encyclopedia page draws on desktop and on a phone
+  for (const surface of ['desktop', 'mobile'] as const) {
+    const m = await $.ui.mount({ ...PANE, surface })
+    for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
+      await m.press({ key: `tab-${tab}` })
+      expect(await m.find({ type: 'Text', text: /Niveau \d/ })).toBeTruthy()
+    }
+    for (const page of ['sorts', 'objets', 'raretes', 'monstres', 'pv']) {
+      await m.press({ key: `page-${page}` })
+      expect(await m.find({ type: 'Button', key: `page-${page}` })).toBeTruthy()
+    }
+    // a phone shows the long lists with glyphs, not one picture each
+    if (surface === 'mobile') expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
+    await m.unmount()
+  }
 })

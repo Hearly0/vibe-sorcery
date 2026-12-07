@@ -400,7 +400,7 @@ export function fr(n: number, digits = 1): string {
 
 // ── Map events ───────────────────────────────────────────────────────────────
 
-const FOE_STATS: Record<Foe, { hp: number; atk: number; gold: number }> = {
+export const FOE_STATS: Record<Foe, { hp: number; atk: number; gold: number }> = {
   slime: { hp: 18, atk: 4, gold: 2 },
   bat: { hp: 14, atk: 3, gold: 1 },
   bug: { hp: 26, atk: 5, gold: 3 },
