@@ -71,10 +71,10 @@ export const BASES: Base[] = [
 ]
 
 export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; mark: string; color: string }[] = [
-  { id: 'commun', name: 'Commun', mult: 1, weight: 60, price: 5, mark: '⚪', color: 'gray' },
-  { id: 'rare', name: 'Rare', mult: 1.4, weight: 28, price: 15, mark: '🔵', color: 'cyan' },
-  { id: 'epique', name: 'Épique', mult: 1.9, weight: 10, price: 40, mark: '🟣', color: 'magenta' },
-  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 2, price: 100, mark: '🟡', color: 'yellow' },
+  { id: 'commun', name: 'Commun', mult: 1, weight: 65, price: 5, mark: '⚪', color: 'gray' },
+  { id: 'rare', name: 'Rare', mult: 1.4, weight: 26, price: 15, mark: '🔵', color: 'cyan' },
+  { id: 'epique', name: 'Épique', mult: 1.9, weight: 8, price: 40, mark: '🟣', color: 'magenta' },
+  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 1, price: 100, mark: '🟡', color: 'yellow' },
 ]
 
 export const BAG_MAX = 20
@@ -203,11 +203,27 @@ export function xpNeeded(level: number): number {
 
 // ── Finding, wearing and selling equipment ───────────────────────────────────
 
+/** The weight of each rarity: luck multiplies every rarity but the common one. */
+function rarityWeights(luck: number): number[] {
+  return RARITIES.map(r => (r.id === 'commun' ? r.weight : r.weight * (1 + luck)))
+}
+
+/** The % chance of each rarity, as the shop shows it (the same weights as the draw). */
+export function rarityOdds(luck = 0): { id: Rarity; pct: number }[] {
+  const w = rarityWeights(luck)
+  const total = w.reduce((a, b) => a + b, 0)
+  return RARITIES.map((r, i) => ({ id: r.id, pct: ((w[i] ?? 0) / total) * 100 }))
+}
+
+/** "65 %", "1,3 %": one decimal under 10 %. */
+export function pctText(v: number): string {
+  return v >= 10 ? `${Math.round(v)} %` : `${fr(v)} %`
+}
+
 /** Rolls a new piece: any of the 12 kinds, rarer with luck (`bonus` adds to it). */
 export function rollItem(p: Progress, seed: number, bonus = 0): Item {
   const base = BASES[Math.floor(rnd(seed) * BASES.length)] ?? (BASES[0] as Base)
-  const luck = 1 + stats(p).luck + bonus
-  const weights = RARITIES.map(r => (r.id === 'commun' ? r.weight : r.weight * luck))
+  const weights = rarityWeights(stats(p).luck + bonus)
   let pick = rnd(seed + 1) * weights.reduce((a, b) => a + b, 0)
   let rarity: Rarity = 'commun'
   for (let i = 0; i < RARITIES.length; i++) {
@@ -284,8 +300,8 @@ export function shopNow(p: Progress): Shop {
 export function shopOffers(p: Progress): { item: Item; price: number; sold: boolean }[] {
   const sh = shopNow(p)
   return [0, 1, 2].map(i => {
-    // rolled without the worn gear's luck, so changing equipment does not change the stall
-    const item = rollItem({ ...p, worn: NO_WORN }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5, 0.6)
+    // rolled at the plain odds (no luck), so the shown % is the real one and equipment does not change the stall
+    const item = rollItem({ ...p, worn: NO_WORN }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5)
     return { item: { ...item, uid: 0 }, price: buyPrice(item.rarity), sold: sh.sold.includes(i) }
   })
 }
@@ -408,6 +424,9 @@ export function shortTool(tool: string): string {
   return tool.startsWith('mcp__') ? (tool.split('__').pop() ?? tool) : tool
 }
 
+/** Share of a monster's attack the swarm lands on arrival, before the first spell. */
+export const AMBUSH = 0.4
+
 /** Splits `total` HP into `n` parts that add up to it exactly. */
 export function splitHp(total: number, n: number): number[] {
   const each = Math.floor(total / n)
@@ -427,13 +446,15 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     const d = drawSpell(p, rnd(seed))
     const cast: Cast = { spell: d.spell.id, chance: d.chance, damage: 0 }
     const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6) : null
-    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold)), xp: 3, potion: rnd(seed + 2) < 0.35 / mult, item }
+    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold)), xp: 3, potion: rnd(seed + 2) < 0.2 / mult, item }
   }
 
   // A swarm: several small monsters that share one monster's HP.
   const foe = foeFor(tool)
   const fs = FOE_STATS[foe]
-  const foeHp = Math.round(fs.hp * mult * (1 + 0.08 * (p.level - 1)))
+  // monsters grow with the hero: more HP and harder bites at each level
+  const grow = 1 + 0.08 * (p.level - 1)
+  const foeHp = Math.round(fs.hp * mult * grow)
   const [lo, hi] = SWARM[foe]
   const n = Math.min(foeHp, lo + Math.floor(rnd(seed + 4) * (hi - lo + 1)))
   const left = splitHp(foeHp, n)
@@ -469,9 +490,11 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
       const f = foes[j]
       if (f && f.dies < 0 && (left[j] ?? 0) <= 0) f.dies = i
     }
-    // the survivors strike back, as hard as their share of the swarm (a bit more: they bite from all sides)
+    // the survivors strike back, as hard as their share of the swarm (a bit more: they bite from all sides);
+    // and the swarm always lands a first bite as it rushes in, however fast it falls
     const standing = alive().length
-    const h = standing > 0 ? Math.round(fs.atk * mult * Math.min(1, (1.25 * standing) / n) * (1 - st.armor)) : 0
+    const bite = i === 0 ? AMBUSH * fs.atk * mult * grow : 0
+    const h = Math.round((bite + (standing > 0 ? fs.atk * mult * grow * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor))
     hurt += h
     casts.push({ spell: d.spell.id, chance: d.chance, damage, targets, hits, hurt: h })
   }
@@ -508,6 +531,13 @@ export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: num
   return { heroHp, potions, ko }
 }
 
+/** HP no longer refill between prompts: a new prompt only rests the hero for 20 % of his max. */
+export const REST = 0.2
+export function restHeal(q: Pick<Quest, 'heroHp' | 'prog'>): number {
+  const max = heroMax(q.prog)
+  return Math.max(0, Math.min(max, q.heroHp + Math.round(max * REST)) - q.heroHp)
+}
+
 // ── End of a prompt: the loot ────────────────────────────────────────────────
 
 export function freshRun(prompt: number): Run {
@@ -525,7 +555,8 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
 
   // the dragon drops a piece (luckier than a chest); never more than 3 prompts without one
   const chance = clamp(((0.3 + 0.1 * run.chests + 0.1 * run.shrines) * (1 + st.luck)) / mult, 0, 0.9)
-  const drop = win && (rnd(q.nonce * 31 + run.prompt) < chance || q.prog.pity >= 2)
+  // a knock-out during the prompt costs the dragon's piece: potions are what keep the hero standing
+  const drop = win && run.ko === 0 && (rnd(q.nonce * 31 + run.prompt) < chance || q.prog.pity >= 2)
   let prog: Progress = q.prog
   const items = [...run.found]
   let sold = run.sold
@@ -560,7 +591,7 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
 // ── The save ($.store) ───────────────────────────────────────────────────────
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] } }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1 }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -619,6 +650,7 @@ export function readSave(v: unknown): Progress | undefined {
     pity: num('pity', 0),
     off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
     shop: readShop(o.shop),
+    hp: Math.round(num('hp', -1)),
   }
 }
 

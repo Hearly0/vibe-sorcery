@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Quest } from '../types'
-import { addItem, BAG_MAX, buildEvent, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
 
 const PANE = {
   plugin: 'vibe-sorcery',
@@ -93,6 +93,26 @@ test('the shop takes gold, never more than there is, and the stall holds until b
   expect(readSave(f.prog)).toEqual(f.prog)
 })
 
+test('the shop shows the real odds, and good pieces are rare', () => {
+  const odds = rarityOdds()
+  expect(odds.map(o => Math.round(o.pct))).toEqual([65, 26, 8, 1])
+  expect(Math.round(odds.reduce((n, o) => n + o.pct, 0))).toBe(100)
+  // luck from the head piece makes every rarity but the common one likelier
+  expect((rarityOdds(0.5)[3]?.pct ?? 0) > (odds[3]?.pct ?? 0)).toBe(true)
+})
+
+test('HP carry over: a prompt only rests 20 %, a knock-out costs the dragon piece, the save keeps the HP', () => {
+  const prog = readSave(NEW) ?? NEW_SAVE
+  const max = heroMax(prog)
+  expect(restHeal({ prog, heroHp: 10 })).toBe(Math.round(max * 0.2))
+  expect(restHeal({ prog, heroHp: max - 3 })).toBe(3)
+  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [] }
+  expect(finalize(q, true, 0).loot.items).toEqual([])
+  expect(finalize({ ...q, run: { ...q.run, ko: 0 } }, true, 0).loot.items.length).toBe(1)
+  expect(readSave({ ...prog, hp: 42 })?.hp).toBe(42)
+  expect(readSave(OLD_SAVE)?.hp).toBe(-1)
+})
+
 test('a swarm shares exactly the HP of one monster', () => {
   const prog = readSave(NEW) ?? NEW_SAVE
   for (let nonce = 0; nonce < 50; nonce++) {
@@ -152,6 +172,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   // the shop: 50 gold + 15 from the sold rare hat, a potion costs 25
   await ui.press({ key: 'tab-boutique' })
   expect(await ui.find({ type: 'Text', text: /65 or à dépenser/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Commun 65 %/ })).toBeTruthy()
   await ui.press({ key: 'buy-potion' })
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
   await ui.unmount()

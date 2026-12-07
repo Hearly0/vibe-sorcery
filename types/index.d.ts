@@ -86,6 +86,8 @@ export type Progress = {
   /** Spells the player put to rest in the grimoire (left out of the draw). */
   off: string[]
   shop: Shop
+  /** The hero's HP when saved (-1 = full): they no longer refill by themselves between prompts. */
+  hp: number
 }
 
 /** What this prompt has gathered so far. */

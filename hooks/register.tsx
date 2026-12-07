@@ -37,7 +37,11 @@ import {
   ownedSpells,
   pushLog,
   readSave,
+  rarityOdds,
   rarityOf,
+  pctText,
+  restHeal,
+  REST,
   rnd,
   sell,
   SETS,
@@ -76,10 +80,12 @@ const INITIAL: Quest = {
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
-const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-4' })
+const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-5' })
 
-async function save($: EngineInterface, prog: Progress): Promise<void> {
-  await $.store.set(SAVE_KEY, prog)
+/** Saves the progress with the hero's current HP. */
+async function save($: EngineInterface): Promise<void> {
+  const q = await read($, quest)
+  await $.store.set(SAVE_KEY, { ...q.prog, hp: q.heroHp })
 }
 
 // ── The animation queue: each action plays at least its own duration ─────────
@@ -142,25 +148,29 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
   switch (a.kind) {
     case 'start': {
       // A new prompt: same map, same hero, new fight. Nothing is reset.
-      await update($, quest, q => ({
-        ...q,
-        phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
-        boss: null,
-        tab: 'combat' as const,
-        log: pushLog(q.log, `▶ Prompt #${q.prog.prompts + 1} · difficulté ×${fr(a.diff.mult)} (${a.diff.main})`),
-        run: freshRun(q.prog.prompts + 1),
-        diff: a.diff,
-        heroHp: heroMax(q.prog),
-        at: now,
-        nonce: q.nonce + 1,
-      }))
+      // HP do not refill: a short rest gives back 20 % of the max, potions do the rest.
+      await update($, quest, q => {
+        const rest = restHeal(q)
+        return {
+          ...q,
+          phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
+          boss: null,
+          tab: 'combat' as const,
+          log: pushLog(q.log, `▶ Prompt #${q.prog.prompts + 1} · difficulté ×${fr(a.diff.mult)} (${a.diff.main})${rest > 0 ? ` · repos +${rest} PV` : ''}`),
+          run: freshRun(q.prog.prompts + 1),
+          diff: a.diff,
+          heroHp: q.heroHp + rest,
+          at: now,
+          nonce: q.nonce + 1,
+        }
+      })
+      await save($)
       return 0
     }
     case 'event': {
       const backlog = queue.filter(x => x.kind === 'event').length
       const speed = backlog >= 3 ? 0.5 : backlog >= 1 ? 0.75 : 1
       let ms = 0
-      let prog: Progress | undefined
       await update($, quest, q => {
         const ev = buildEvent(q, a.ev, a.tool, a.label, now, speed)
         ms = Math.round(eventSeconds(ev) * 1000)
@@ -170,7 +180,6 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
         const got = ev.item ? addItem({ ...q.prog, potions }, ev.item) : undefined
         const nextProg = got ? got.prog : { ...q.prog, potions }
         const kept = got?.kept ? nextProg.bag[nextProg.bag.length - 1] : undefined
-        if (potions !== q.prog.potions || got) prog = nextProg
         const run = {
           ...q.run,
           gold: q.run.gold + ev.gold,
@@ -198,7 +207,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           nonce: q.nonce + 1,
         }
       })
-      if (prog) await save($, prog)
+      await save($)
       queue.push({ kind: 'settle' })
       return ms
     }
@@ -225,10 +234,8 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       return 1900
     }
     case 'end': {
-      let prog: Progress | undefined
       await update($, quest, q => {
         const done = finalize(q, a.win, now)
-        prog = done.prog
         return {
           ...q,
           phase: 'loot' as const,
@@ -243,7 +250,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           nonce: q.nonce + 1,
         }
       })
-      if (prog) await save($, prog)
+      await save($)
       return 4000
     }
   }
@@ -252,7 +259,6 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
 /** The answer streams on: each ~350 characters, the hero casts at the dragon and it breathes back. */
 async function bossHit($: EngineInterface, n: number): Promise<void> {
   const now = await $.clock.now()
-  let prog: Progress | undefined
   await update($, quest, q => {
     const b = q.boss
     if (q.phase !== 'boss' || !b) return q
@@ -263,7 +269,6 @@ async function bossHit($: EngineInterface, n: number): Promise<void> {
     // the dragon breathes back every other hit, and stops once it is down to its last 5 %
     const breath = b.hp > floor && n % 2 === 0 ? Math.round(3 * q.diff.mult * (1 - stats(q.prog).armor)) : 0
     const hit = hurtHero(q, breath)
-    if (hit.potions !== q.prog.potions) prog = { ...q.prog, potions: hit.potions }
     return {
       ...q,
       boss: { ...b, hp, casts: b.casts + 1, cast: { spell: d.spell.id, chance: d.chance, damage } },
@@ -274,7 +279,7 @@ async function bossHit($: EngineInterface, n: number): Promise<void> {
       nonce: q.nonce + 1,
     }
   })
-  if (prog) await save($, prog)
+  await save($)
 }
 
 /** The plan step in progress, from an update_plan / TodoWrite call's arguments. */
@@ -307,7 +312,8 @@ export const register: Register = on => {
         phase: stale ? ('walk' as const) : q.phase,
         ev: stale ? null : q.ev,
         boss: stale ? null : q.boss,
-        heroHp: Math.min(q.heroHp, heroMax(prog)) || heroMax(prog),
+        // the saved HP win over a fresh engine's full bar: wounds carry over between sessions too
+        heroHp: stored && prog === stored ? (stored.hp > 0 ? Math.min(stored.hp, heroMax(prog)) : heroMax(prog)) : Math.min(q.heroHp, heroMax(prog)) || heroMax(prog),
         at: now,
       }
     })
@@ -432,7 +438,7 @@ export const register: Register = on => {
     const setTab = (tab: Tab) => () => update($, quest, x => ({ ...x, tab }))
     const keep = async (fn: (x: Quest) => Quest) => {
       const next = await update($, quest, fn)
-      await save($, next.prog)
+      await save($)
     }
     // a purchase: pay, log it, show what was bought (max HP may change with a forged piece)
     const shop = (fn: (pr: Progress) => Buy, line: (b: Buy) => string) =>
@@ -540,7 +546,7 @@ export const register: Register = on => {
           {l.items.length === 0 && (
             <Text dimColor>{l.win ? `Pas d’équipement cette fois : garanti d’ici ${Math.max(1, 3 - p.pity)} prompt(s).` : 'Pas d’équipement du dragon sans le vaincre.'}</Text>
           )}
-          {l.ko > 0 && <Text color="red">KO ×{l.ko} pendant le prompt : −40 % d’or.</Text>}
+          {l.ko > 0 && <Text color="red">KO ×{l.ko} pendant le prompt : −40 % d’or et pas d’équipement du dragon. Garde des potions !</Text>}
           <Text size="footnote" dimColor>
             Difficulté ×{fr(l.diff.mult)} = 0,8 + 0,8×semaine {fr(l.diff.week, 2)} + 0,6×contexte {fr(l.diff.context, 2)} + 0,4×entrée {fr(l.diff.input, 2)}
             {l.diff.light ? ' − 0,1 (contexte léger)' : ''}
@@ -594,6 +600,9 @@ export const register: Register = on => {
               </Button>
             )}
           </Box>
+          <Text size="footnote" dimColor>
+            Les PV ne remontent plus tout seuls : +{Math.round(REST * 100)} % de repos au début de chaque prompt, +15 aux sanctuaires, +6 aux cristaux. Une potion rend 50 % des PV, et le mage en boit une tout seul sous 30 %. Un KO coûte 40 % de l’or du prompt et l’équipement du dragon.
+          </Text>
           <Text size="footnote" dimColor>
             ÉQUIPÉ · cliquer pour voir ou changer
           </Text>
@@ -737,6 +746,12 @@ export const register: Register = on => {
           <Text size="footnote" dimColor>
             L’ÉTAL DU MARCHAND · un nouvel étal à chaque prompt · sac {p.bag.length}/{BAG_MAX}
           </Text>
+          <Text>
+            Chances par objet de l’étal :{' '}
+            {rarityOdds()
+              .map(o => `${rarityOf(o.id).mark} ${rarityOf(o.id).name} ${pctText(o.pct)}`)
+              .join(' · ')}
+          </Text>
           {offers.map((o, i) =>
             o.sold ? (
               <Text key={`offer-${i}`} dimColor>
@@ -745,6 +760,9 @@ export const register: Register = on => {
             ) : (
               <Box key={`offer-${i}`} flexDirection="column" gap="xs">
                 {card(o.item, `offer-card-${i}`)}
+                <Text size="footnote" dimColor>
+                  {rarityOf(o.item.rarity).name} : sorti avec {pctText(rarityOdds().find(x => x.id === o.item.rarity)?.pct ?? 0)} de chance
+                </Text>
                 {buy(`buy-${i}`, o.price, `Acheter (${o.price} or)`, () => shop(pr => buyOffer(pr, i), b => `🏪 Acheté : ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} or${b.item && isWorn(b.prog, b.item.uid) ? ', équipé' : ''}`), full ? 'le sac est plein' : '')}
               </Box>
             ),
@@ -754,6 +772,12 @@ export const register: Register = on => {
             {buy('buy-chest', PRICES.chest, `🎁 Coffre mystère (${PRICES.chest} or)`, () => shop(buyChest, b => `🎁 Coffre mystère : ${b.item ? `${itemName(b.item)} (${rarityOf(b.item.rarity).name})` : '?'} · −${PRICES.chest} or`), full ? 'le sac est plein' : '')}
             {buy('buy-potion', PRICES.potion, `🧪 Potion (${PRICES.potion} or)`, () => shop(buyPotion, () => `🧪 Potion achetée · −${PRICES.potion} or`))}
           </Box>
+          <Text size="footnote" dimColor>
+            Coffre mystère{stats(p).luck > 0 ? ` (avec ta chance +${Math.round(stats(p).luck * 100)} %)` : ''} :{' '}
+            {rarityOdds(stats(p).luck)
+              .map(o => `${rarityOf(o.id).mark} ${pctText(o.pct)}`)
+              .join(' · ')}
+          </Text>
           {bought && (
             <Box flexDirection="column" gap="xs">
               <Text size="footnote" dimColor>

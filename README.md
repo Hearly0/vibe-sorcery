@@ -41,7 +41,17 @@ Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery`
 | une réflexion | un cristal de pensée (+6 PV, +2 XP) |
 | la réponse qui s'écrit | le dragon de la réponse (le boss) |
 
-Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Si ses PV tombent à zéro, il se relève avec 40 % de ses PV mais perd une partie de l'or gagné. Une potion est bue automatiquement quand il passe sous 30 %.
+Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
+
+## PV et potions
+
+Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l'autre. Le mage récupère :
+
+- 20 % de ses PV max en se reposant au début de chaque prompt ;
+- 15 PV à chaque sanctuaire et 6 PV à chaque cristal de pensée ;
+- 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 %, et l'inventaire permet d'en boire une quand on veut.
+
+Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mais le prompt rapporte 40 % d'or en moins et le dragon ne lâche pas d'équipement. Les coffres donnent parfois une potion, et la boutique en vend. Dans une session légère, le mage tient sans potion ; dans une session chargée, il en faut environ une par prompt.
 
 ## L'écran du bas
 
@@ -57,14 +67,14 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 
 Le mage a quatre emplacements : arme, tête, corps et bijou. Les coffres et le dragon donnent de l'équipement, rangé dans un sac de 20 places. Une pièce trouvée est portée tout de suite si son emplacement est vide ; sinon elle attend dans le sac, et l'inventaire permet de l'équiper à la place de l'ancienne ou de la vendre.
 
-Chaque pièce a une rareté qui multiplie son bonus :
+Chaque pièce a une rareté qui multiplie son bonus. La chance indique à quelle fréquence une pièce sort dans cette rareté, pour les coffres et la boutique (le dragon fait un peu mieux) ; la chance des pièces de tête rend les raretés au-dessus de Commun plus fréquentes :
 
-| Rareté | Bonus | Prix de vente |
-| --- | --- | --- |
-| ⚪ Commun | ×1 | 5 or |
-| 🔵 Rare | ×1,4 | 15 or |
-| 🟣 Épique | ×1,9 | 40 or |
-| 🟡 Légendaire | ×2,6 | 100 or |
+| Rareté | Chance | Bonus | Prix de vente |
+| --- | --- | --- | --- |
+| ⚪ Commun | 65 % | ×1 | 5 or |
+| 🔵 Rare | 26 % | ×1,4 | 15 or |
+| 🟣 Épique | 8 % | ×1,9 | 40 or |
+| 🟡 Légendaire | 1 % | ×2,6 | 100 or |
 
 Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+12), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
 
@@ -91,15 +101,15 @@ Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun),
 | Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
 | Point fixe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
 
-Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, or, potions, sac, équipement porté, sorts au repos) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
+Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, sorts au repos) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
 
 ## Boutique et forge
 
 L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se dépense dans l'onglet Boutique :
 
-- **L'étal du marchand** : trois pièces d'équipement à vendre, un nouvel étal à chaque prompt. Une pièce coûte quatre fois son prix de vente (20 or en commun, 60 en rare, 160 en épique, 400 en légendaire). Les pièces de l'étal sortent un peu plus souvent rares que celles des coffres.
+- **L'étal du marchand** : trois pièces d'équipement à vendre, un nouvel étal à chaque prompt. Une pièce coûte quatre fois son prix de vente (20 or en commun, 60 en rare, 160 en épique, 400 en légendaire). La boutique affiche la chance de chaque rareté (65 % Commun, 26 % Rare, 8 % Épique, 1 % Légendaire) et celle de chaque pièce de l'étal.
 - **Nouvel étal** (15 or) : remplace les trois pièces sans attendre le prompt suivant.
-- **Coffre mystère** (50 or) : une pièce au hasard, de n'importe quelle rareté.
+- **Coffre mystère** (50 or) : une pièce au hasard. La chance des pièces de tête améliore ses raretés, et la boutique affiche les % obtenus.
 - **Potion** (25 or).
 - **La forge**, dans l'inventaire : choisir une pièce et la monter d'une rareté, ce qui augmente son bonus (45 or vers rare, 120 vers épique, 300 vers légendaire).
 
