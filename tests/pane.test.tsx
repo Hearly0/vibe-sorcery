@@ -177,3 +177,77 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
   await ui.unmount()
 })
+
+test('a full answer: the hero and the dragon trade blows, then boss → loot in the same lair', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  const clock = mock.clock(on, { now: 2_000_000 })
+  mock.store(on, { save: NEW })
+  // the final answer: a thought, then 1500 characters streamed in five big chunks, 0.8 s apart
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'thinking', index: 0, text: 'hmm' }
+    for (let i = 0; i < 5; i++) {
+      await clock.sleep(800)
+      yield { kind: 'text', index: 1, text: 'x'.repeat(300) }
+    }
+    yield { kind: 'stop', stopReason: 'end_turn', usage: null }
+    return { turnId: e.turnId, index: e.index, answer: 'x'.repeat(1500), toolUses: [], stopReason: 'end_turn', usage: null }
+  })
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
+  await clock.settle()
+
+  // what the scene shows: the phase from its description, the lair from its sky
+  const seen: { phase: string; hp: number; lair: boolean; move: string }[] = []
+  const look = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+    const svg = await ui.find({ type: 'Svg' })
+    await ui.unmount()
+    const alt = String(svg?.props.alt ?? '')
+    const phase = /Duel contre le dragon/.test(alt) ? 'boss' : /(Butin|Retraite) du prompt/.test(alt) ? 'loot' : /Le mage marche/.test(alt) ? 'walk' : 'event'
+    const move = /le mage lance/.test(alt) ? 'hero' : /crache du feu/.test(alt) ? 'dragon' : ''
+    seen.push({ phase, hp: Number(/(\d+) PV restants/.exec(alt)?.[1] ?? -1), lair: String(svg?.props.source ?? '').includes('#0e0614'), move })
+  }
+
+  const step = (async () => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 3 })) void _
+  })()
+  for (let t = 0; t < 4400; t += 200) {
+    await clock.advance(200)
+    await look()
+    // a tool call in the middle of the duel: it counts, it never pulls the scene off the duel
+    if (t === 2400) await $.tool.call({ tool: 'Read', file_path: '/y' })
+  }
+  await step
+  await $.turn.complete({ reason: 'answer', answer: 'x'.repeat(1500), durationMs: 5000, isAborted: false, turnId: 't1' })
+  for (let t = 0; t < 9000; t += 200) {
+    await clock.advance(200)
+    await look()
+  }
+
+  const first = seen.findIndex(s => s.phase === 'boss')
+  expect(first).toBeGreaterThanOrEqual(0)
+  const after = seen.slice(first)
+  // boss, then loot: no walk and no event in between, and the lair's sky the whole time
+  expect(after.every(s => s.phase === 'boss' || s.phase === 'loot')).toBe(true)
+  const lootAt = after.findIndex(s => s.phase === 'loot')
+  expect(lootAt).toBeGreaterThan(0)
+  expect(after.slice(lootAt).every(s => s.phase === 'loot')).toBe(true)
+  expect(after.every(s => s.lair)).toBe(true)
+  // the hero really hits: the dragon's HP goes down several times, and it breathes back between
+  const duel = after.slice(0, lootAt)
+  const hps = [...new Set(duel.map(s => s.hp))]
+  expect(hps.length).toBeGreaterThanOrEqual(3)
+  expect(hps).toEqual([...hps].sort((a, b) => b - a))
+  expect(duel.some(s => s.move === 'dragon')).toBe(true)
+  // the moves alternate: never two spells or two breaths in a row
+  const moves = duel.map(s => s.move).filter((m, i, a) => m !== '' && m !== a[i - 1])
+  expect(moves.every((m, i) => i === 0 || m !== moves[i - 1])).toBe(true)
+  expect(moves[0]).toBe('hero')
+})

@@ -51,7 +51,17 @@ export type MapEvent = {
   speed: number
 }
 
-export type Boss = { hp: number; max: number; cast: Cast; casts: number; at: number }
+/**
+ * What the duel shows right now, one move per state write: the dragon comes in,
+ * the hero casts at it, the dragon breathes and the shield takes it, the final blow.
+ */
+export type DuelMove = 'intro' | 'hero' | 'dragon' | 'fall'
+
+/**
+ * The dragon of the answer. `cast` is the hero's last spell at it; `breaths`
+ * counts its fire breaths, `breath` what the last one cost the hero (0 = blocked).
+ */
+export type Boss = { hp: number; max: number; cast: Cast; casts: number; at: number; move: DuelMove; breaths: number; breath: number }
 
 /** How hard the current prompt is, and why. */
 export type Difficulty = {
