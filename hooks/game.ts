@@ -733,8 +733,12 @@ export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest 
   if (move === 'hero') {
     const n = b.casts + 1
     const cast = strike(q, n)
-    const hp = Math.max(Math.round(b.max * 0.05), b.hp - cast.damage)
-    return { ...q, boss: { ...b, hp, cast, casts: n, move, breath: 0 }, at: now, nonce: q.nonce + 1 }
+    // near the end the dragon resists: each hit takes at most a quarter of what is left
+    // above the floor, so the bar keeps moving however long the answer is
+    const room = b.hp - Math.round(b.max * 0.05)
+    const damage = Math.max(1, Math.min(cast.damage, Math.round(room * 0.25)))
+    const hp = Math.max(Math.round(b.max * 0.05), b.hp - damage)
+    return { ...q, boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 }, at: now, nonce: q.nonce + 1 }
   }
   const breaths = b.breaths + 1
   const breath = breaths <= BREATHS_THAT_HURT ? Math.max(1, Math.round(3 * q.diff.mult * (1 - stats(q.prog).armor))) : 0

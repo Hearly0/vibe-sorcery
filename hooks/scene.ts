@@ -1096,7 +1096,7 @@ function dragonBar(b: NonNullable<Quest['boss']>): string {
 /** The hero's spell at the dragon, `d` seconds in: the projectile, then the dragon's damage number. */
 function spellAtDragon(q: Quest, c: Cast, d: number): string {
   // the projectile stops on the dragon: it fades there, so nothing hangs in the air once it falls
-  return `<g style="${once('fade', 0.2, d + FLY + 0.2, 'linear')}">${spellFx(spellById(c.spell).fx, staffTip(q), DRAGON_TARGET, d, q.nonce)}</g>` + numberAt(DRAGON_TARGET.x, DY - 4, `-${c.damage}`, '#ffdf6b', d + FLY)
+  return `<g style="${once('fade', 0.2, d + 0.9, 'linear')}">${spellFx(spellById(c.spell).fx, staffTip(q), DRAGON_TARGET, d, q.nonce)}</g>` + numberAt(DRAGON_TARGET.x, DY - 4, `-${c.damage}`, '#ffdf6b', d + FLY)
 }
 
 /**

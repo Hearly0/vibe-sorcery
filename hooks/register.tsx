@@ -96,6 +96,7 @@ type Action =
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
+  | { kind: 'dismiss' }
 
 let queue: Action[] = []
 let busyUntil = 0
@@ -247,6 +248,13 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       queue.push({ kind: 'settle' })
       return ms
     }
+    case 'dismiss':
+      // the text was a preamble, not the answer: the dragon leaves, the road comes back
+      duelGen += 1
+      await update($, quest, q =>
+        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, '🐉 Le dragon se retire : Claude n’a pas fini'), at: now } : q,
+      )
+      return 0
     case 'settle':
       await update($, quest, q => (q.phase === 'event' ? { ...q, phase: q.boss ? ('boss' as const) : ('walk' as const), ev: null, at: now } : q))
       return 0
@@ -411,16 +419,22 @@ export const register: Register = on => {
     let text = 0
     let sawTool = false
     let thought = false
+    let summoned = false
+    let wrapUp = false
     for await (const c of next(e)) {
       if (c.kind === 'tool') {
         sawTool = true
+        if (/wrap_up/.test(c.name)) wrapUp = true
       } else if (c.kind === 'thinking' && !thought) {
         thought = true
         // a crystal only when the road is clear, so thinking never delays the loot screen
         if (!bossShown && !queue.some(x => x.kind !== 'settle')) enqueue($, { kind: 'event', ev: 'thought', tool: '', label: 'réflexion' })
       } else if (c.kind === 'text' && !sawTool) {
         text += c.text.length
-        if (!bossShown && text > 400) enqueue($, { kind: 'boss' })
+        if (!bossShown && text > 400) {
+          summoned = true
+          enqueue($, { kind: 'boss' })
+        }
         // the answer streaming on hurries the duel, it never skips a move
         if (bossShown) {
           bossChars += c.text.length
@@ -431,6 +445,15 @@ export const register: Register = on => {
         }
       }
       yield c
+    }
+    // the long text came before tools: it was not the answer, so the dragon goes back
+    // (a step that also wraps up keeps it: the answer comes right after)
+    if (summoned && sawTool && !wrapUp) {
+      bossShown = false
+      bossChars = 0
+      haste = 0
+      if (queue.some(x => x.kind === 'boss')) queue = queue.filter(x => x.kind !== 'boss')
+      else enqueue($, { kind: 'dismiss' })
     }
   })
 

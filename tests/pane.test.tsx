@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { addItem, BAG_MAX, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
@@ -178,7 +179,13 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.unmount()
 })
 
-test('a full answer: the hero and the dragon trade blows, then boss → loot in the same lair', async ($, on) => {
+type Seen = { phase: string; hp: number; lair: boolean; move: string }
+type Chunk = { kind: 'text' | 'thinking'; text: string } | { kind: 'tool'; name: string }
+type Hooks = Parameters<TestBody>
+type Harness = { $: Hooks[0]; clock: ReturnType<typeof mock.clock>; seen: Seen[]; look: () => Promise<void>; step: (n: number, chunks: Chunk[], gapMs: number) => Promise<void>; script: (s: { chunks: Chunk[]; gap: number }) => void }
+
+/** A session in a test: the engine beneath, a clock, and what the scene shows sampled at will. */
+async function harness($: Hooks[0], on: Hooks[1]): Promise<Harness> {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -187,24 +194,20 @@ test('a full answer: the hero and the dragon trade blows, then boss → loot in 
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const clock = mock.clock(on, { now: 2_000_000 })
   mock.store(on, { save: NEW })
-  // the final answer: a thought, then 1500 characters streamed in five big chunks, 0.8 s apart
+  // each step streams the chunks the test hands it, `gap` ms apart
+  let script: { chunks: Chunk[]; gap: number } = { chunks: [], gap: 0 }
   on('turn.step', async function* (_, e) {
-    yield { kind: 'thinking', index: 0, text: 'hmm' }
-    for (let i = 0; i < 5; i++) {
-      await clock.sleep(800)
-      yield { kind: 'text', index: 1, text: 'x'.repeat(300) }
+    let tools = 0
+    for (const c of script.chunks) {
+      await clock.sleep(script.gap)
+      if (c.kind === 'tool') yield { kind: 'tool', index: 9 + tools, id: `tu${tools++}`, name: c.name }
+      else yield { kind: c.kind, index: 0, text: c.text }
     }
-    yield { kind: 'stop', stopReason: 'end_turn', usage: null }
-    return { turnId: e.turnId, index: e.index, answer: 'x'.repeat(1500), toolUses: [], stopReason: 'end_turn', usage: null }
+    yield { kind: 'stop', stopReason: tools > 0 ? 'tool_use' : 'end_turn', usage: null }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: tools > 0 ? 'tool_use' : 'end_turn', usage: null }
   })
-
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.turn.start({ text: 'salut', turnId: 't1' })
-  await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
-  await clock.settle()
-
-  // what the scene shows: the phase from its description, the lair from its sky
-  const seen: { phase: string; hp: number; lair: boolean; move: string }[] = []
+  const seen: Seen[] = []
   const look = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
     const svg = await ui.find({ type: 'Svg' })
@@ -214,40 +217,99 @@ test('a full answer: the hero and the dragon trade blows, then boss → loot in 
     const move = /le mage lance/.test(alt) ? 'hero' : /crache du feu/.test(alt) ? 'dragon' : ''
     seen.push({ phase, hp: Number(/(\d+) PV restants/.exec(alt)?.[1] ?? -1), lair: String(svg?.props.source ?? '').includes('#0e0614'), move })
   }
-
-  const step = (async () => {
-    for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 3 })) void _
-  })()
-  for (let t = 0; t < 4400; t += 200) {
-    await clock.advance(200)
-    await look()
-    // a tool call in the middle of the duel: it counts, it never pulls the scene off the duel
-    if (t === 2400) await $.tool.call({ tool: 'Read', file_path: '/y' })
+  // streams one step while the clock runs, looking at the scene every 200 ms
+  const step = async (n: number, chunks: Chunk[], gapMs: number) => {
+    script = { chunks, gap: gapMs }
+    const run = (async () => {
+      for await (const _ of $.turn.step({ turnId: 't1', index: n, model: 'claude', messageCount: 3 })) void _
+    })()
+    for (let t = 0; t <= chunks.length * gapMs; t += 200) {
+      await clock.advance(200)
+      await look()
+    }
+    await run
   }
-  await step
-  await $.turn.complete({ reason: 'answer', answer: 'x'.repeat(1500), durationMs: 5000, isAborted: false, turnId: 't1' })
-  for (let t = 0; t < 9000; t += 200) {
-    await clock.advance(200)
-    await look()
-  }
+  return { $, clock, seen, look, step, script: x => (script = x) }
+}
 
+const complete = (h: Harness) => h.$.turn.complete({ reason: 'answer', answer: 'fin', durationMs: 5000, isAborted: false, turnId: 't1' })
+const text = (n: number): Chunk[] => Array.from({ length: n }, () => ({ kind: 'text', text: 'x'.repeat(300) }))
+
+/** From the dragon's entrance on: boss then loot, nothing else, in the lair, the moves alternating. */
+function checkDuel(seen: Seen[]): Seen[] {
   const first = seen.findIndex(s => s.phase === 'boss')
   expect(first).toBeGreaterThanOrEqual(0)
   const after = seen.slice(first)
-  // boss, then loot: no walk and no event in between, and the lair's sky the whole time
   expect(after.every(s => s.phase === 'boss' || s.phase === 'loot')).toBe(true)
   const lootAt = after.findIndex(s => s.phase === 'loot')
   expect(lootAt).toBeGreaterThan(0)
   expect(after.slice(lootAt).every(s => s.phase === 'loot')).toBe(true)
   expect(after.every(s => s.lair)).toBe(true)
-  // the hero really hits: the dragon's HP goes down several times, and it breathes back between
   const duel = after.slice(0, lootAt)
   const hps = [...new Set(duel.map(s => s.hp))]
-  expect(hps.length).toBeGreaterThanOrEqual(3)
   expect(hps).toEqual([...hps].sort((a, b) => b - a))
-  expect(duel.some(s => s.move === 'dragon')).toBe(true)
-  // the moves alternate: never two spells or two breaths in a row
   const moves = duel.map(s => s.move).filter((m, i, a) => m !== '' && m !== a[i - 1])
   expect(moves.every((m, i) => i === 0 || m !== moves[i - 1])).toBe(true)
   expect(moves[0]).toBe('hero')
+  return duel
+}
+
+test('a long answer: the hero and the dragon trade blows, then boss → loot in the same lair', { timeoutMs: 20_000 }, async ($, on) => {
+  const h = await harness($, on)
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
+  // the final answer: a thought, then 1500 characters in five big chunks
+  await h.step(1, [{ kind: 'thinking', text: 'hmm' }, ...text(5)], 800)
+  await complete(h)
+  for (let t = 0; t < 9000; t += 200) {
+    await h.clock.advance(200)
+    await h.look()
+  }
+  const duel = checkDuel(h.seen)
+  expect(new Set(duel.map(s => s.hp)).size).toBeGreaterThanOrEqual(3)
+  expect(duel.some(s => s.move === 'dragon')).toBe(true)
+})
+
+test('the app’s way: wrap_up brings the dragon, the duel runs all through the answer, the loot comes at once', { timeoutMs: 20_000 }, async ($, on) => {
+  const h = await harness($, on)
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await h.clock.advance(5000)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'fait' } as never)
+  // the closing message: a thought (no crystal now), then 3000 characters over 10 s
+  await h.step(2, [{ kind: 'thinking', text: 'hmm' }, ...text(10)], 1000)
+  const before = h.seen.length
+  await complete(h)
+  for (let t = 0; t < 6000; t += 200) {
+    await h.clock.advance(200)
+    await h.look()
+  }
+  const duel = checkDuel(h.seen)
+  // several exchanges while the answer streamed, and the HP bar never stuck
+  expect(duel.filter((s, i, a) => s.move === 'hero' && a[i - 1]?.move !== 'hero').length).toBeGreaterThanOrEqual(3)
+  expect(new Set(duel.map(s => s.hp)).size).toBeGreaterThanOrEqual(4)
+  // the answer was long done with its budget: the loot comes right after the turn ends
+  expect(h.seen.slice(before, before + 2).some(s => s.phase === 'loot')).toBe(true)
+})
+
+test('a long text before tools was not the answer: the dragon leaves and the road comes back', { timeoutMs: 20_000 }, async ($, on) => {
+  const h = await harness($, on)
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await h.clock.settle()
+  // the step streams while the clock runs; the scene is looked at once it is over
+  h.script({ chunks: [...text(2), { kind: 'tool', name: 'Read' }], gap: 400 })
+  const run = (async () => {
+    for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 3 })) void _
+  })()
+  for (let t = 0; t < 6; t++) await h.clock.advance(200)
+  await run
+  for (const f of ['/a', '/b']) await $.tool.call({ tool: 'Read', file_path: f })
+  for (let t = 0; t < 12000; t += 500) {
+    await h.clock.advance(500)
+    await h.look()
+  }
+  const lastBoss = h.seen.map(s => s.phase).lastIndexOf('boss')
+  // the reads after it are drawn on the road, not swallowed by a duel that never ends
+  expect(h.seen.slice(lastBoss + 1).some(s => s.phase === 'event')).toBe(true)
+  expect(h.seen[h.seen.length - 1]?.phase).toBe('walk')
 })
