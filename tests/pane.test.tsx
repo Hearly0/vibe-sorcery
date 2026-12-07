@@ -1,6 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import type { Quest } from '../types'
+import { sceneAlt, sceneSvg } from '../hooks/scene'
 import { addItem, BAG_MAX, buildEvent, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
 
 const PANE = {
@@ -176,4 +177,44 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'buy-potion' })
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
   await ui.unmount()
+})
+
+test('switching to Claude persists through the save and the pane still draws', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.clock(on, { now: 1_000_000 })
+  // a store in memory that keeps what the mod writes
+  const kept = new Map<string, unknown>([['save', NEW]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+    return { value: undefined }
+  })
+  // old saves have no character: the sorcerer
+  expect(readSave(NEW)?.hero).toBe('sorcier')
+  expect(readSave({ ...NEW, hero: 'gobelin' })?.hero).toBe('sorcier')
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'hero-claude' })
+  expect(await ui.find({ type: 'Button', key: 'hero-sorcier' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Niv/ })).toBeTruthy()
+  await ui.unmount()
+
+  const saved = readSave(kept.get('save'))
+  expect(saved?.hero).toBe('claude')
+  expect(readSave(saved)).toEqual(saved)
+
+  // the scene follows the character, every set worn, and stays under the pane's size limit
+  for (const worn of [
+    { arme: 0, tete: 0, corps: 0, bijou: 0 },
+    { arme: 1, tete: 2, corps: 3, bijou: 0 },
+  ]) {
+    const prog = { ...(saved ?? NEW_SAVE), worn }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [] }
+    expect(sceneAlt(q)).toMatch(/Claude marche/)
+    const svg = sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1), at: 1500 })
+    expect(svg.length).toBeLessThan(131072)
+  }
 })

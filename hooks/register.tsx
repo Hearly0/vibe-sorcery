@@ -331,7 +331,7 @@ export const register: Register = on => {
       .map(x => `${x.spell.name} ${x.chance} %`)
       .join(' · ')
     return {
-      text: `Niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})`,
+      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nPersonnage : change-le avec le bouton « Jouer Claude » ou « Jouer le sorcier » du panneau, à côté du niveau.`,
     }
   })
 
@@ -853,6 +853,10 @@ export const register: Register = on => {
             <Text size="heading" weight="bold">
               Niveau {p.level}
             </Text>
+            {/* the playable character: the sorcerer or Claude, kept in the save */}
+            <Button key={p.hero === 'claude' ? 'hero-sorcier' : 'hero-claude'} onPress={() => keep(x => ({ ...x, prog: { ...x.prog, hero: x.prog.hero === 'claude' ? 'sorcier' : 'claude' } }))}>
+              {p.hero === 'claude' ? '🧙 Jouer le sorcier' : '🟧 Jouer Claude'}
+            </Button>
             <Text weight="semibold">
               🪙 {p.gold + q.run.gold} or · 🧪 {p.potions} · 🎒 {p.bag.length}/{BAG_MAX}
             </Text>
