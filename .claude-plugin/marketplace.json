@@ -1,0 +1,5 @@
+{
+  "name": "mage-rpg",
+  "owner": { "name": "RunaYomozuni" },
+  "plugins": [{ "name": "mage-rpg", "source": "./" }]
+}
