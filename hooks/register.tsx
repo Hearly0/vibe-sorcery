@@ -18,7 +18,9 @@ import {
   NEW_SAVE,
   SPELLS,
   difficulty,
-  drawSpell,
+  duelMove,
+  finishBoss,
+  summonBoss,
   buildEvent,
   finalize,
   fr,
@@ -27,7 +29,6 @@ import {
   baseById,
   equip,
   heroMax,
-  heroPower,
   hurtHero,
   isWorn,
   itemName,
@@ -42,7 +43,6 @@ import {
   pctText,
   restHeal,
   REST,
-  rnd,
   sell,
   SETS,
   setCounts,
@@ -80,7 +80,7 @@ const INITIAL: Quest = {
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
-const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-5' })
+const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-6' })
 
 /** Saves the progress with the hero's current HP. */
 async function save($: EngineInterface): Promise<void> {
@@ -96,6 +96,7 @@ type Action =
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
+  | { kind: 'dismiss' }
 
 let queue: Action[] = []
 let busyUntil = 0
@@ -103,7 +104,10 @@ let timerArmed = false
 let pumping = false
 let bossShown = false
 let bossChars = 0
-let bossHits = 0
+/** Moves the streamed answer has earned: each one makes the next duel move come sooner. */
+let haste = 0
+/** Bumped to stop the duel loop: a tick from an older fight does nothing. */
+let duelGen = 0
 
 function enqueue($: EngineInterface, a: Action): void {
   if (a.kind === 'boss') {
@@ -168,6 +172,39 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       return 0
     }
     case 'event': {
+      // the dragon is up: the scene stays on the duel, the event only counts
+      if ((await read($, quest)).boss) {
+        await update($, quest, q => {
+          if (!q.boss) return q
+          const ev = buildEvent(q, a.ev, a.tool, a.label, now, 1)
+          const hit = hurtHero(q, ev.hurt)
+          const got = ev.item ? addItem({ ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) }, ev.item) : undefined
+          const kept = got?.kept ? got.prog.bag[got.prog.bag.length - 1] : undefined
+          return {
+            ...q,
+            prog: got ? got.prog : { ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) },
+            heroHp: hit.heroHp,
+            run: {
+              ...q.run,
+              gold: q.run.gold + ev.gold,
+              xp: q.run.xp + ev.xp,
+              kills: q.run.kills + ev.kills,
+              chests: q.run.chests + (ev.kind === 'chest' ? 1 : 0),
+              shrines: q.run.shrines + (ev.kind === 'shrine' ? 1 : 0),
+              thoughts: q.run.thoughts + (ev.kind === 'thought' ? 1 : 0),
+              potions: q.run.potions + (ev.potion ? 1 : 0),
+              events: q.run.events + 1,
+              ko: q.run.ko + hit.ko,
+              found: kept ? [...q.run.found, kept] : q.run.found,
+              sold: q.run.sold + (got?.gold ?? 0),
+            },
+            log: pushLog(q.log, `${logLine(ev)} · pendant le duel`),
+            steps: q.steps + 1,
+          }
+        })
+        await save($)
+        return 0
+      }
       const backlog = queue.filter(x => x.kind === 'event').length
       const speed = backlog >= 3 ? 0.5 : backlog >= 1 ? 0.75 : 1
       let ms = 0
@@ -211,36 +248,45 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       queue.push({ kind: 'settle' })
       return ms
     }
+    case 'dismiss':
+      // the text was a preamble, not the answer: the dragon leaves, the road comes back
+      duelGen += 1
+      await update($, quest, q =>
+        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, '🐉 Le dragon se retire : Claude n’a pas fini'), at: now } : q,
+      )
+      return 0
     case 'settle':
       await update($, quest, q => (q.phase === 'event' ? { ...q, phase: q.boss ? ('boss' as const) : ('walk' as const), ev: null, at: now } : q))
       return 0
     case 'boss': {
       await update($, quest, q => {
         if (q.boss) return { ...q, phase: 'boss' as const, ev: null, at: now }
-        const max = Math.round(120 * q.diff.mult)
-        const d = drawSpell(q.prog, rnd(q.nonce * 3 + 1))
-        const damage = Math.round(heroPower(q.prog) * d.spell.power)
+        const boss = summonBoss(q, now)
         return {
           ...q,
           phase: 'boss' as const,
           ev: null,
-          boss: { hp: max, max, cast: { spell: d.spell.id, chance: d.chance, damage }, casts: 0, at: now },
-          log: pushLog(q.log, `🐉 Le dragon de la réponse apparaît (${max} PV)`),
+          boss,
+          log: pushLog(q.log, `🐉 Le dragon de la réponse apparaît (${boss.max} PV)`),
           at: now,
           nonce: q.nonce + 1,
         }
       })
-      queue.push({ kind: 'settle' })
-      return 1900
+      startDuel($)
+      // the loot waits for at least one full exchange: a spell, then a breath on the shield
+      return INTRO_MS + 2 * MOVE_MS
     }
     case 'end': {
+      duelGen += 1
       await update($, quest, q => {
+        // the final blow and the fall play in the dragon's lair, under the victory panel
+        const boss = q.boss && q.phase === 'boss' ? (a.win ? finishBoss(q.boss, q) : { ...q.boss, move: 'intro' as const }) : null
         const done = finalize(q, a.win, now)
         return {
           ...q,
           phase: 'loot' as const,
           ev: null,
-          boss: null,
+          boss,
           prog: done.prog,
           loot: done.loot,
           tab: 'butin' as const,
@@ -251,35 +297,46 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
         }
       })
       await save($)
-      return 4000
+      return LOOT_MS
     }
   }
 }
 
-/** The answer streams on: each ~350 characters, the hero casts at the dragon and it breathes back. */
-async function bossHit($: EngineInterface, n: number): Promise<void> {
+// ── The duel: a clock drives it, move after move, while the dragon is up ────
+
+/** The dragon's entrance, one move of the duel, the same move when the answer hurries it. */
+const INTRO_MS = 1200
+const MOVE_MS = 1300
+const HASTE_MS = 750
+/** The final blow, the fall and the victory panel. */
+const LOOT_MS = 4200
+/** Streamed characters that earn one hurried move. */
+const CHARS_PER_HASTE = 300
+
+function startDuel($: EngineInterface): void {
+  duelGen += 1
+  const gen = duelGen
+  $.clock.after(INTRO_MS, () => void duelTick($, gen))
+}
+
+/** One move: the hero casts after the entrance and after each breath, the dragon after each spell. */
+async function duelTick($: EngineInterface, gen: number): Promise<void> {
+  if (gen !== duelGen) return
   const now = await $.clock.now()
+  let up = false
+  let breathed = false
   await update($, quest, q => {
-    const b = q.boss
-    if (q.phase !== 'boss' || !b) return q
-    const d = drawSpell(q.prog, rnd(q.nonce * 5 + n))
-    const damage = Math.max(1, Math.round(heroPower(q.prog) * d.spell.power * (0.85 + 0.3 * rnd(q.nonce + n))))
-    const floor = Math.round(b.max * 0.05)
-    const hp = Math.max(floor, b.hp - damage)
-    // the dragon breathes back every other hit, and stops once it is down to its last 5 %
-    const breath = b.hp > floor && n % 2 === 0 ? Math.round(3 * q.diff.mult * (1 - stats(q.prog).armor)) : 0
-    const hit = hurtHero(q, breath)
-    return {
-      ...q,
-      boss: { ...b, hp, casts: b.casts + 1, cast: { spell: d.spell.id, chance: d.chance, damage } },
-      heroHp: hit.heroHp,
-      prog: { ...q.prog, potions: hit.potions },
-      run: { ...q.run, ko: q.run.ko + hit.ko },
-      at: now,
-      nonce: q.nonce + 1,
-    }
+    if (q.phase !== 'boss' || !q.boss) return q
+    up = true
+    const move = q.boss.move === 'hero' ? ('dragon' as const) : ('hero' as const)
+    breathed = move === 'dragon'
+    return duelMove(q, move, now)
   })
-  await save($)
+  if (!up || gen !== duelGen) return
+  if (breathed) await save($)
+  const fast = haste > 0
+  if (fast) haste -= 1
+  $.clock.after(fast ? HASTE_MS : MOVE_MS, () => void duelTick($, gen))
 }
 
 /** The plan step in progress, from an update_plan / TodoWrite call's arguments. */
@@ -340,7 +397,8 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       bossShown = false
       bossChars = 0
-      bossHits = 0
+      haste = 0
+      duelGen += 1
       let diff = NEUTRAL
       try {
         const u = await $.session.usage()
@@ -361,25 +419,41 @@ export const register: Register = on => {
     let text = 0
     let sawTool = false
     let thought = false
+    let summoned = false
+    let wrapUp = false
     for await (const c of next(e)) {
       if (c.kind === 'tool') {
         sawTool = true
+        if (/wrap_up/.test(c.name)) wrapUp = true
       } else if (c.kind === 'thinking' && !thought) {
         thought = true
         // a crystal only when the road is clear, so thinking never delays the loot screen
-        if (!queue.some(x => x.kind !== 'settle')) enqueue($, { kind: 'event', ev: 'thought', tool: '', label: 'réflexion' })
+        if (!bossShown && !queue.some(x => x.kind !== 'settle')) enqueue($, { kind: 'event', ev: 'thought', tool: '', label: 'réflexion' })
       } else if (c.kind === 'text' && !sawTool) {
         text += c.text.length
-        if (!bossShown && text > 400) enqueue($, { kind: 'boss' })
+        if (!bossShown && text > 400) {
+          summoned = true
+          enqueue($, { kind: 'boss' })
+        }
+        // the answer streaming on hurries the duel, it never skips a move
         if (bossShown) {
           bossChars += c.text.length
-          if (bossChars - bossHits * 350 > 350) {
-            bossHits += 1
-            void bossHit($, bossHits)
+          while (bossChars >= CHARS_PER_HASTE) {
+            bossChars -= CHARS_PER_HASTE
+            haste = Math.min(4, haste + 1)
           }
         }
       }
       yield c
+    }
+    // the long text came before tools: it was not the answer, so the dragon goes back
+    // (a step that also wraps up keeps it: the answer comes right after)
+    if (summoned && sawTool && !wrapUp) {
+      bossShown = false
+      bossChars = 0
+      haste = 0
+      if (queue.some(x => x.kind === 'boss')) queue = queue.filter(x => x.kind !== 'boss')
+      else enqueue($, { kind: 'dismiss' })
     }
   })
 

@@ -541,7 +541,8 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes zing{0%,100%{filter:none;transform:translateX(0)}25%{filter:brightness(0) invert(1);transform:translateX(4px)}60%{filter:brightness(0) invert(1);transform:translateX(-2px)}}
 @keyframes flash{0%,100%{opacity:0}35%,65%{opacity:1}}
 @keyframes fire{0%{opacity:0;transform:translateX(0) scale(.5)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(-180px) scale(1.3)}}
-@keyframes shield{0%,62%,100%{opacity:0}72%,90%{opacity:.85}}
+@keyframes guard{0%{opacity:0;transform:scale(.7)}25%{opacity:.95;transform:scale(1.06)}70%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes rear{0%,100%{transform:translateX(0)}35%{transform:translateX(10px)}60%{transform:translateX(-8px)}}
 @keyframes fall{0%{transform:translateY(0);opacity:1;filter:none}10%,30%,50%{filter:brightness(4)}20%,40%{filter:none}100%{transform:translateY(80px);opacity:0}}
 @keyframes rain{from{transform:translateY(-30px)}to{transform:translateY(290px)}}
 @keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
@@ -1079,50 +1080,95 @@ function dragonSvg(style: string): string {
   return `<g class="fb" style="${style}">${at(DX, DY, sprite('dragon', DRAGON, DRAGON_MATS, DP))}</g>`
 }
 
+const DRAGON_TARGET = { x: DX + 66, y: DY + 62 }
+const DRAGON_MOUTH = { x: DX - 6, y: DY + 42 }
+
+function dragonBar(b: NonNullable<Quest['boss']>): string {
+  const hp = Math.max(0, Math.min(1, b.hp / b.max))
+  const bx = DX + 4
+  const by = DY - 16
+  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV</text>`
+  s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
+  s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
+  return s
+}
+
+/** The hero's spell at the dragon, `d` seconds in: the projectile, then the dragon's damage number. */
+function spellAtDragon(q: Quest, c: Cast, d: number): string {
+  // the projectile stops on the dragon: it fades there, so nothing hangs in the air once it falls
+  return `<g style="${once('fade', 0.2, d + 0.9, 'linear')}">${spellFx(spellById(c.spell).fx, staffTip(q), DRAGON_TARGET, d, q.nonce)}</g>` + numberAt(DRAGON_TARGET.x, DY - 4, `-${c.damage}`, '#ffdf6b', d + FLY)
+}
+
+/**
+ * The duel, one move per state write (each write redraws, so each move plays
+ * from its start): the entrance, the hero's spell, or the breath on the shield.
+ */
 function boss(q: Quest): string {
   const b = q.boss
   if (!b) return hero(q, [])
   const elIntro = Math.max(0, (q.at - b.at) / 1000)
-  const o = staffTip(q)
-  const target = { x: DX + 66, y: DY + 62 }
-  const d = b.casts === 0 ? 1.2 - elIntro : 0.1
-  let s = `<g style="${once('approach', 1.2, -elIntro, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(b.casts > 0 ? once('hit', 0.4, d + FLY) : '')}</g></g>`
-  // the dragon breathes fire every 2.4 s, the hero's shield takes it
-  s += `<g transform="translate(${DX - 6} ${DY + 42})"><g style="opacity:0;${loop('fire', 2.4, q.at + 900, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
-  s += `<circle cx="${HCX + 4}" cy="${GROUND - 30}" r="40" fill="none" stroke="#7df9ff" stroke-width="4" stroke-dasharray="6 2" style="opacity:0;${loop('shield', 2.4, q.at + 900)}"/>`
-  s += spellFx(spellById(b.cast.spell).fx, o, target, d, q.nonce)
-  if (b.casts > 0) s += numberAt(target.x, DY - 4, `-${b.cast.damage}`, '#ffdf6b', d + FLY)
-  const hp = Math.max(0, Math.min(1, b.hp / b.max))
-  const bx = DX + 4
-  const by = DY - 16
-  s += `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV</text>`
-  s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
-  s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
-  s += typedBanner(castLabel(b.cast, 'SORT ULTIME'), spellById(b.cast.spell).code, d - 0.3, 0)
-  return hero(q, [d]) + s
+  const flinch = b.move === 'hero' ? once('hit', 0.4, FLY) : b.move === 'dragon' ? once('rear', 0.5, 0, 'ease-in-out') : ''
+  let s = `<g style="${once('approach', 1.2, -elIntro, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(flinch)}</g></g>`
+  const flashes: number[] = []
+  if (b.move === 'hero') {
+    flashes.push(0)
+    s += spellAtDragon(q, b.cast, 0)
+    s += typedBanner(castLabel(b.cast, `SORT ${b.casts}`), spellById(b.cast.spell).code, -0.2, 0)
+  } else if (b.move === 'dragon') {
+    // the breath crosses the screen, the shield rises as it lands
+    s += `<g transform="translate(${DRAGON_MOUTH.x} ${DRAGON_MOUTH.y})"><g style="opacity:0;${once('fire', 0.6, 0.2, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
+    s += `<circle cx="${HCX + 4}" cy="${GROUND - 30}" r="40" fill="none" stroke="#7df9ff" stroke-width="4" stroke-dasharray="6 2" style="opacity:0;transform-box:fill-box;transform-origin:center;${once('guard', 0.8, 0.55)}"/>`
+    if (b.breath > 0) {
+      const lk = looks(q.prog)
+      s += `<g style="opacity:0;${once('flash', 0.3, 0.75, 'linear')}">${at(HX, HERO_Y, sprite(`hero-a-${lk.slice().sort().join(',')}`, heroRows(lk, LEGS_APART), heroMats(lk), P, { white: true }))}</g>`
+      s += numberAt(HCX, HERO_Y - 16, `-${b.breath}`, '#ff6a6a', 0.75)
+    } else s += numberAt(HCX + 4, HERO_Y - 16, 'BLOQUÉ', '#7df9ff', 0.75)
+    s += typedBanner('LE DRAGON CRACHE DU FEU · le bouclier se lève', b.breath > 0 ? `hero.hp -= ${b.breath}  # roussi` : 'try: breath() except Fire: shield.block()', -0.2, 0)
+  } else {
+    s += typedBanner('LE DRAGON DE LA RÉPONSE APPARAÎT', `dragon = Dragon(hp=${b.max})`, 0.3 - elIntro, 0)
+  }
+  s += dragonBar(b)
+  return hero(q, flashes) + s
 }
 
-// ── End of a prompt: the dragon falls, the loot goes to the bottom screen ───
+// ── End of a prompt: in the lair, the final blow, the fall, then the panel ──
 
 function lootScreen(q: Quest): string {
   const l = q.loot
   if (!l) return hero(q, [])
   const el = Math.max(0, (q.at - l.at) / 1000)
-  let s = hero(q, [])
-  if (l.win) {
+  const b = q.boss
+  const flashes: number[] = []
+  let s = ''
+  let pop = 0.4
+  let rain = 0.2
+  if (b && b.move === 'fall') {
+    // the same lair as the duel: one last spell, the dragon flinches and falls, then the panel
+    flashes.push(0.1 - el)
+    s += spellAtDragon(q, b.cast, 0.1 - el)
+    s += `<g style="${once('fall', 2, 0.9 - el, 'ease-in')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(once('hit', 0.4, 0.1 + FLY - el))}</g></g>`
+    s += typedBanner(castLabel(b.cast, 'COUP DE GRÂCE'), spellById(b.cast.spell).code, -0.2 - el, 1.7)
+    pop = 1.9
+    rain = 1.3
+  } else if (b) {
+    // a retreat: the dragon stays, the hero goes
+    s += `<g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg('')}</g>`
+  } else if (l.win) {
     s += dragonSvg(once('fall', 2.2, -el, 'ease-in'))
+  }
+  if (l.win) {
     for (let i = 0; i < 18; i++) {
       const x = 150 + Math.floor(rnd(i + l.prompt) * 155) * 2
-      s += `<g style="opacity:0;${once('rain', 1.4 + rnd(i + 11), 0.2 + rnd(i + 5) * 1.6 - el, 'linear')}">${at(x, 0, sprite('coin', COIN, COIN_MATS, P))}</g>`
+      s += `<g style="${once('rain', 1.4 + rnd(i + 11), rain + rnd(i + 5) * 1.6 - el, 'linear')}">${at(x, 0, sprite('coin', COIN, COIN_MATS, P))}</g>`
     }
   }
   const title = l.win ? 'VICTOIRE !' : 'RETRAITE'
   const sub = l.win ? `+${l.gold} or · +${l.xp} XP${l.items.length ? ' · équipement !' : ''}` : `butin partiel · +${l.gold} or`
   const cx = W / 2 + 50
-  s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, 0.4 - el)}">${frame(cx - 140, 64, 280, 64, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
+  s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, pop - el)}">${frame(cx - 140, 64, 280, 64, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
   s += `<text x="${cx}" y="95" font-size="24" font-weight="700" text-anchor="middle" fill="${l.win ? '#ffd76b' : '#c8d2ff'}">${title}</text>`
   s += `<text x="${cx}" y="117" font-size="13" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
-  return s
+  return hero(q, flashes) + s
 }
 
 // ── Walking between events ───────────────────────────────────────────────────
@@ -1137,7 +1183,8 @@ function walk(q: Quest): string {
 }
 
 export function sceneSvg(q: Quest): string {
-  const isBoss = q.phase === 'boss'
+  // the duel and its end share the dragon's lair: the sky never changes in between
+  const isBoss = q.boss !== null && (q.phase === 'boss' || q.phase === 'loot')
   let body = world(q, isBoss)
   switch (q.phase) {
     case 'event':
@@ -1171,8 +1218,17 @@ export function sceneAlt(q: Quest): string {
       if (ev.kind === 'shrine') return `${head} Sanctuaire, étape du plan : ${ev.label}.`
       return `${head} Le mage médite devant un cristal de pensée.`
     }
-    case 'boss':
-      return `${head} Combat contre le dragon de la réponse, ${Math.round(q.boss?.hp ?? 0)} PV restants.`
+    case 'boss': {
+      const b = q.boss
+      if (!b) return head
+      const move =
+        b.move === 'hero'
+          ? `le mage lance ${spellById(b.cast.spell).name} (−${b.cast.damage} PV)`
+          : b.move === 'dragon'
+            ? `le dragon crache du feu, ${b.breath > 0 ? `le mage perd ${b.breath} PV` : 'le bouclier bloque'}`
+            : 'le dragon arrive'
+      return `${head} Duel contre le dragon de la réponse, ${Math.round(b.hp)} PV restants : ${move}.`
+    }
     case 'loot': {
       const l = q.loot
       if (!l) return head

@@ -1,4 +1,4 @@
-import type { Cast, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
+import type { Boss, Cast, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
 
@@ -698,4 +698,64 @@ export function logLine(ev: MapEvent): string {
 
 export function pushLog(log: readonly string[], line: string): string[] {
   return [...log, line].slice(-8)
+}
+
+// ── The dragon of the answer: a turn-based duel, one move per clock tick ────
+
+/** The dragon's HP for this prompt's difficulty. */
+export function dragonMax(q: Pick<Quest, 'diff'>): number {
+  return Math.round(120 * q.diff.mult)
+}
+
+/** The hero's spell at the dragon: drawn from the grimoire, seeded by the nonce. */
+function strike(q: Quest, n: number): Cast {
+  const d = drawSpell(q.prog, rnd(q.nonce * 5 + n))
+  const damage = Math.max(1, Math.round(heroPower(q.prog) * d.spell.power * (0.85 + 0.3 * rnd(q.nonce + n))))
+  return { spell: d.spell.id, chance: d.chance, damage }
+}
+
+/** The dragon comes in: full HP, the spell the hero will open with already drawn. */
+export function summonBoss(q: Quest, now: number): Boss {
+  const max = dragonMax(q)
+  return { hp: max, max, cast: strike(q, 0), casts: 0, at: now, move: 'intro', breaths: 0, breath: 0 }
+}
+
+/** Only the first breaths get through: after that the shield blocks them all. */
+export const BREATHS_THAT_HURT = 3
+
+/**
+ * One move of the duel. 'hero': a spell hits the dragon, which holds at 5 % of
+ * its HP until the answer is over. 'dragon': a fire breath, mostly blocked.
+ */
+export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest {
+  const b = q.boss
+  if (!b) return q
+  if (move === 'hero') {
+    const n = b.casts + 1
+    const cast = strike(q, n)
+    // near the end the dragon resists: each hit takes at most a quarter of what is left
+    // above the floor, so the bar keeps moving however long the answer is
+    const room = b.hp - Math.round(b.max * 0.05)
+    const damage = Math.max(1, Math.min(cast.damage, Math.round(room * 0.25)))
+    const hp = Math.max(Math.round(b.max * 0.05), b.hp - damage)
+    return { ...q, boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 }, at: now, nonce: q.nonce + 1 }
+  }
+  const breaths = b.breaths + 1
+  const breath = breaths <= BREATHS_THAT_HURT ? Math.max(1, Math.round(3 * q.diff.mult * (1 - stats(q.prog).armor))) : 0
+  const hit = hurtHero(q, breath)
+  return {
+    ...q,
+    boss: { ...b, move, breaths, breath },
+    heroHp: hit.heroHp,
+    prog: { ...q.prog, potions: hit.potions },
+    run: { ...q.run, ko: q.run.ko + hit.ko },
+    at: now,
+    nonce: q.nonce + 1,
+  }
+}
+
+/** The answer is over: the final blow takes the dragon's last HP. */
+export function finishBoss(b: Boss, q: Quest): Boss {
+  const cast = strike(q, b.casts + 1)
+  return { ...b, hp: 0, cast: { ...cast, damage: Math.max(cast.damage, Math.ceil(b.hp)) }, casts: b.casts + 1, move: 'fall', breath: 0 }
 }
