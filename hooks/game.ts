@@ -744,10 +744,9 @@ export function logLine(ev: MapEvent): string {
     const it = ev.item ? ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})` : ''
     return `🎁 Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`
   }
-  const spells = ev.casts.map(c => spellById(c.spell).name).join(', ')
   const n = ev.foes.length
   const end = ev.killed ? `${n > 1 ? 'tous vaincus' : 'vaincu'}, +${ev.gold} or` : ev.kills > 0 ? `${ev.kills}/${n} vaincus, les autres s'enfuient` : "s'enfuit"
-  return `⚔ ${swarmName(ev)} (${tool}) · ${spells} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
+  return `⚔ ${swarmName(ev)} (${tool}) · ${ev.casts.length} sort${ev.casts.length > 1 ? 's' : ''} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
 }
 
 export function pushLog(log: readonly string[], line: string): string[] {

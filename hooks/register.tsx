@@ -647,7 +647,7 @@ export const register: Register = on => {
           {heading('ÉQUIPEMENT · cliquer sur une pièce pour la voir')}
           <Box flexDirection="column" alignItems="center" gap="sm">
             {slot('tete')}
-            <Box flexDirection="row" gap="sm" justifyContent="center">
+            <Box flexDirection="row" flexWrap="wrap" gap="sm" justifyContent="center">
               {slot('bijou')}
               {slot('corps')}
               {slot('arme')}
