@@ -1026,6 +1026,9 @@ export const register: Register = on => {
             ))}
           </Box>
           {page}
+          <Text size="footnote" dimColor>
+            Icônes : 1-Bit Pack de Kenney (kenney.nl), domaine public CC0.
+          </Text>
         </Box>
       )
     } else {

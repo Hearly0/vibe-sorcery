@@ -236,6 +236,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Golem')).toBe(true)
   await ui.press({ key: 'page-pv' })
   expect(await ui.find({ type: 'Text', text: /sous 30 %/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Kenney/ })).toBeTruthy()
 
   // the stats book: the shop counters are there at once
   await ui.press({ key: 'tab-livre' })
