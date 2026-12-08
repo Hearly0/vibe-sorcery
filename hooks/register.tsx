@@ -34,6 +34,13 @@ import {
   BREATHS_THAT_HURT,
   DIFF,
   DIFF_LUCK,
+  ATK_POW,
+  FOE_HP,
+  GROW_HP,
+  KO_GOLD,
+  KO_XP,
+  REWARD_POW,
+  SLOT_BONUS,
   SHRINE_HEAL,
   THOUGHT_HEAL,
   difficulty,
@@ -701,7 +708,7 @@ export const register: Register = on => {
           {l.items.length === 0 && (
             <Text dimColor>{l.win ? `Pas d’équipement cette fois : garanti d’ici ${Math.max(1, 3 - p.pity)} prompt(s).` : 'Pas d’équipement du dragon sans le vaincre.'}</Text>
           )}
-          {l.ko > 0 && chip('l-ko', 'ko', `KO ×${l.ko} pendant le prompt : −40 % d’or et pas d’équipement du dragon. Garde des potions !`, 'red')}
+          {l.ko > 0 && chip('l-ko', 'ko', `KO ×${l.ko} pendant le prompt : −${pct(KO_GOLD)} % d’or, −${pct(KO_XP)} % d’XP et pas d’équipement du dragon. Garde des potions !`, 'red')}
           <Text size="footnote" dimColor>
             Difficulté ×{fr(l.diff.mult)} = {fr(DIFF.base)} + {fr(DIFF.week)}×semaine {fr(l.diff.week, 2)} + {fr(DIFF.context)}×contexte {fr(l.diff.context, 2)} + {fr(DIFF.input)}×entrée {fr(l.diff.input, 2)}
             {l.diff.light ? ` − ${fr(DIFF.light)} (contexte léger)` : ''} · or et XP ×{fr(reward(l.diff.mult))}
@@ -1038,7 +1045,7 @@ export const register: Register = on => {
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
-              L’emplacement donne le bonus (en commun) : arme +10 % de dégâts, tête +10 % de chance (or et butin), corps +12 PV max, bijou +10 % d’XP. La rareté le multiplie. Chaque pièce portée ajoute aussi son sort.
+              L’emplacement donne le bonus (en commun) : arme +{SLOT_BONUS.arme} % de dégâts, tête +{SLOT_BONUS.tete} % de chance (or et butin), corps +{SLOT_BONUS.corps} PV max, bijou +{SLOT_BONUS.bijou} % d’XP. La rareté le multiplie. Chaque pièce portée ajoute aussi son sort : les sorts des bonnes pièces tuent bien plus vite que ceux du départ.
             </Text>
             {SLOTS.map(sl => (
               <Box key={`ency-slot-${sl.id}`} flexDirection="column" gap="xs">
@@ -1108,7 +1115,7 @@ export const register: Register = on => {
             {FOES.map(f => {
               const s = FOE_STATS[f]
               const [lo, hi] = SWARM[f]
-              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [`Viennent de ${FROM[f]}`, `Hordes de ${lo} à ${hi} · ${s.hp} PV en tout au niveau 1 · ${s.gold} or`])
+              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [`Viennent de ${FROM[f]}`, `Hordes de ${lo} à ${hi} · ${Math.round(s.hp * FOE_HP * (1 + GROW_HP * (p.level - 1)))} PV en tout à ton niveau (×1) · ${s.gold} or`])
             })}
             {heading('SUR LA ROUTE AUSSI')}
             {entry('ency-chest', icon(miscIcon('chest'), 'coffre', 28, true), 'Coffre', ['Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce'])}
@@ -1130,11 +1137,12 @@ export const register: Register = on => {
               'Le mage en boit une tout seul sous 30 % de ses PV',
               `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`,
             ])}
-            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', ['À 0 PV, le mage se relève avec 40 % de ses PV', 'Le prompt rapporte alors 40 % d’or en moins, et le dragon ne lâche pas de pièce'])}
+            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', ['À 0 PV, le mage se relève avec 40 % de ses PV', `Le prompt rapporte alors ${pct(KO_GOLD)} % d’or et ${pct(KO_XP)} % d’XP en moins, et le dragon ne lâche pas de pièce`])}
             {entry('ency-diff', icon(miscIcon('dice'), 'difficulté', 28, true), 'Difficulté', [
               `${fr(DIFF.base)} + ${fr(DIFF.week)} × semaine + ${fr(DIFF.context)} × contexte + ${fr(DIFF.input)} × entrée − ${fr(DIFF.light)} si contexte léger, bornée entre ×${fr(DIFF.min)} et ×${fr(DIFF.max)}`,
-              'Plus elle est haute, plus les monstres et le dragon sont costauds',
-              `En échange, l’or et l’XP sont multipliés par elle, et au-dessus de ×1 le butin est plus rare (+${pct(DIFF_LUCK)} % de chance par point)`,
+              `Elle multiplie les PV des monstres, et leur attaque par difficulté^${fr(ATK_POW)} : à ×2 une horde coûte environ trois fois plus de PV. Le dragon aussi est plus fort`,
+              `En échange, l’or et l’XP sont multipliés par difficulté^${fr(REWARD_POW)} (×2 rapporte ×${fr(reward(2))}), et au-dessus de ×1 le butin est plus rare (+${pct(DIFF_LUCK)} % de chance par point)`,
+              'Sans meilleur équipement ni meilleurs sorts, une difficulté haute mène au KO : forge, achète, choisis bien tes améliorations',
             ])}
           </Box>
         )

@@ -184,7 +184,7 @@ test('a swarm shares exactly the HP of one monster', () => {
     const ev = buildEvent(q, 'foe', 'Grep', 'Grep', 0, 1)
     expect(ev.foes.reduce((n, f) => n + f.max, 0)).toBe(ev.foeHp)
     expect(ev.kills).toBe(ev.foes.filter(f => f.dies >= 0).length)
-    expect(ev.casts.length).toBeLessThanOrEqual(3)
+    expect(ev.casts.length).toBeLessThanOrEqual(4)
   }
 })
 
@@ -595,16 +595,16 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   await ui.unmount()
 })
 
-test('the difficulty starts at ×1, and a harder prompt pays more', () => {
+test('the difficulty starts at ×1, a harder prompt hits much harder and pays more', () => {
   expect(difficulty({ week: 0, context: 30, tokens: 0 }).mult).toBe(1.24)
   expect(difficulty({ week: 0, context: 10, tokens: 0 }).mult).toBe(0.98)
   expect(difficulty({ week: 100, context: 100, tokens: 400_000 }).mult).toBe(3)
   const prog = readSave(NEW) ?? NEW_SAVE
   const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
   const hard: Quest = { ...q, diff: { ...NEUTRAL, mult: 2 } }
-  // the same chest and the same win: twice the difficulty, twice the gold and XP
-  expect(buildEvent(hard, 'chest', 'Read', 'Read', 0, 1).gold).toBe(2 * buildEvent(q, 'chest', 'Read', 'Read', 0, 1).gold)
-  expect(finalize(hard, true, 0).loot.xp).toBe(2 * finalize(q, true, 0).loot.xp)
+  // the same chest and the same win: twice the difficulty pays about 2,8 times the gold and XP
+  expect(buildEvent(hard, 'chest', 'Read', 'Read', 0, 1).gold).toBeGreaterThan(2.5 * buildEvent(q, 'chest', 'Read', 'Read', 0, 1).gold)
+  expect(finalize(hard, true, 0).loot.xp).toBeGreaterThan(2.5 * finalize(q, true, 0).loot.xp)
   // and the monsters hit harder, the shrine heals a share of max HP
   let soft = 0
   let tough = 0
@@ -612,6 +612,10 @@ test('the difficulty starts at ×1, and a harder prompt pays more', () => {
     soft += buildEvent({ ...q, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
     tough += buildEvent({ ...hard, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
   }
-  expect(tough).toBeGreaterThan(soft * 1.5)
+  expect(tough).toBeGreaterThan(soft * 2.5)
+  // a swarm is no longer one spell: with the starting spells it takes 2 to 4
+  let casts = 0
+  for (let n = 0; n < 40; n++) casts += buildEvent({ ...q, nonce: n, prog: NEW_SAVE }, 'foe', 'Bash', 'Bash', 0, 1).casts.length
+  expect(casts / 40).toBeGreaterThanOrEqual(2.5)
   expect(-buildEvent(q, 'shrine', 'update_plan', 'x', 0, 1).hurt).toBe(Math.round(heroMax(prog) * 0.1))
 })

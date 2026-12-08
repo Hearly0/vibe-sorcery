@@ -62,7 +62,7 @@ Ta progression est sauvegardée d'une session à l'autre.
 
 ## La difficulté suit ta façon d'utiliser Claude
 
-Les monstres et le dragon sont plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés sont multipliés d'autant, et le butin est plus rare. Des conversations courtes et un contexte léger rendent le jeu plus sûr, une longue session le rend plus rentable.
+Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
 
 ## Sous le jeu
 

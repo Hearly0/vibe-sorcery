@@ -89,19 +89,22 @@ export function slotName(s: Slot): string {
   return SLOTS.find(x => x.id === s)?.name ?? s
 }
 
+/** What a common piece adds, by slot (the rarity multiplies it): weapon % damage, head % luck, body HP, jewel % XP. */
+export const SLOT_BONUS = { arme: 25, tete: 10, corps: 30, bijou: 10 } as const
+
 /** What one piece adds, by slot: weapon = damage, head = luck, body = HP, jewel = XP. */
 export function itemStat(it: Item): { kind: 'dmg' | 'luck' | 'pv' | 'xp'; value: number; text: string } {
   const b = baseById(it.base)
   const m = rarityOf(it.rarity).mult
   switch (b?.slot) {
     case 'arme':
-      return { kind: 'dmg', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % de dégâts` }
+      return { kind: 'dmg', value: Math.round(SLOT_BONUS.arme * m), text: `+${Math.round(SLOT_BONUS.arme * m)} % de dégâts` }
     case 'tete':
-      return { kind: 'luck', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % de chance (or, butin)` }
+      return { kind: 'luck', value: Math.round(SLOT_BONUS.tete * m), text: `+${Math.round(SLOT_BONUS.tete * m)} % de chance (or, butin)` }
     case 'corps':
-      return { kind: 'pv', value: Math.round(12 * m), text: `+${Math.round(12 * m)} PV max` }
+      return { kind: 'pv', value: Math.round(SLOT_BONUS.corps * m), text: `+${Math.round(SLOT_BONUS.corps * m)} PV max` }
     default:
-      return { kind: 'xp', value: Math.round(10 * m), text: `+${Math.round(10 * m)} % d’XP` }
+      return { kind: 'xp', value: Math.round(SLOT_BONUS.bijou * m), text: `+${Math.round(SLOT_BONUS.bijou * m)} % d’XP` }
   }
 }
 
@@ -498,17 +501,28 @@ export function shortTool(tool: string): string {
 export const SHRINE_HEAL = 0.1
 export const THOUGHT_HEAL = 0.04
 /** How much stronger monsters get at each level of the hero: their HP, their attack. */
-export const GROW_HP = 0.2
-export const GROW_ATK = 0.5
-/** All monster attacks, scaled. */
-export const ATK = 0.35
+export const GROW_HP = 0.4
+export const GROW_ATK = 0.55
+/** All monster attacks, scaled; their HP, scaled (a swarm takes 2 to 4 spells, more with weak spells). */
+export const ATK = 0.28
+export const FOE_HP = 1.2
+/** Spells the hero casts at a swarm before it flees. */
+export const MAX_CASTS = 4
+/** How hard the difficulty hits: monster HP and attack are each multiplied by mult^HP_POW and mult^ATK_POW. */
+export const HP_POW = 1
+export const ATK_POW = 0.7
+/** What a knock-out costs: this share of the prompt's gold and of its XP. */
+export const KO_GOLD = 0.6
+export const KO_XP = 0.5
 /** Rarity bonus a drop gets per point of difficulty above ×1. */
 export const DIFF_LUCK = 0.5
 
-/** What the difficulty does to the rewards: gold and XP are multiplied by it. */
+/** What the difficulty does to the rewards: gold and XP are multiplied by mult^REWARD_POW. */
 export function reward(mult: number): number {
-  return mult
+  return Math.round(mult ** REWARD_POW * 100) / 100
 }
+/** Rewards grow faster than the difficulty: ×2 pays ×2,8. */
+export const REWARD_POW = 1.5
 
 /** Share of a monster's attack the swarm lands on arrival, before the first spell. */
 export const AMBUSH = 0.4
@@ -540,12 +554,12 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   // A swarm: several small monsters that share one monster's HP.
   const foe = foeFor(tool)
   const fs = FOE_STATS[foe]
-  // monsters grow with the hero: more HP and harder bites at each level
+  // monsters grow with the hero faster than his level alone makes him stronger: gear, spells and upgrades make up the gap
   const grow = 1 + GROW_HP * (p.level - 1)
   const bites = ATK * (1 + GROW_ATK * (p.level - 1))
-  // the difficulty splits between their HP and their bite, so what a swarm costs grows as the difficulty does
-  const m = Math.sqrt(mult)
-  const foeHp = Math.round(fs.hp * m * grow)
+  // the difficulty makes them both tougher and harder-hitting: what a swarm costs grows with its square
+  const foeHp = Math.round(fs.hp * FOE_HP * mult ** HP_POW * grow)
+  const m = mult ** ATK_POW
   const [lo, hi] = SWARM[foe]
   const n = Math.min(foeHp, lo + Math.floor(rnd(seed + 4) * (hi - lo + 1)))
   const left = splitHp(foeHp, n)
@@ -553,7 +567,7 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   const casts: Cast[] = []
   let hurt = 0
   const alive = () => left.flatMap((h, i) => (h > 0 ? [i] : []))
-  for (let i = 0; i < 3 && alive().length > 0; i++) {
+  for (let i = 0; i < MAX_CASTS && alive().length > 0; i++) {
     const d = drawSpell(p, rnd(seed + 10 + i))
     const damage = Math.max(1, Math.round(heroPower(p) * d.spell.power * (0.85 + 0.3 * rnd(seed + 20 + i))))
     const area = AREA[d.spell.fx] + st.area
@@ -641,7 +655,10 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
   const st = stats(q.prog)
   let gold = run.gold + (win ? Math.round(15 * reward(mult) * (1 + st.gold)) : 0)
   let xp = run.xp + (win ? Math.round(25 * reward(mult) * (1 + st.xp)) : 0)
-  if (run.ko > 0) gold = Math.round(gold * 0.6)
+  if (run.ko > 0) {
+    gold = Math.round(gold * (1 - KO_GOLD))
+    xp = Math.round(xp * (1 - KO_XP))
+  }
   if (!win) xp = Math.round(xp * 0.5)
 
   // the dragon drops a piece (luckier than a chest); never more than 3 prompts without one

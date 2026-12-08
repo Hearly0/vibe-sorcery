@@ -30,7 +30,7 @@ Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l
 
 Ces règles sont aussi dans l'onglet Encyclopédie, page PV et potions.
 
-Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mais le prompt rapporte 40 % d'or en moins et le dragon ne lâche pas d'équipement. Les coffres donnent parfois une potion, et la boutique en vend. Dans une session légère, le mage tient sans potion ; dans une session chargée, il en faut environ une par prompt.
+Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mais le prompt rapporte 60 % d'or et 50 % d'XP en moins, et le dragon ne lâche pas d'équipement. Les coffres donnent parfois une potion, et la boutique en vend. Avec l'équipement du départ, même une session légère use le mage : il faut des potions, puis de meilleures pièces.
 
 ## Niveaux et améliorations
 
@@ -79,7 +79,7 @@ Chaque pièce a une rareté qui multiplie son bonus. La chance indique à quelle
 | Épique | 8 % | ×1,9 | 40 or |
 | Légendaire | 1 % | ×2,6 | 100 or |
 
-Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+12), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
+Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+30), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
 
 | Set | Arme | Tête | Corps | Bijou |
 | --- | --- | --- | --- | --- |
@@ -127,8 +127,8 @@ L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se d
 
 Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque prompt. Une session fraîche tourne autour de ×1 ; une semaine à moitié consommée avec un contexte chargé approche ×2.
 
-- **Plus dur** : les monstres ont plus de PV et frappent plus fort (chacun multiplié par la racine de la difficulté, si bien qu'une horde coûte en tout autant de PV en plus que la difficulté monte). Le dragon a 120 PV × difficulté, et ses trois premiers souffles retirent chacun 5 % des PV max × difficulté.
-- **Plus rentable** : l'or et l'XP de chaque rencontre et du dragon sont multipliés par la difficulté. Au-dessus de ×1, le butin est aussi plus rare (+50 % de chance par point).
+- **Plus dur** : les PV des monstres sont multipliés par la difficulté, et leur attaque par difficulté^0,7. À ×2, une horde dure plus longtemps et frappe plus fort : elle coûte environ trois fois plus de PV qu'à ×1. Le dragon a 120 PV × difficulté, et ses trois premiers souffles retirent chacun 5 % des PV max × difficulté.
+- **Plus rentable** : l'or et l'XP de chaque rencontre et du dragon sont multipliés par difficulté^1,5 (×2 rapporte ×2,8). Au-dessus de ×1, le butin est aussi plus rare (+50 % de chance par point).
 
-Les monstres grandissent aussi avec le niveau du mage : +20 % de PV et +50 % d'attaque par niveau, pour rester une menace même bien équipé.
+Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne le rend fort : +40 % de PV et +55 % d'attaque par niveau. Une horde demande 2 à 4 sorts. Pour avancer sans KO, il faut de meilleures pièces (forge, boutique, butin du dragon), leurs sorts plus puissants et de bonnes améliorations. Avec l'équipement de départ, une difficulté ×1,5 mène au KO presque à chaque prompt.
 
