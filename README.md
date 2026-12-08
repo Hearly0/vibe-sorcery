@@ -16,7 +16,7 @@ La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui 
 Dans un terminal, à l'invite de Claude Code :
 
 ```
-/plugin install vibe-sorcery --marketplace RunaYomozuni/vibe-sorcery
+/plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
 ```
 
 Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la portée.
@@ -24,10 +24,10 @@ Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la p
 Depuis un shell :
 
 ```bash
-claude plugin install vibe-sorcery --marketplace RunaYomozuni/vibe-sorcery
+claude plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
 ```
 
-Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `RunaYomozuni/vibe-sorcery`, puis **Add plugin**.
+Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `Hearly0/vibe-sorcery`, puis **Add plugin**.
 
 Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery` le rouvre et affiche ta progression.
 
