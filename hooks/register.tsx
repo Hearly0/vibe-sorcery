@@ -30,6 +30,12 @@ import {
   NEUTRAL,
   NEW_SAVE,
   SPELLS,
+  BREATH,
+  BREATHS_THAT_HURT,
+  DIFF,
+  DIFF_LUCK,
+  SHRINE_HEAL,
+  THOUGHT_HEAL,
   difficulty,
   duelMove,
   finishBoss,
@@ -47,10 +53,14 @@ import {
   itemName,
   itemStat,
   kindFor,
+  logIcon,
   logLine,
+  looks,
   ownedSpells,
   pushLog,
   readSave,
+  reward,
+  splitLog,
   rarityOdds,
   rarityOf,
   pctText,
@@ -69,8 +79,9 @@ import {
   xpNeeded,
 } from './game'
 import type { Buy, SetId } from './game'
-import { foeIcon, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
-import { biomeName, eventSeconds, sceneAlt, sceneSvg } from './scene'
+import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
+import type { Misc } from './icons'
+import { biomeName, eventSeconds, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
 
 const PANE = 'vibe-sorcery'
 const TITLE = 'Vibe Sorcery'
@@ -92,10 +103,11 @@ const INITIAL: Quest = {
   pick: 0,
   log: [],
   page: 'sorts',
+  skins: false,
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
-const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-8' })
+const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-9' })
 
 /** Saves the progress with the hero's current HP. */
 async function save($: EngineInterface): Promise<void> {
@@ -175,7 +187,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
-          log: pushLog(q.log, `▶ Prompt #${q.prog.prompts + 1} · difficulté ×${fr(a.diff.mult)} (${a.diff.main})${rest > 0 ? ` · repos +${rest} PV` : ''}`),
+          log: pushLog(q.log, `Prompt #${q.prog.prompts + 1} · difficulté ×${fr(a.diff.mult)} (${a.diff.main})${rest > 0 ? ` · repos +${rest} PV` : ''}`, 'play'),
           run: freshRun(q.prog.prompts + 1),
           diff: a.diff,
           heroHp: q.heroHp + rest,
@@ -213,7 +225,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
               found: kept ? [...q.run.found, kept] : q.run.found,
               sold: q.run.sold + (got?.gold ?? 0),
             },
-            log: pushLog(q.log, `${logLine(ev)} · pendant le duel`),
+            log: pushLog(q.log, `${logLine(ev)} · pendant le duel`, logIcon(ev)),
             steps: q.steps + 1,
           }
         })
@@ -251,7 +263,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'event' as const,
           ev,
           run,
-          log: pushLog(q.log, logLine(ev) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : '')),
+          log: pushLog(q.log, logLine(ev) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : ''), logIcon(ev)),
           prog: nextProg,
           heroHp: hit.heroHp,
           at: now,
@@ -267,7 +279,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       // the text was a preamble, not the answer: the dragon leaves, the road comes back
       duelGen += 1
       await update($, quest, q =>
-        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, '🐉 Le dragon se retire : Claude n’a pas fini'), at: now } : q,
+        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, 'Le dragon se retire : Claude n’a pas fini', 'dragon'), at: now } : q,
       )
       return 0
     case 'settle':
@@ -282,7 +294,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'boss' as const,
           ev: null,
           boss,
-          log: pushLog(q.log, `🐉 Le dragon de la réponse apparaît (${boss.max} PV)`),
+          log: pushLog(q.log, `Le dragon de la réponse apparaît (${boss.max} PV)`, 'dragon'),
           at: now,
           nonce: q.nonce + 1,
         }
@@ -305,7 +317,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           prog: done.prog,
           loot: done.loot,
           tab: 'butin' as const,
-          log: pushLog(q.log, a.win ? `🏆 Victoire ! +${done.loot.gold} or, +${done.loot.xp} XP` : `🏳 Retraite · +${done.loot.gold} or`),
+          log: pushLog(q.log, a.win ? `Victoire ! +${done.loot.gold} or, +${done.loot.xp} XP` : `Retraite · +${done.loot.gold} or`, a.win ? 'trophy' : 'flag'),
           run: { ...q.run, gold: 0, xp: 0 },
           at: now,
           nonce: q.nonce + 1,
@@ -404,7 +416,7 @@ export const register: Register = on => {
       .join(' · ')
     const bk = book(q)
     return {
-      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nAméliorations : ${Object.entries(p.perks).map(([id, n]) => `${perkById(id)?.name ?? id} ×${n}`).join(', ') || 'aucune'}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}\nLivre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nPersonnage : change-le avec le bouton « Jouer Claude » ou « Jouer le sorcier » du panneau, à côté du niveau.`,
+      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nAméliorations : ${Object.entries(p.perks).map(([id, n]) => `${perkById(id)?.name ?? id} ×${n}`).join(', ') || 'aucune'}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}\nLivre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nSkin : ${SKINS.find(x => x.id === p.hero)?.label ?? p.hero}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
     }
   })
 
@@ -513,7 +525,7 @@ export const register: Register = on => {
             </Text>
           )}
           <Text dimColor>
-            Difficulté ×{fr(q.diff.mult)} : {q.diff.main}
+            Difficulté ×{fr(q.diff.mult)} : {q.diff.main} · or et XP ×{fr(reward(q.diff.mult))}
           </Text>
         </Box>
       )
@@ -524,39 +536,76 @@ export const register: Register = on => {
     const p = q.prog
     const max = heroMax(p)
     const d = q.diff
-    const diffColor = d.mult < 1 ? 'green' : d.mult < 1.4 ? 'yellow' : 'red'
+    const diffColor = d.mult < 1.2 ? 'green' : d.mult < 1.8 ? 'yellow' : 'red'
     const setTab = (tab: Tab) => () => update($, quest, x => ({ ...x, tab }))
     const keep = async (fn: (x: Quest) => Quest) => {
       await update($, quest, fn)
       await save($)
     }
     // a purchase: pay, log it, show what was bought (max HP may change with a forged piece)
-    const shop = (fn: (pr: Progress) => Buy, line: (b: Buy) => string) =>
+    const shop = (fn: (pr: Progress) => Buy, line: (b: Buy) => string, icon: Misc) =>
       keep(x => {
         const b = fn(x.prog)
-        if (!b.ok) return { ...x, log: pushLog(x.log, `🏪 Pas possible : ${b.why}`) }
-        return { ...x, prog: b.prog, pick: b.item?.uid ?? x.pick, heroHp: Math.min(x.heroHp, heroMax(b.prog)), log: pushLog(x.log, line(b)) }
+        if (!b.ok) return { ...x, log: pushLog(x.log, `Pas possible : ${b.why}`, 'nope') }
+        return { ...x, prog: b.prog, pick: b.item?.uid ?? x.pick, heroHp: Math.min(x.heroHp, heroMax(b.prog)), log: pushLog(x.log, line(b), icon) }
       })
     const offer = p.pending > 0 ? perkOffer(p) : []
-    const TABS: [Tab, string][] = [
-      ['combat', '⚔ Combat'],
-      ['butin', '🎁 Butin'],
-      ['inventaire', '🎒 Inventaire'],
-      ['grimoire', '📖 Grimoire'],
-      ['boutique', '🏪 Boutique'],
-      ['encyclopedie', '📚 Encyclopédie'],
-      ['livre', '📜 Livre des requêtes'],
+    const TABS: [Tab, string, Misc][] = [
+      ['combat', 'Combat', 'sword'],
+      ['butin', 'Butin', 'chest'],
+      ['inventaire', 'Inventaire', 'bag'],
+      ['grimoire', 'Grimoire', 'book'],
+      ['boutique', 'Boutique', 'shop'],
+      ['encyclopedie', 'Encyclopédie', 'ency'],
+      ['livre', 'Livre des requêtes', 'scroll'],
     ]
 
-    // Pixel icons. Mobile draws each Svg in its own web view: there, long lists use the glyph instead.
+    // Pixel icons. Mobile draws each Svg in its own web view: there, small repeated icons are left out.
     const rich = e.surface !== 'mobile'
-    const icon = (source: string, alt: string, size: number, glyph?: string) =>
-      glyph !== undefined && !rich ? <Text>{glyph}</Text> : <Svg source={source} alt={alt} width={size} height={size} />
+    const icon = (source: string, alt: string, size: number, small = false) =>
+      small && !rich ? null : <Svg source={source} alt={alt} width={size} height={size} />
+    // the small icons beside a text, a button or a stat: left out on a phone
+    const ic = (id: string, size = 16) => {
+      const src = iconById(id)
+      return src ? icon(src, id, size, true) : null
+    }
     const pct = (v: number) => Math.round(v * 100)
     const heading = (text: string) => (
       <Text size="footnote" dimColor>
         {text}
       </Text>
+    )
+    // an icon and its text, side by side; a row of them wraps on a narrow pane
+    const chip = (key: string, id: string, text: string, color?: string, bold = false) => (
+      <Box key={key} flexDirection="row" gap="xs" alignItems="center">
+        {ic(id)}
+        <Text color={color} weight={bold ? 'semibold' : undefined}>
+          {text}
+        </Text>
+      </Box>
+    )
+    const chips = (key: string, items: JSX.Element[]) => (
+      <Box key={key} flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" alignItems="center">
+        {items}
+      </Box>
+    )
+    // a Button holds only text: its icon goes beside it. Every key carries the state the press
+    // changes, so the pressed button is a new one after the redraw and the pane never scrolls back to it.
+    const iconButton = (key: string, id: string, label: string, onPress: () => unknown, variant?: 'primary' | 'secondary', dim?: boolean) => (
+      <Box key={`${key}-box`} flexDirection="row" gap="xs" alignItems="center">
+        {ic(id)}
+        <Button key={key} variant={variant} dimColor={dim} onPress={onPress}>
+          {label}
+        </Button>
+      </Box>
+    )
+    const line = (key: string, id: string, text: string, dim = false) => (
+      <Box key={key} flexDirection="row" gap="xs" alignItems="center">
+        {ic(id)}
+        <Text dimColor={dim} wrap="truncate-end">
+          {text}
+        </Text>
+      </Box>
     )
 
     // one piece of equipment, framed in its rarity's colour
@@ -566,10 +615,10 @@ export const register: Register = on => {
       const sp = spellById(b?.spell ?? '')
       return (
         <Box key={key} flexDirection="row" gap="sm" alignItems="center" borderStyle="round" borderColor={r.color} paddingX="sm" paddingY="xs">
-          {icon(itemIcon(it.base), itemName(it), 44)}
+          {icon(itemIcon(it.base), itemName(it), 40)}
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             <Text weight="bold" color={r.color}>
-              {r.mark} {itemName(it)} · {r.name}
+              {itemName(it)} · {r.name}
             </Text>
             <Text>
               {b ? `${slotName(b.slot)} · set ${SETS[b.set].name} · ` : ''}
@@ -592,19 +641,19 @@ export const register: Register = on => {
       const ev = q.ev
       const b = q.boss
       const c = q.phase === 'boss' ? b?.cast : q.phase === 'event' ? ev?.casts[ev.casts.length - 1] : undefined
-      const now =
+      const [nowIcon, now] =
         q.phase === 'boss' && b
-          ? `🐉 Dragon de la réponse · ${Math.round(b.hp)}/${b.max} PV`
+          ? ['dragon', `Dragon de la réponse · ${Math.round(b.hp)}/${b.max} PV`]
           : q.phase === 'event' && ev
-            ? logLine(ev)
+            ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
-              ? 'Prompt terminé : le butin est dans l’onglet Butin.'
+              ? ['chest', 'Prompt terminé : le butin est dans l’onglet Butin.']
               : q.run.prompt === 0
-                ? 'Envoie un message à Claude pour lancer le premier combat.'
-                : `Le mage marche · ${biomeName(q)} · ${q.steps} rencontres`
+                ? ['bubble', 'Envoie un message à Claude pour lancer le premier combat.']
+                : ['play', `Le mage marche · ${biomeName(q)} · ${q.steps} rencontres`]
       body = (
         <Box flexDirection="column" gap="sm">
-          <Text weight="semibold">{now}</Text>
+          {chip('now', nowIcon, now, undefined, true)}
           {q.phase === 'boss' && b && <Progress label="Dragon" value={b.hp} max={b.max} valueText={`${Math.round(b.hp)} PV`} color="red" />}
           {c !== undefined && (
             <Box flexDirection="row" gap="sm" alignItems="center">
@@ -623,11 +672,10 @@ export const register: Register = on => {
           {q.log.length === 0 ? (
             <Text dimColor>Rien encore : chaque action de Claude s’inscrira ici.</Text>
           ) : (
-            [...q.log].reverse().map((line, i) => (
-              <Text key={`log-${q.log.length - i}`} dimColor={i > 0} wrap="truncate-end">
-                {line}
-              </Text>
-            ))
+            [...q.log].reverse().map((l, i) => {
+              const { icon: id, text } = splitLog(l)
+              return line(`log-${q.log.length - i}`, id, text, i > 0)
+            })
           )}
         </Box>
       )
@@ -640,64 +688,107 @@ export const register: Register = on => {
           <Text size="heading" weight="bold" color={l.win ? 'yellow' : undefined}>
             {l.win ? `Butin du prompt #${l.prompt}` : `Retraite · butin partiel du prompt #${l.prompt}`}
           </Text>
-          <Text>
-            🪙 +{l.gold} or · ✨ +{l.xp} XP · 🧪 +{l.potions} potion{l.potions > 1 ? 's' : ''} · ⚔ {l.kills} monstre{l.kills > 1 ? 's' : ''}
-          </Text>
-          {l.levelUp && (
-            <Text weight="bold" color="cyan">
-              Niveau {l.level} ! PV max et dégâts en hausse.{p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}
-            </Text>
-          )}
+          {chips('loot-chips', [
+            chip('l-gold', 'coin', `+${l.gold} or`),
+            chip('l-xp', 'xp', `+${l.xp} XP`),
+            chip('l-pot', 'potion', `+${l.potions} potion${l.potions > 1 ? 's' : ''}`),
+            chip('l-kills', 'skull', `${l.kills} monstre${l.kills > 1 ? 's' : ''}`),
+          ])}
+          {l.levelUp && chip('l-up', 'up', `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`, 'cyan', true)}
           {l.items.length > 0 && heading('ÉQUIPEMENT TROUVÉ')}
           {l.items.map(it => card(it, `loot-${it.uid}`))}
           {l.sold > 0 && <Text dimColor>Sac plein : objets vendus, +{l.sold} or.</Text>}
           {l.items.length === 0 && (
             <Text dimColor>{l.win ? `Pas d’équipement cette fois : garanti d’ici ${Math.max(1, 3 - p.pity)} prompt(s).` : 'Pas d’équipement du dragon sans le vaincre.'}</Text>
           )}
-          {l.ko > 0 && <Text color="red">KO ×{l.ko} pendant le prompt : −40 % d’or et pas d’équipement du dragon. Garde des potions !</Text>}
+          {l.ko > 0 && chip('l-ko', 'ko', `KO ×${l.ko} pendant le prompt : −40 % d’or et pas d’équipement du dragon. Garde des potions !`, 'red')}
           <Text size="footnote" dimColor>
-            Difficulté ×{fr(l.diff.mult)} = 0,8 + 0,8×semaine {fr(l.diff.week, 2)} + 0,6×contexte {fr(l.diff.context, 2)} + 0,4×entrée {fr(l.diff.input, 2)}
-            {l.diff.light ? ' − 0,1 (contexte léger)' : ''}
+            Difficulté ×{fr(l.diff.mult)} = {fr(DIFF.base)} + {fr(DIFF.week)}×semaine {fr(l.diff.week, 2)} + {fr(DIFF.context)}×contexte {fr(l.diff.context, 2)} + {fr(DIFF.input)}×entrée {fr(l.diff.input, 2)}
+            {l.diff.light ? ` − ${fr(DIFF.light)} (contexte léger)` : ''} · or et XP ×{fr(reward(l.diff.mult))}
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            <Button key="go-inv" onPress={setTab('inventaire')}>
-              Voir l’inventaire
-            </Button>
-            <Button key="go-livre" onPress={setTab('livre')}>
-              Livre des requêtes
-            </Button>
+            {iconButton('go-inv', 'bag', 'Voir l’inventaire', setTab('inventaire'))}
+            {iconButton('go-livre', 'scroll', 'Livre des requêtes', setTab('livre'))}
           </Box>
         </Box>
       )
     } else if (q.tab === 'inventaire') {
       const st = stats(p)
       const sets = setCounts(p)
-      const picked = p.bag.find(x => x.uid === q.pick)
+      // a piece opened from its slot is kept negative, from the list positive: its detail opens right under what was pressed
+      const picked = p.bag.find(x => x.uid === Math.abs(q.pick))
       const pickedBase = picked ? baseById(picked.base) : undefined
       const pickedWorn = picked ? isWorn(p, picked.uid) : false
       const current = pickedBase ? p.bag.find(x => x.uid === p.worn[pickedBase.slot]) : undefined
       const commons = p.bag.filter(x => x.rarity === 'commun' && !isWorn(p, x.uid))
-      const pick = (uid: number) => () => update($, quest, x => ({ ...x, pick: x.pick === uid ? 0 : uid }))
+      const pick = (id: number) => () => update($, quest, x => ({ ...x, pick: x.pick === id ? 0 : id }))
       // changing equipment changes max HP: the hero keeps what he has, up to the new max
-      const wear = (fn: (pr: Progress) => Progress, line: string) =>
+      const wear = (fn: (pr: Progress) => Progress, text: string, icon: Misc) =>
         keep(x => {
           const prog = fn(x.prog)
-          return { ...x, prog, heroHp: Math.min(x.heroHp, heroMax(prog)), log: pushLog(x.log, line) }
+          return { ...x, prog, heroHp: Math.min(x.heroHp, heroMax(prog)), log: pushLog(x.log, text, icon) }
         })
+      // what can be done with the open piece, under the row or the slot it was opened from
+      const detail = (it: Item) => {
+        const base = baseById(it.base)
+        const worn = isWorn(p, it.uid)
+        const was = base ? p.bag.find(x => x.uid === p.worn[base.slot]) : undefined
+        const c = forgeCost(it)
+        return (
+          <Box key={`detail-${it.uid}`} flexDirection="column" gap="sm" paddingY="xs">
+            {card(it, `pick-${it.uid}`)}
+            {!worn && was && (
+              <Text dimColor>
+                À la place de : {itemName(was)} ({rarityOf(was.rarity).name}) · {itemStat(was).text}
+              </Text>
+            )}
+            <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+              {!worn && (
+                <Button key={`equip-${it.uid}`} variant="primary" onPress={() => wear(pr => equip(pr, it.uid), `${itemName(it)} équipé`, 'shield')}>
+                  Équiper
+                </Button>
+              )}
+              {worn && (
+                <Button key={`unequip-${it.uid}`} onPress={() => wear(pr => unequip(pr, it.uid), `${itemName(it)} rangé dans le sac`, 'bag')}>
+                  Retirer
+                </Button>
+              )}
+              {!worn &&
+                iconButton(`sell-${it.uid}`, 'coin', `Vendre (+${rarityOf(it.rarity).price} or)`, () =>
+                  keep(x => {
+                    const r = sell(x.prog, [it.uid])
+                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `${itemName(it)} vendu · +${r.gold} or`, 'coin') }
+                  }),
+                )}
+              {c &&
+                (p.gold >= c.price
+                  ? iconButton(`forge-${it.uid}-${it.rarity}`, 'hammer', `Forger en ${rarityOf(c.to).name} (${c.price} or)`, () =>
+                      shop(pr => forge(pr, it.uid), b => `${itemName(it)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`, 'hammer'),
+                    )
+                  : chip(`forge-${it.uid}`, 'hammer', `Forge en ${rarityOf(c.to).name} : ${c.price} or`, undefined))}
+            </Box>
+          </Box>
+        )
+      }
       // one slot of the character sheet: what is worn there, or an empty frame
       const slot = (s: Slot) => {
         const it = p.bag.find(x => x.uid === p.worn[s])
         const r = it ? rarityOf(it.rarity) : undefined
+        const open = it !== undefined && q.pick === -it.uid
         return (
-          <Box key={`cell-${s}`} flexDirection="column" alignItems="center" gap="xs" width={112} minWidth={88} flexShrink={1} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="xs" paddingY="xs">
+          <Box key={`cell-${s}`} flexDirection="column" alignItems="center" gap="xs" minWidth={72} flexGrow={1} flexShrink={1} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="xs" paddingY="xs">
             <Text size="footnote" dimColor>
-              {it ? slotName(s).toUpperCase() : `${slotName(s)} : vide`}
+              {slotName(s).toUpperCase()}
             </Text>
-            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : `${slotName(s)} vide`, 44)}
-            {it && (
-              <Button key={`slot-${s}`} variant={q.pick === it.uid ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
-                {itemName(it)}
+            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : `${slotName(s)} vide`, 36)}
+            {it ? (
+              <Button key={`slot-${s}-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(-it.uid)}>
+                {open ? 'Fermer' : 'Voir'}
               </Button>
+            ) : (
+              <Text size="footnote" dimColor>
+                vide
+              </Text>
             )}
           </Box>
         )
@@ -705,19 +796,16 @@ export const register: Register = on => {
       body = (
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
-            {icon(miscIcon('potion'), 'potion', 22)}
-            <Text>
-              {p.potions} potion{p.potions > 1 ? 's' : ''}
-            </Text>
+            {chip('pots', 'potion', `${p.potions} potion${p.potions > 1 ? 's' : ''}`)}
             {p.potions > 0 && q.heroHp < max && (
               <Button
-                key="drink"
+                key={`drink-${p.potions}`}
                 variant="primary"
                 onPress={() =>
                   keep(x => {
                     const m = heroMax(x.prog)
                     if (x.prog.potions <= 0 || x.heroHp >= m) return x
-                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * potionHeal(x.prog))), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, '🧪 Potion bue') }
+                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * potionHeal(x.prog))), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, 'Potion bue', 'potion') }
                   })
                 }
               >
@@ -725,191 +813,131 @@ export const register: Register = on => {
               </Button>
             )}
           </Box>
-          {heading('ÉQUIPEMENT · cliquer sur une pièce pour la voir')}
-          <Box flexDirection="column" alignItems="center" gap="sm">
+          {heading('ÉQUIPEMENT PORTÉ')}
+          <Box flexDirection="row" flexWrap="wrap" gap="sm">
             {slot('tete')}
-            <Box flexDirection="row" flexWrap="wrap" gap="sm" justifyContent="center">
-              {slot('bijou')}
-              {slot('corps')}
-              {slot('arme')}
-            </Box>
+            {slot('bijou')}
+            {slot('corps')}
+            {slot('arme')}
           </Box>
-          {picked && pickedBase && (
-            <Box flexDirection="column" gap="sm">
-              {card(picked, `pick-${picked.uid}`)}
-              {!pickedWorn && current && (
-                <Text dimColor>
-                  À la place de : {itemName(current)} ({rarityOf(current.rarity).name}) · {itemStat(current).text}
-                </Text>
-              )}
-              <Box flexDirection="row" flexWrap="wrap" gap="sm">
-                {!pickedWorn && (
-                  <Button key="equip" variant="primary" onPress={() => wear(pr => equip(pr, picked.uid), `🛡 ${itemName(picked)} équipé`)}>
-                    Équiper
-                  </Button>
-                )}
-                {pickedWorn && (
-                  <Button key="unequip" onPress={() => wear(pr => unequip(pr, picked.uid), `🎒 ${itemName(picked)} rangé dans le sac`)}>
-                    Retirer
-                  </Button>
-                )}
-                {!pickedWorn && (
-                  <Button
-                    key="sell"
-                    onPress={() =>
-                      keep(x => {
-                        const r = sell(x.prog, [picked.uid])
-                        return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `🪙 ${itemName(picked)} vendu · +${r.gold} or`) }
-                      })
-                    }
-                  >
-                    Vendre (+{rarityOf(picked.rarity).price} or)
-                  </Button>
-                )}
-                {(() => {
-                  const c = forgeCost(picked)
-                  if (!c) return null
-                  return p.gold >= c.price ? (
-                    <Button key="forge" onPress={() => shop(pr => forge(pr, picked.uid), b => `🔨 ${itemName(picked)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`)}>
-                      Forger en {rarityOf(c.to).name} ({c.price} or)
-                    </Button>
-                  ) : (
-                    <Text key="forge" dimColor>
-                      🔨 Forge en {rarityOf(c.to).name} : {c.price} or
-                    </Text>
-                  )
-                })()}
-              </Box>
-            </Box>
-          )}
+          {picked && q.pick < 0 && detail(picked)}
           {heading('BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS')}
-          <Text>
-            ⚔ +{pct(st.dmg)} % dégâts · ❤ +{st.pv} PV max · 🍀 +{pct(st.luck)} % chance · ✨ +{pct(st.xp)} % XP{st.gold > 0 ? ` · 🪙 +${pct(st.gold)} % or` : ''}
-            {st.armor > 0 ? ` · 🛡 −${pct(st.armor)} % de dégâts subis` : ''}
-          </Text>
+          {chips('bonus', [
+            chip('b-dmg', 'sword', `+${pct(st.dmg)} % dégâts`),
+            chip('b-pv', 'heart', `+${st.pv} PV max`),
+            chip('b-luck', 'clover', `+${pct(st.luck)} % chance`),
+            chip('b-xp', 'xp', `+${pct(st.xp)} % XP`),
+            ...(st.gold > 0 ? [chip('b-gold', 'coin', `+${pct(st.gold)} % or`)] : []),
+            ...(st.armor > 0 ? [chip('b-armor', 'shield', `−${pct(st.armor)} % de dégâts subis`)] : []),
+          ])}
           {(Object.keys(SETS) as SetId[])
             .filter(id => sets[id] >= 2)
-            .map(id => (
-              <Text key={`set-${id}`} color="green">
-                ◆ Set {SETS[id].name} {sets[id]}/4 : {SETS[id].two}
-                {sets[id] >= 4 ? ` · ${SETS[id].four}` : ''}
-              </Text>
-            ))}
+            .map(id => chip(`set-${id}`, 'crystal', `Set ${SETS[id].name} ${sets[id]}/4 : ${SETS[id].two}${sets[id] >= 4 ? ` · ${SETS[id].four}` : ''}`, 'green'))}
           {Object.values(sets).every(n => n < 2) && <Text dimColor>Aucun bonus de set : porte 2 pièces du même set.</Text>}
           {Object.keys(p.perks).length > 0 ? (
-            <Text color="cyan">
-              ⬆ {PERKS.filter(x => (p.perks[x.id] ?? 0) > 0)
-                .map(x => `${x.icon} ${x.name} ×${p.perks[x.id]}`)
-                .join(' · ')}
-            </Text>
+            chips(
+              'perks',
+              PERKS.filter(x => (p.perks[x.id] ?? 0) > 0).map(x => chip(`perk-have-${x.id}`, x.icon, `${x.name} ×${p.perks[x.id]}`, 'cyan')),
+            )
           ) : (
             <Text dimColor>Aucune amélioration : à chaque niveau, tu en choisis une parmi 3.</Text>
           )}
-          {heading(`TOUT L’ÉQUIPEMENT (${p.bag.length}/${BAG_MAX}) · ✓ = porté`)}
+          {heading(`TOUT L’ÉQUIPEMENT (${p.bag.length}/${BAG_MAX})`)}
           {p.bag.length === 0 ? (
             <Text dimColor>Rien encore : les coffres et le dragon donnent de l’équipement.</Text>
           ) : (
-            <Box flexDirection="row" flexWrap="wrap" gap="sm">
-              {p.bag.map(it => {
-                const r = rarityOf(it.rarity)
-                const worn = isWorn(p, it.uid)
-                return (
-                  <Box key={`cell-item-${it.uid}`} flexDirection="column" alignItems="center" gap="xs" width={104} minWidth={88} flexShrink={1} borderStyle="round" borderColor={r.color} paddingX="xs" paddingY="xs">
-                    <Box flexDirection="row" gap="xs" alignItems="center">
-                      {icon(itemIcon(it.base), itemName(it), 32, `${r.mark} ${baseById(it.base)?.icon ?? ''}`)}
-                      {worn && <Text color="green">✓</Text>}
+            p.bag.map(it => {
+              const r = rarityOf(it.rarity)
+              const worn = isWorn(p, it.uid)
+              const open = q.pick === it.uid
+              return (
+                <Box key={`row-${it.uid}`} flexDirection="column">
+                  <Box flexDirection="row" gap="sm" alignItems="center">
+                    {icon(itemIcon(it.base), itemName(it), 24, true)}
+                    <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+                      <Text color={r.color} weight="semibold" wrap="truncate-end">
+                        {itemName(it)}
+                      </Text>
+                      <Text size="footnote" dimColor wrap="truncate-end">
+                        {r.name}
+                        {worn ? ' · porté' : ''}
+                      </Text>
                     </Box>
-                    <Button key={`item-${it.uid}`} variant={q.pick === it.uid ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
-                      {itemName(it)}
+                    <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
+                      {open ? 'Fermer' : 'Voir'}
                     </Button>
                   </Box>
+                  {open && detail(it)}
+                </Box>
+              )
+            })
+          )}
+          {commons.length > 1 &&
+            iconButton(`sell-commons-${commons.length}`, 'coin', `Vendre les ${commons.length} objets communs non portés (+${commons.length * rarityOf('commun').price} or)`, () =>
+              keep(x => {
+                const r = sell(
+                  x.prog,
+                  x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
                 )
-              })}
-            </Box>
-          )}
-          {commons.length > 1 && (
-            <Button
-              key="sell-commons"
-              dimColor
-              onPress={() =>
-                keep(x => {
-                  const r = sell(
-                    x.prog,
-                    x.prog.bag.filter(it => it.rarity === 'commun').map(it => it.uid),
-                  )
-                  return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `🪙 Objets communs vendus · +${r.gold} or`) }
-                })
-              }
-            >
-              Vendre les {commons.length} objets communs non portés (+{commons.length * rarityOf('commun').price} or)
-            </Button>
-          )}
+                return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `Objets communs vendus · +${r.gold} or`, 'coin') }
+              }),
+              undefined,
+              true,
+            )}
         </Box>
       )
     } else if (q.tab === 'boutique') {
       const offers = shopOffers(p)
       const sh = shopNow(p)
-      const bought = p.bag.find(x => x.uid === q.pick)
+      const bought = p.bag.find(x => x.uid === Math.abs(q.pick))
       const full = p.bag.length >= BAG_MAX
       // a button when it can be paid, otherwise what is missing
-      const buy = (key: string, price: number, label: string, onPress: () => unknown, blocked = '') =>
-        blocked || p.gold < price ? (
-          <Text key={key} dimColor>
-            {label} · {blocked || `il manque ${price - p.gold} or`}
-          </Text>
-        ) : (
-          <Button key={key} onPress={onPress}>
-            {label}
-          </Button>
-        )
+      const buy = (key: string, id: string, price: number, label: string, onPress: () => unknown, blocked = '') =>
+        blocked || p.gold < price ? chip(key, id, `${label} · ${blocked || `il manque ${price - p.gold} or`}`, 'gray') : iconButton(key, id, label, onPress)
       body = (
         <Box flexDirection="column" gap="sm">
-          <Text weight="semibold">
-            🪙 {p.gold} or à dépenser
-            {q.run.gold > 0 ? ` (+${q.run.gold} or du combat en cours, versés à la fin du prompt)` : ''}
-          </Text>
+          {chip('purse', 'coin', `${p.gold} or à dépenser${q.run.gold > 0 ? ` (+${q.run.gold} or du combat en cours, versés à la fin du prompt)` : ''}`, undefined, true)}
           {heading(`L’ÉTAL DU MARCHAND · un nouvel étal à chaque prompt · sac ${p.bag.length}/${BAG_MAX}`)}
           <Text>
-            Chances par objet de l’étal :{' '}
-            {rarityOdds()
-              .map(o => `${rarityOf(o.id).mark} ${rarityOf(o.id).name} ${pctText(o.pct)}`)
-              .join(' · ')}
+            Chances par objet :{' '}
+            {rarityOdds().map((o, i) => (
+              <Text key={`odds-${o.id}`} color={rarityOf(o.id).color}>
+                {i > 0 ? ' · ' : ''}
+                {rarityOf(o.id).name} {pctText(o.pct)}
+              </Text>
+            ))}
           </Text>
           {offers.map((o, i) =>
             o.sold ? (
               <Text key={`offer-${i}`} dimColor>
-                ✔ Vendu : {itemName(o.item)} ({rarityOf(o.item.rarity).name})
+                Vendu : {itemName(o.item)} ({rarityOf(o.item.rarity).name})
               </Text>
             ) : (
               <Box key={`offer-${i}`} flexDirection="column" gap="xs">
                 {card(o.item, `offer-card-${i}`)}
-                {buy(`buy-${i}`, o.price, `Acheter (${o.price} or)`, () => shop(pr => buyOffer(pr, i), b => `🏪 Acheté : ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} or${b.item && isWorn(b.prog, b.item.uid) ? ', équipé' : ''}`), full ? 'le sac est plein' : '')}
+                {buy(`buy-${i}-${sh.roll}`, 'shop', o.price, `Acheter (${o.price} or)`, () => shop(pr => buyOffer(pr, i), b => `Acheté : ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} or${b.item && isWorn(b.prog, b.item.uid) ? ', équipé' : ''}`, 'shop'), full ? 'le sac est plein' : '')}
               </Box>
             ),
           )}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {buy('reroll', PRICES.reroll, `🔄 Nouvel étal (${PRICES.reroll} or)`, () => shop(rerollShop, () => `🏪 Nouvel étal · −${PRICES.reroll} or`))}
-            {buy('buy-chest', PRICES.chest, `🎁 Coffre mystère (${PRICES.chest} or)`, () => shop(buyChest, b => `🎁 Coffre mystère : ${b.item ? `${itemName(b.item)} (${rarityOf(b.item.rarity).name})` : '?'} · −${PRICES.chest} or`), full ? 'le sac est plein' : '')}
-            {buy('buy-potion', PRICES.potion, `🧪 Potion (${PRICES.potion} or)`, () => shop(buyPotion, () => `🧪 Potion achetée · −${PRICES.potion} or`))}
+            {buy(`reroll-${sh.roll}`, 'dice', PRICES.reroll, `Nouvel étal (${PRICES.reroll} or)`, () => shop(rerollShop, () => `Nouvel étal · −${PRICES.reroll} or`, 'dice'))}
+            {buy(`buy-chest-${p.uid}`, 'chest', PRICES.chest, `Coffre mystère (${PRICES.chest} or)`, () => shop(buyChest, b => `Coffre mystère : ${b.item ? `${itemName(b.item)} (${rarityOf(b.item.rarity).name})` : '?'} · −${PRICES.chest} or`, 'chest'), full ? 'le sac est plein' : '')}
+            {buy(`buy-potion-${p.potions}`, 'potion', PRICES.potion, `Potion (${PRICES.potion} or)`, () => shop(buyPotion, () => `Potion achetée · −${PRICES.potion} or`, 'potion'))}
           </Box>
           <Text size="footnote" dimColor>
             Coffre mystère{stats(p).luck > 0 ? ` (avec ta chance +${pct(stats(p).luck)} %)` : ''} :{' '}
             {rarityOdds(stats(p).luck)
-              .map(o => `${rarityOf(o.id).mark} ${pctText(o.pct)}`)
+              .map(o => `${rarityOf(o.id).name} ${pctText(o.pct)}`)
               .join(' · ')}
           </Text>
           {bought && (
             <Box flexDirection="column" gap="xs">
               {heading('OBJET SÉLECTIONNÉ')}
               {card(bought, `bought-${bought.uid}`)}
-              <Button key="go-inv-shop" onPress={setTab('inventaire')}>
-                L’équiper dans l’inventaire
-              </Button>
+              {iconButton('go-inv-shop', 'bag', 'L’équiper dans l’inventaire', setTab('inventaire'))}
             </Box>
           )}
-          <Text size="footnote" dimColor>
-            🔨 La forge est dans l’inventaire : choisis un objet pour le monter d’une rareté. {sh.roll > 0 ? `Étals rachetés ce prompt : ${sh.roll}.` : ''}
-          </Text>
+          {chip('forge-note', 'hammer', `La forge est dans l’inventaire : ouvre un objet pour le monter d’une rareté.${sh.roll > 0 ? ` Étals rachetés ce prompt : ${sh.roll}.` : ''}`, 'gray')}
         </Box>
       )
     } else if (q.tab === 'grimoire') {
@@ -936,7 +964,7 @@ export const register: Register = on => {
                   </Text>
                 </Box>
                 <Button
-                  key={`toggle-${sp.id}`}
+                  key={`toggle-${sp.id}-${resting ? 'off' : 'on'}`}
                   dimColor={!resting}
                   onPress={() =>
                     keep(x => {
@@ -954,9 +982,7 @@ export const register: Register = on => {
           })}
           {locked > 0 && (
             <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
-              <Text dimColor>
-                🔒 {locked} sort{locked > 1 ? 's' : ''} encore inconnu{locked > 1 ? 's' : ''} : chaque pièce portée en apporte un.
-              </Text>
+              {chip('locked', 'key', `${locked} sort${locked > 1 ? 's' : ''} encore inconnu${locked > 1 ? 's' : ''} : chaque pièce portée en apporte un.`, 'gray')}
               <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const }))}>
                 Voir l’Encyclopédie
               </Button>
@@ -974,9 +1000,9 @@ export const register: Register = on => {
         ['niveaux', 'Niveaux'],
       ]
       // one entry: an icon, a title, lines of detail
-      const entry = (key: string, ic: JSX.Element, title: string, lines: string[], code?: string) => (
+      const entry = (key: string, art: JSX.Element | null, title: string, lines: string[], code?: string) => (
         <Box key={key} flexDirection="row" gap="sm" alignItems="flex-start">
-          {ic}
+          {art}
           <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
             <Text weight="semibold">{title}</Text>
             {code !== undefined && <Text mono>{code}</Text>}
@@ -1000,7 +1026,7 @@ export const register: Register = on => {
               const area = AREA[sp.fx]
               return entry(
                 `ency-sp-${sp.id}`,
-                icon(spellIcon(sp.id), sp.name, 28, '✦'),
+                icon(spellIcon(sp.id), sp.name, 28, true),
                 sp.name,
                 [`Puissance ×${fr(sp.power)} · poids ${sp.weight} · touche ${area >= 99 ? 'toute la horde' : area > 1 ? `${area} monstres` : '1 monstre (le surplus passe au suivant)'}`, sp.starter ? 'Sort de départ' : `Donné par : ${by.join(', ')}`],
                 sp.code,
@@ -1017,9 +1043,7 @@ export const register: Register = on => {
             {SLOTS.map(sl => (
               <Box key={`ency-slot-${sl.id}`} flexDirection="column" gap="xs">
                 {heading(sl.name.toUpperCase())}
-                {BASES.filter(b => b.slot === sl.id).map(b =>
-                  entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, b.icon), b.name, [`Set ${SETS[b.set].name} · sort : ${spellById(b.spell).name}`]),
-                )}
+                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [`Set ${SETS[b.set].name} · sort : ${spellById(b.spell).name}`]))}
               </Box>
             ))}
           </Box>
@@ -1032,39 +1056,36 @@ export const register: Register = on => {
               const odds = rarityOdds().find(o => o.id === r.id)?.pct ?? 0
               return (
                 <Text key={`ency-r-${r.id}`} color={r.color}>
-                  {r.mark} {r.name} · {pctText(odds)} · bonus ×{fr(r.mult)} · vente {r.price} or · achat {buyPrice(r.id)} or
+                  {r.name} · {pctText(odds)} · bonus ×{fr(r.mult)} · vente {r.price} or · achat {buyPrice(r.id)} or
                 </Text>
               )
             })}
             <Text size="footnote" dimColor>
-              La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes. Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce d’une rareté : {RARITIES.slice(1)
+              La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes, et la difficulté aussi au-dessus de ×1 (+{pct(DIFF_LUCK)} % de chance par point). Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce d’une rareté : {RARITIES.slice(1)
                 .map(r => `${r.name} ${r.price * 3} or`)
                 .join(', ')}.
             </Text>
             {heading('SETS · bonus à 2 et à 4 pièces portées')}
-            {(Object.keys(SETS) as SetId[]).map(id => (
-              <Box key={`ency-set-${id}`} flexDirection="column">
-                <Text weight="semibold">
-                  ◆ {SETS[id].name}
-                  {setCounts(p)[id] > 0 ? ` · ${setCounts(p)[id]}/4 portées` : ''}
-                </Text>
-                <Text size="footnote" dimColor>
-                  2 pièces : {SETS[id].two} · 4 pièces : {SETS[id].four}
-                </Text>
-                <Text size="footnote" dimColor>
-                  {BASES.filter(b => b.set === id)
+            {(Object.keys(SETS) as SetId[]).map(id =>
+              entry(
+                `ency-set-${id}`,
+                ic('crystal', 20),
+                `${SETS[id].name}${setCounts(p)[id] > 0 ? ` · ${setCounts(p)[id]}/4 portées` : ''}`,
+                [
+                  `2 pièces : ${SETS[id].two} · 4 pièces : ${SETS[id].four}`,
+                  BASES.filter(b => b.set === id)
                     .map(b => b.name)
-                    .join(', ')}
-                </Text>
-              </Box>
-            ))}
+                    .join(', '),
+                ],
+              ),
+            )}
           </Box>
         )
       } else if (q.page === 'niveaux') {
         page = (
           <Box flexDirection="column" gap="sm">
             <Text>À chaque niveau gagné, choisis 1 amélioration parmi 3 tirées au hasard. Elles se cumulent jusqu’à leur maximum et restent pour toujours.</Text>
-            {PERKS.map(x => entry(`ency-perk-${x.id}`, <Text>{x.icon}</Text>, `${x.name} (${p.perks[x.id] ?? 0}/${x.max})`, [x.text]))}
+            {PERKS.map(x => entry(`ency-perk-${x.id}`, ic(x.icon, 20), `${x.name} (${p.perks[x.id] ?? 0}/${x.max})`, [x.text]))}
             <Text size="footnote" dimColor>
               Les dégâts subis ne baissent jamais de plus de {Math.round(ARMOR_CAP * 100)} %, équipement compris.
             </Text>
@@ -1087,32 +1108,33 @@ export const register: Register = on => {
             {FOES.map(f => {
               const s = FOE_STATS[f]
               const [lo, hi] = SWARM[f]
-              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, '👾'), foeName(f, 2), [`Viennent de ${FROM[f]}`, `Hordes de ${lo} à ${hi} · ${s.hp} PV en tout · attaque ${s.atk} · ${s.gold} or`])
+              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [`Viennent de ${FROM[f]}`, `Hordes de ${lo} à ${hi} · ${s.hp} PV en tout au niveau 1 · ${s.gold} or`])
             })}
             {heading('SUR LA ROUTE AUSSI')}
-            {entry('ency-chest', icon(miscIcon('chest'), 'coffre', 28, '🎁'), 'Coffre', ['Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce'])}
-            {entry('ency-shrine', icon(miscIcon('shrine'), 'sanctuaire', 28, '⛩'), 'Sanctuaire', ['Une étape du plan : +15 PV, +4 XP'])}
-            {entry('ency-crystal', icon(miscIcon('crystal'), 'cristal', 28, '💎'), 'Cristal de pensée', ['Quand Claude réfléchit : +6 PV, +2 XP'])}
-            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, '🐉'), 'Dragon de la réponse', ['La réponse qui s’écrit : 120 PV × difficulté, il souffle tous les deux coups', 'Le vaincre donne de l’or, de l’XP et souvent une pièce (au moins une tous les 3 prompts)'])}
+            {entry('ency-chest', icon(miscIcon('chest'), 'coffre', 28, true), 'Coffre', ['Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce'])}
+            {entry('ency-shrine', icon(miscIcon('shrine'), 'sanctuaire', 28, true), 'Sanctuaire', [`Une étape du plan : +${pct(SHRINE_HEAL)} % des PV max, un peu d’XP`])}
+            {entry('ency-crystal', icon(miscIcon('crystal'), 'cristal', 28, true), 'Cristal de pensée', [`Quand Claude réfléchit : +${pct(THOUGHT_HEAL)} % des PV max, un peu d’XP`])}
+            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), 'Dragon de la réponse', [`La réponse qui s’écrit : 120 PV × difficulté ; ses ${BREATHS_THAT_HURT} premiers souffles retirent chacun ${pct(BREATH)} % de tes PV max × difficulté`, 'Le vaincre donne de l’or, de l’XP et souvent une pièce (au moins une tous les 3 prompts)'])}
           </Box>
         )
       } else {
         page = (
           <Box flexDirection="column" gap="sm">
-            {entry('ency-hp', icon(miscIcon('heart'), 'PV', 28, '❤'), 'Les PV ne remontent pas tout seuls', [
+            {entry('ency-hp', icon(miscIcon('heart'), 'PV', 28, true), 'Les PV ne remontent pas tout seuls', [
               `+${Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100)} % des PV max de repos au début de chaque prompt`,
-              '+15 PV aux sanctuaires, +6 aux cristaux de pensée',
+              `+${pct(SHRINE_HEAL)} % aux sanctuaires, +${pct(THOUGHT_HEAL)} % aux cristaux de pensée`,
               'Les PV restent d’une session à l’autre',
             ])}
-            {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, '🧪'), 'Potion', [
+            {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, true), 'Potion', [
               `Rend ${Math.round(potionHeal(p) * 100)} % des PV max`,
               'Le mage en boit une tout seul sous 30 % de ses PV',
               `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`,
             ])}
-            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, '💫'), 'KO', ['À 0 PV, le mage se relève avec 40 % de ses PV', 'Le prompt rapporte alors 40 % d’or en moins, et le dragon ne lâche pas de pièce'])}
-            {entry('ency-diff', icon(miscIcon('coin'), 'difficulté', 28, '⚖'), 'Difficulté', [
-              '0,8 + 0,8 × semaine + 0,6 × contexte + 0,4 × entrée − 0,1 si contexte léger, bornée entre ×0,6 et ×2,5',
-              'Elle multiplie les PV et l’attaque des monstres et du dragon',
+            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', ['À 0 PV, le mage se relève avec 40 % de ses PV', 'Le prompt rapporte alors 40 % d’or en moins, et le dragon ne lâche pas de pièce'])}
+            {entry('ency-diff', icon(miscIcon('dice'), 'difficulté', 28, true), 'Difficulté', [
+              `${fr(DIFF.base)} + ${fr(DIFF.week)} × semaine + ${fr(DIFF.context)} × contexte + ${fr(DIFF.input)} × entrée − ${fr(DIFF.light)} si contexte léger, bornée entre ×${fr(DIFF.min)} et ×${fr(DIFF.max)}`,
+              'Plus elle est haute, plus les monstres et le dragon sont costauds',
+              `En échange, l’or et l’XP sont multipliés par elle, et au-dessus de ×1 le butin est plus rare (+${pct(DIFF_LUCK)} % de chance par point)`,
             ])}
           </Box>
         )
@@ -1121,7 +1143,7 @@ export const register: Register = on => {
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="row" flexWrap="wrap" gap="xs">
             {PAGES.map(([id, label]) => (
-              <Button key={`page-${id}`} variant={q.page === id ? 'primary' : 'secondary'} onPress={() => update($, quest, x => ({ ...x, page: id }))}>
+              <Button key={`page-${id}-${q.page === id ? 'on' : 'off'}`} variant={q.page === id ? 'primary' : 'secondary'} onPress={() => update($, quest, x => ({ ...x, page: id }))}>
                 {label}
               </Button>
             ))}
@@ -1134,14 +1156,17 @@ export const register: Register = on => {
       )
     } else {
       const bk = book(q)
-      const stat = (key: string, glyph: string, value: number, label: string, color?: string) => (
-        <Box key={key} flexDirection="column" minWidth={120} flexGrow={1} flexShrink={1} borderStyle="round" borderDimColor paddingX="sm" paddingY="xs">
-          <Text size="heading" weight="bold" color={color} tabular>
-            {glyph} {value}
-          </Text>
-          <Text size="footnote" dimColor>
-            {label}
-          </Text>
+      const stat = (key: string, id: string, value: number, label: string, color?: string) => (
+        <Box key={key} flexDirection="row" gap="sm" alignItems="center" minWidth={140} flexGrow={1} flexShrink={1} borderStyle="round" borderDimColor paddingX="sm" paddingY="xs">
+          {ic(id, 24)}
+          <Box flexDirection="column" flexShrink={1} minWidth={0}>
+            <Text size="heading" weight="bold" color={color} tabular>
+              {value}
+            </Text>
+            <Text size="footnote" dimColor>
+              {label}
+            </Text>
+          </Box>
         </Box>
       )
       body = (
@@ -1151,22 +1176,22 @@ export const register: Register = on => {
             Une action, c’est un outil que Claude utilise : une commande, une recherche, une modification de fichier… Chacune fait surgir une horde de monstres que le mage combat. Une lecture devient un coffre, une étape du plan un sanctuaire. Donc : hordes affrontées + coffres + sanctuaires = actions de Claude.
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {stat('bk-actions', '⚡', bk.actions, 'actions de Claude', 'cyan')}
-            {stat('bk-swarms', '⚔', bk.swarms, 'hordes affrontées')}
-            {stat('bk-kills', '💀', bk.kills, 'monstres vaincus')}
-            {stat('bk-prompts', '💬', bk.prompts, 'prompts (tes messages)')}
-            {stat('bk-bosses', '🐉', bk.bosses, 'dragons vaincus', 'yellow')}
-            {stat('bk-retreats', '🏳', bk.retreats, 'dragons enfuis')}
-            {stat('bk-chests', '🎁', bk.chests, 'coffres ouverts (lectures)')}
-            {stat('bk-shrines', '⛩', bk.shrines, 'sanctuaires (étapes du plan)')}
-            {stat('bk-thoughts', '💎', bk.thoughts, 'cristaux de pensée')}
-            {stat('bk-drunk', '🧪', bk.drunk, 'potions bues')}
-            {stat('bk-gold', '🪙', bk.gold, 'or gagné', 'yellow')}
-            {stat('bk-spent', '🏪', bk.spent, 'or dépensé')}
-            {stat('bk-ko', '💫', bk.ko, 'KO', 'red')}
-            {stat('bk-items', '🎒', bk.items, 'pièces trouvées ou achetées')}
-            {stat('bk-sold', '🪙', bk.sold, 'pièces vendues')}
-            {stat('bk-forged', '🔨', bk.forged, 'pièces forgées')}
+            {stat('bk-actions', 'gear', bk.actions, 'actions de Claude', 'cyan')}
+            {stat('bk-swarms', 'sword', bk.swarms, 'hordes affrontées')}
+            {stat('bk-kills', 'skull', bk.kills, 'monstres vaincus')}
+            {stat('bk-prompts', 'bubble', bk.prompts, 'prompts (tes messages)')}
+            {stat('bk-bosses', 'dragon', bk.bosses, 'dragons vaincus', 'yellow')}
+            {stat('bk-retreats', 'flag', bk.retreats, 'dragons enfuis')}
+            {stat('bk-chests', 'chest', bk.chests, 'coffres ouverts (lectures)')}
+            {stat('bk-shrines', 'shrine', bk.shrines, 'sanctuaires (étapes du plan)')}
+            {stat('bk-thoughts', 'crystal', bk.thoughts, 'cristaux de pensée')}
+            {stat('bk-drunk', 'potion', bk.drunk, 'potions bues')}
+            {stat('bk-gold', 'coin', bk.gold, 'or gagné', 'yellow')}
+            {stat('bk-spent', 'shop', bk.spent, 'or dépensé')}
+            {stat('bk-ko', 'ko', bk.ko, 'KO', 'red')}
+            {stat('bk-items', 'bag', bk.items, 'pièces trouvées ou achetées')}
+            {stat('bk-sold', 'coin', bk.sold, 'pièces vendues')}
+            {stat('bk-forged', 'hammer', bk.forged, 'pièces forgées')}
           </Box>
           <Text size="footnote" dimColor>
             {bk.live ? 'Le prompt en cours est déjà compté. ' : ''}
@@ -1176,53 +1201,81 @@ export const register: Register = on => {
       )
     }
 
+    const skin = SKINS.find(x => x.id === p.hero) ?? SKINS[0]
+    const gear = looks(p)
     return (
       <Box flexDirection="column" gap="md">
         <Svg source={sceneSvg(q)} alt={sceneAlt(q)} isInteractive />
         <Box flexDirection="column" gap="sm" paddingX="md">
-          <Box flexDirection="row" flexWrap="wrap" columnGap="md" justifyContent="space-between" alignItems="center">
-            <Text size="heading" weight="bold">
-              Niveau {p.level}
-            </Text>
-            {/* the playable character: the sorcerer or Claude, kept in the save */}
-            <Button key={p.hero === 'claude' ? 'hero-sorcier' : 'hero-claude'} onPress={() => keep(x => ({ ...x, prog: { ...x.prog, hero: x.prog.hero === 'claude' ? 'sorcier' : 'claude' } }))}>
-              {p.hero === 'claude' ? '🧙 Jouer le sorcier' : '🟧 Jouer Claude'}
-            </Button>
-            <Text weight="semibold">
-              🪙 {p.gold + q.run.gold} or · 🧪 {p.potions} · 🎒 {p.bag.length}/{BAG_MAX}
-            </Text>
+          <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
+            <Box flexDirection="row" gap="sm" alignItems="center">
+              <Text size="heading" weight="bold">
+                Niveau {p.level}
+              </Text>
+              {/* one button for every playable skin: it opens the chooser below */}
+              {iconButton(`skin-${q.skins ? 'open' : 'shut'}`, 'person', 'Skin', () => update($, quest, x => ({ ...x, skins: !x.skins })), q.skins ? 'primary' : 'secondary')}
+            </Box>
+            {chips('purse-top', [
+              chip('top-gold', 'coin', `${p.gold + q.run.gold} or`, undefined, true),
+              chip('top-pots', 'potion', `${p.potions}`, undefined, true),
+              chip('top-bag', 'bag', `${p.bag.length}/${BAG_MAX}`, undefined, true),
+            ])}
           </Box>
+          {q.skins && (
+            <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">
+              <Text weight="bold" color="cyan">
+                Skin : {skin?.label} · ton équipement suit sur chaque skin
+              </Text>
+              <Box flexDirection="row" flexWrap="wrap" gap="sm">
+                {SKINS.map(s => {
+                  const playing = s.id === p.hero
+                  return (
+                    <Box key={`skin-card-${s.id}`} flexDirection="column" alignItems="center" gap="xs" minWidth={96} flexGrow={1} flexShrink={1} borderStyle="round" borderColor={playing ? 'cyan' : 'gray'} borderDimColor={!playing} paddingX="xs" paddingY="xs">
+                      <Svg source={heroPortraitSvg(s.id, gear, 2)} alt={s.label} height={64} />
+                      <Text weight="semibold">{s.label}</Text>
+                      {playing ? (
+                        <Text size="footnote" color="cyan">
+                          en jeu
+                        </Text>
+                      ) : (
+                        <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, skins: false, prog: { ...x.prog, hero: s.id } }))}>
+                          Jouer {s.label === 'Le sorcier' ? 'le sorcier' : s.label}
+                        </Button>
+                      )}
+                    </Box>
+                  )
+                })}
+              </Box>
+            </Box>
+          )}
           <Progress label="PV" value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />
           <Progress label="XP" value={Math.min(p.xp, xpNeeded(p.level))} max={xpNeeded(p.level)} valueText={`${p.xp}/${xpNeeded(p.level)}`} color="magenta" />
           <Text>
             <Text weight="bold" color={diffColor}>
               Difficulté ×{fr(d.mult)}
             </Text>
-            <Text> : {d.main}</Text>
+            <Text> : {d.main} · or et XP ×{fr(reward(d.mult))}</Text>
           </Text>
           {offer.length > 0 && (
             <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">
-              <Text weight="bold" color="cyan">
-                ⬆ Niveau {p.level} ! Choisis une amélioration (1 parmi 3){p.pending > 1 ? ` · encore ${p.pending} choix` : ''}
-              </Text>
+              {chip('perk-title', 'up', `Niveau ${p.level} ! Choisis une amélioration (1 parmi 3)${p.pending > 1 ? ` · encore ${p.pending} choix` : ''}`, 'cyan', true)}
               <Box flexDirection="row" flexWrap="wrap" gap="sm">
                 {offer.map(x => (
-                  <Box key={`perk-box-${x.id}`} flexDirection="column" gap="xs" minWidth={150} flexGrow={1} flexShrink={1}>
-                    <Button
-                      key={`perk-${x.id}`}
-                      variant="primary"
-                      onPress={() =>
+                  <Box key={`perk-box-${x.id}`} flexDirection="column" gap="xs" minWidth={140} flexGrow={1} flexShrink={1}>
+                    {iconButton(
+                      `perk-${x.id}-${p.level}-${p.pending}`,
+                      x.icon,
+                      x.name,
+                      () =>
                         keep(y => {
                           const c = choosePerk(y.prog, x.id)
                           if (!c.ok) return y
                           // more max HP comes with the HP: the new points are filled in
                           const gain = heroMax(c.prog) - heroMax(y.prog)
-                          return { ...y, prog: c.prog, heroHp: Math.min(heroMax(c.prog), y.heroHp + Math.max(0, gain)), log: pushLog(y.log, `⬆ ${x.name} choisi : ${x.text}`) }
-                        })
-                      }
-                    >
-                      {x.icon} {x.name}
-                    </Button>
+                          return { ...y, prog: c.prog, heroHp: Math.min(heroMax(c.prog), y.heroHp + Math.max(0, gain)), log: pushLog(y.log, `${x.name} choisi : ${x.text}`, 'up') }
+                        }),
+                      'primary',
+                    )}
                     <Text size="footnote" dimColor>
                       {x.text} · {p.perks[x.id] ?? 0}/{x.max}
                     </Text>
@@ -1232,11 +1285,7 @@ export const register: Register = on => {
             </Box>
           )}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {TABS.map(([id, label]) => (
-              <Button key={`tab-${id}`} variant={q.tab === id ? 'primary' : 'secondary'} onPress={setTab(id)}>
-                {label}
-              </Button>
-            ))}
+            {TABS.map(([id, label, art]) => iconButton(`tab-${id}-${q.tab === id ? 'on' : 'off'}`, art, label, setTab(id), q.tab === id ? 'primary' : 'secondary'))}
           </Box>
           <Box flexDirection="column" borderStyle="round" paddingX="md" paddingY="sm">
             {body}

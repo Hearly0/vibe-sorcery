@@ -39,13 +39,13 @@ export function spellById(id: string): Spell {
 
 export type SetId = 'compilateur' | 'lambda' | 'async'
 /** A kind of equipment. `look` names its sprite in scene.ts (ITEM_ART): each piece has its own. */
-export type Base = { id: string; name: string; icon: string; slot: Slot; set: SetId; spell: string; look: string[] }
+export type Base = { id: string; name: string; slot: Slot; set: SetId; spell: string; look: string[] }
 
-export const SLOTS: { id: Slot; name: string; icon: string }[] = [
-  { id: 'arme', name: 'Arme', icon: '🪄' },
-  { id: 'tete', name: 'Tête', icon: '🎩' },
-  { id: 'corps', name: 'Corps', icon: '🧥' },
-  { id: 'bijou', name: 'Bijou', icon: '💍' },
+export const SLOTS: { id: Slot; name: string }[] = [
+  { id: 'arme', name: 'Arme' },
+  { id: 'tete', name: 'Tête' },
+  { id: 'corps', name: 'Corps' },
+  { id: 'bijou', name: 'Bijou' },
 ]
 
 export const SETS: Record<SetId, { name: string; two: string; four: string }> = {
@@ -56,25 +56,25 @@ export const SETS: Record<SetId, { name: string; two: string; four: string }> = 
 
 /** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
 export const BASES: Base[] = [
-  { id: 'baton', name: 'Bâton à accolades', icon: '{}', slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
-  { id: 'capuche', name: 'Capuche du linter', icon: '⌂', slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
-  { id: 'cape', name: 'Cape du compilateur', icon: '◣', slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
-  { id: 'grimoire', name: 'Grimoire typé', icon: '▤', slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
-  { id: 'baguette', name: 'Baguette lambda', icon: 'λ', slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
-  { id: 'chapeau', name: 'Chapeau étoilé', icon: '★', slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
-  { id: 'robe', name: 'Robe currifiée', icon: '◇', slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
-  { id: 'orbe', name: 'Orbe du point fixe', icon: '✦', slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
-  { id: 'sceptre', name: 'Sceptre async', icon: '⚡', slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
-  { id: 'couronne', name: 'Couronne du filtrage', icon: '♛', slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
-  { id: 'manteau', name: 'Manteau non bloquant', icon: '◢', slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
-  { id: 'amulette', name: 'Amulette promise', icon: '◎', slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
+  { id: 'baton', name: 'Bâton à accolades', slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
+  { id: 'capuche', name: 'Capuche du linter', slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
+  { id: 'cape', name: 'Cape du compilateur', slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
+  { id: 'grimoire', name: 'Grimoire typé', slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
+  { id: 'baguette', name: 'Baguette lambda', slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
+  { id: 'chapeau', name: 'Chapeau étoilé', slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
+  { id: 'robe', name: 'Robe currifiée', slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
+  { id: 'orbe', name: 'Orbe du point fixe', slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
+  { id: 'sceptre', name: 'Sceptre async', slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
+  { id: 'couronne', name: 'Couronne du filtrage', slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
+  { id: 'manteau', name: 'Manteau non bloquant', slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
+  { id: 'amulette', name: 'Amulette promise', slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
 ]
 
-export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; mark: string; color: string }[] = [
-  { id: 'commun', name: 'Commun', mult: 1, weight: 65, price: 5, mark: '⚪', color: 'gray' },
-  { id: 'rare', name: 'Rare', mult: 1.4, weight: 26, price: 15, mark: '🔵', color: 'cyan' },
-  { id: 'epique', name: 'Épique', mult: 1.9, weight: 8, price: 40, mark: '🟣', color: 'magenta' },
-  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 1, price: 100, mark: '🟡', color: 'yellow' },
+export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; color: string }[] = [
+  { id: 'commun', name: 'Commun', mult: 1, weight: 65, price: 5, color: 'gray' },
+  { id: 'rare', name: 'Rare', mult: 1.4, weight: 26, price: 15, color: 'cyan' },
+  { id: 'epique', name: 'Épique', mult: 1.9, weight: 8, price: 40, color: 'magenta' },
+  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 1, price: 100, color: 'yellow' },
 ]
 
 export const BAG_MAX = 20
@@ -165,18 +165,19 @@ export function stats(p: Pick<Progress, 'bag' | 'worn'> & { perks?: Perks }): St
 // ── Level-up upgrades: at each level, choose 1 of 3 ──────────────────────────
 
 export type Perks = Record<string, number>
+/** `icon` is a pixel icon's id (miscIcon in icons.ts). */
 export type Perk = { id: string; icon: string; name: string; text: string; max: number }
 export const ARMOR_CAP = 0.6
 export const PERKS: Perk[] = [
-  { id: 'puissance', icon: '⚔', name: 'Puissance', text: '+10 % de dégâts', max: 5 },
-  { id: 'vitalite', icon: '❤', name: 'Vitalité', text: '+15 PV max', max: 5 },
-  { id: 'chance', icon: '🍀', name: 'Chance', text: '+10 % de chance (meilleures raretés)', max: 5 },
-  { id: 'avarice', icon: '🪙', name: 'Avarice', text: '+15 % d’or', max: 5 },
-  { id: 'savoir', icon: '✨', name: 'Savoir', text: '+15 % d’XP', max: 5 },
-  { id: 'armure', icon: '🛡', name: 'Peau de pierre', text: '−8 % de dégâts subis', max: 4 },
-  { id: 'regen', icon: '💤', name: 'Sommeil profond', text: '+10 % de PV au repos de chaque prompt', max: 3 },
-  { id: 'portee', icon: '🌀', name: 'Portée', text: '+1 cible pour chaque sort', max: 1 },
-  { id: 'alchimie', icon: '⚗', name: 'Alchimie', text: '+15 % de soin par potion', max: 3 },
+  { id: 'puissance', icon: 'sword', name: 'Puissance', text: '+10 % de dégâts', max: 5 },
+  { id: 'vitalite', icon: 'heart', name: 'Vitalité', text: '+15 PV max', max: 5 },
+  { id: 'chance', icon: 'clover', name: 'Chance', text: '+10 % de chance (meilleures raretés)', max: 5 },
+  { id: 'avarice', icon: 'coin', name: 'Avarice', text: '+15 % d’or', max: 5 },
+  { id: 'savoir', icon: 'xp', name: 'Savoir', text: '+15 % d’XP', max: 5 },
+  { id: 'armure', icon: 'shield', name: 'Peau de pierre', text: '−8 % de dégâts subis', max: 4 },
+  { id: 'regen', icon: 'fire', name: 'Sommeil profond', text: '+10 % de PV au repos de chaque prompt', max: 3 },
+  { id: 'portee', icon: 'arrows', name: 'Portée', text: '+1 cible pour chaque sort', max: 1 },
+  { id: 'alchimie', icon: 'flask', name: 'Alchimie', text: '+15 % de soin par potion', max: 3 },
 ]
 export function perkById(id: string): Perk | undefined {
   return PERKS.find(x => x.id === id)
@@ -256,8 +257,9 @@ export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?
 export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
   return 50 + p.level * 10 + stats(p).pv
 }
+/** XP for the next level: it grows a bit faster than the level, so levels stay worth a few prompts each. */
 export function xpNeeded(level: number): number {
-  return 40 * level
+  return Math.round(100 * level ** 1.3)
 }
 
 // ── Finding, wearing and selling equipment ───────────────────────────────────
@@ -426,24 +428,28 @@ export function forge(p: Progress, uid: number): Buy {
 
 export const NEUTRAL: Difficulty = { mult: 1, week: 0, context: 0, input: 0, light: false, main: 'pas encore mesurée' }
 
+/** The difficulty's terms: base, weights, the light-context bonus and the bounds. */
+export const DIFF = { base: 1, week: 1, context: 0.8, input: 0.5, light: 0.1, min: 0.8, max: 3 }
+
 /**
- * Difficulté = 0,8 + 0,8 × semaine + 0,6 × contexte + 0,4 × entrée − 0,1 si contexte léger
+ * Difficulté = 1 + 1 × semaine + 0,8 × contexte + 0,5 × entrée − 0,1 si contexte léger
  *   semaine  : part de la limite hebdomadaire consommée (0 à 1)
  *   contexte : remplissage de la fenêtre de contexte (0 à 1)
  *   entrée   : tokens envoyés à chaque requête, rapportés à 200 000 (0 à 1)
  *   contexte léger : moins de 25 % de la fenêtre utilisée
- * Bornée entre ×0,6 et ×2,5. Exemples : session fraîche ≈ ×0,7 ; semaine 40 %, contexte 62 % ≈ ×1,7.
+ * Bornée entre ×0,8 et ×3. Exemples : session fraîche ≈ ×1 ; semaine 40 %, contexte 62 % ≈ ×1,9.
+ * Elle rend les monstres et le dragon plus forts, et multiplie d'autant l'or et l'XP gagnés.
  */
 export function difficulty(u: { week?: number; context?: number; tokens?: number }): Difficulty {
   const week = clamp((u.week ?? 0) / 100, 0, 1)
   const context = clamp((u.context ?? 0) / 100, 0, 1)
   const input = clamp((u.tokens ?? 0) / 200_000, 0, 1)
   const light = u.context !== undefined && u.context < 25
-  const mult = Math.round(clamp(0.8 + 0.8 * week + 0.6 * context + 0.4 * input - (light ? 0.1 : 0), 0.6, 2.5) * 100) / 100
+  const mult = Math.round(clamp(DIFF.base + DIFF.week * week + DIFF.context * context + DIFF.input * input - (light ? DIFF.light : 0), DIFF.min, DIFF.max) * 100) / 100
   const terms: [number, string][] = [
-    [0.8 * week, `semaine ${Math.round(week * 100)} %`],
-    [0.6 * context, `contexte ${Math.round(context * 100)} %`],
-    [0.4 * input, `entrée ${Math.round((u.tokens ?? 0) / 1000)}k`],
+    [DIFF.week * week, `semaine ${Math.round(week * 100)} %`],
+    [DIFF.context * context, `contexte ${Math.round(context * 100)} %`],
+    [DIFF.input * input, `entrée ${Math.round((u.tokens ?? 0) / 1000)}k`],
   ]
   terms.sort((a, b) => b[0] - a[0])
   const top = terms[0]
@@ -488,6 +494,22 @@ export function shortTool(tool: string): string {
   return tool.startsWith('mcp__') ? (tool.split('__').pop() ?? tool) : tool
 }
 
+/** Heals, as a share of max HP: a plan step's shrine, a thought's crystal. */
+export const SHRINE_HEAL = 0.1
+export const THOUGHT_HEAL = 0.04
+/** How much stronger monsters get at each level of the hero: their HP, their attack. */
+export const GROW_HP = 0.2
+export const GROW_ATK = 0.5
+/** All monster attacks, scaled. */
+export const ATK = 0.35
+/** Rarity bonus a drop gets per point of difficulty above ×1. */
+export const DIFF_LUCK = 0.5
+
+/** What the difficulty does to the rewards: gold and XP are multiplied by it. */
+export function reward(mult: number): number {
+  return mult
+}
+
 /** Share of a monster's attack the swarm lands on arrival, before the first spell. */
 export const AMBUSH = 0.4
 
@@ -504,21 +526,26 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   const p = q.prog
   const st = stats(p)
   const base: MapEvent = { kind, foe: 'slime', label, casts: [], foeHp: 0, foes: [], kills: 0, killed: true, hurt: 0, gold: 0, xp: 0, potion: false, item: null, at, speed }
-  if (kind === 'shrine') return { ...base, hurt: -15, xp: 4 }
-  if (kind === 'thought') return { ...base, hurt: -6, xp: 2 }
+  const max = heroMax(p)
+  const luck = st.luck + DIFF_LUCK * Math.max(0, mult - 1)
+  if (kind === 'shrine') return { ...base, hurt: -Math.round(max * SHRINE_HEAL), xp: Math.round(4 * reward(mult)) }
+  if (kind === 'thought') return { ...base, hurt: -Math.round(max * THOUGHT_HEAL), xp: Math.round(2 * reward(mult)) }
   if (kind === 'chest') {
     const d = drawSpell(p, rnd(seed))
     const cast: Cast = { spell: d.spell.id, chance: d.chance, damage: 0 }
-    const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6) : null
-    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold)), xp: 3, potion: rnd(seed + 2) < 0.2 / mult, item }
+    const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6, luck - st.luck) : null
+    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold) * reward(mult)), xp: Math.round(3 * reward(mult)), potion: rnd(seed + 2) < 0.2, item }
   }
 
   // A swarm: several small monsters that share one monster's HP.
   const foe = foeFor(tool)
   const fs = FOE_STATS[foe]
   // monsters grow with the hero: more HP and harder bites at each level
-  const grow = 1 + 0.08 * (p.level - 1)
-  const foeHp = Math.round(fs.hp * mult * grow)
+  const grow = 1 + GROW_HP * (p.level - 1)
+  const bites = ATK * (1 + GROW_ATK * (p.level - 1))
+  // the difficulty splits between their HP and their bite, so what a swarm costs grows as the difficulty does
+  const m = Math.sqrt(mult)
+  const foeHp = Math.round(fs.hp * m * grow)
   const [lo, hi] = SWARM[foe]
   const n = Math.min(foeHp, lo + Math.floor(rnd(seed + 4) * (hi - lo + 1)))
   const left = splitHp(foeHp, n)
@@ -557,8 +584,8 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     // the survivors strike back, as hard as their share of the swarm (a bit more: they bite from all sides);
     // and the swarm always lands a first bite as it rushes in, however fast it falls
     const standing = alive().length
-    const bite = i === 0 ? AMBUSH * fs.atk * mult * grow : 0
-    const h = Math.round((bite + (standing > 0 ? fs.atk * mult * grow * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor))
+    const bite = i === 0 ? AMBUSH * fs.atk * m * bites : 0
+    const h = Math.round((bite + (standing > 0 ? fs.atk * m * bites * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor))
     hurt += h
     casts.push({ spell: d.spell.id, chance: d.chance, damage, targets, hits, hurt: h })
   }
@@ -573,8 +600,8 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     kills,
     killed: kills === n,
     hurt,
-    gold: Math.round((fs.gold + Math.floor(rnd(seed + 3) * 3)) * share * (1 + st.gold)),
-    xp: Math.max(1, Math.round((fs.hp / 3) * share * (1 + st.xp))),
+    gold: Math.round((fs.gold + Math.floor(rnd(seed + 3) * 3)) * share * (1 + st.gold) * reward(mult)),
+    xp: Math.max(1, Math.round((fs.hp / 3) * share * (1 + st.xp) * reward(mult))),
   }
 }
 
@@ -612,20 +639,20 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
   const { run, diff } = q
   const mult = diff.mult
   const st = stats(q.prog)
-  let gold = run.gold + (win ? Math.round(15 * mult * (1 + st.gold)) : 0)
-  let xp = run.xp + (win ? Math.round(25 * mult * (1 + st.xp)) : 0)
+  let gold = run.gold + (win ? Math.round(15 * reward(mult) * (1 + st.gold)) : 0)
+  let xp = run.xp + (win ? Math.round(25 * reward(mult) * (1 + st.xp)) : 0)
   if (run.ko > 0) gold = Math.round(gold * 0.6)
   if (!win) xp = Math.round(xp * 0.5)
 
   // the dragon drops a piece (luckier than a chest); never more than 3 prompts without one
-  const chance = clamp(((0.3 + 0.1 * run.chests + 0.1 * run.shrines) * (1 + st.luck)) / mult, 0, 0.9)
+  const chance = clamp((0.3 + 0.1 * run.chests + 0.1 * run.shrines) * (1 + st.luck), 0, 0.9)
   // a knock-out during the prompt costs the dragon's piece: potions are what keep the hero standing
   const drop = win && run.ko === 0 && (rnd(q.nonce * 31 + run.prompt) < chance || q.prog.pity >= 2)
   let prog: Progress = q.prog
   const items = [...run.found]
   let sold = run.sold
   if (drop) {
-    const got = addItem(prog, rollItem(prog, q.nonce * 17 + run.prompt, 0.5))
+    const got = addItem(prog, rollItem(prog, q.nonce * 17 + run.prompt, 0.5 + DIFF_LUCK * Math.max(0, mult - 1)))
     prog = got.prog
     sold += got.gold
     const last = prog.bag[prog.bag.length - 1]
@@ -815,19 +842,31 @@ export function swarmName(ev: Pick<MapEvent, 'foe' | 'foes'>): string {
 /** One line of the journal for a map event. */
 export function logLine(ev: MapEvent): string {
   const tool = shortTool(ev.label)
-  if (ev.kind === 'shrine') return `⛩ Sanctuaire · ${ev.label} · +15 PV`
-  if (ev.kind === 'thought') return '💭 Cristal de pensée · +6 PV, +2 XP'
+  if (ev.kind === 'shrine') return `Sanctuaire · ${ev.label} · +${-ev.hurt} PV`
+  if (ev.kind === 'thought') return `Cristal de pensée · +${-ev.hurt} PV, +${ev.xp} XP`
   if (ev.kind === 'chest') {
     const it = ev.item ? ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})` : ''
-    return `🎁 Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`
+    return `Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`
   }
   const n = ev.foes.length
   const end = ev.killed ? `${n > 1 ? 'tous vaincus' : 'vaincu'}, +${ev.gold} or` : ev.kills > 0 ? `${ev.kills}/${n} vaincus, les autres s'enfuient` : "s'enfuit"
-  return `⚔ ${swarmName(ev)} (${tool}) · ${ev.casts.length} sort${ev.casts.length > 1 ? 's' : ''} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
+  return `${swarmName(ev)} (${tool}) · ${ev.casts.length} sort${ev.casts.length > 1 ? 's' : ''} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
 }
 
-export function pushLog(log: readonly string[], line: string): string[] {
-  return [...log, line].slice(-8)
+/** The icon of an event's journal line: a monster's own, or the chest's, shrine's, crystal's. */
+export function logIcon(ev: Pick<MapEvent, 'kind' | 'foe'>): string {
+  return ev.kind === 'foe' ? `foe:${ev.foe}` : ev.kind === 'thought' ? 'crystal' : ev.kind
+}
+
+/** A journal line is stored as `icon<TAB>text`, the icon an id the bottom screen draws. */
+export function pushLog(log: readonly string[], line: string, icon = ''): string[] {
+  return [...log, icon ? `${icon}\t${line}` : line].slice(-8)
+}
+
+/** A stored journal line, split back into its icon id (or '') and its text. */
+export function splitLog(line: string): { icon: string; text: string } {
+  const i = line.indexOf('\t')
+  return i < 0 ? { icon: '', text: line } : { icon: line.slice(0, i), text: line.slice(i + 1) }
 }
 
 // ── The dragon of the answer: a turn-based duel, one move per clock tick ────
@@ -852,6 +891,8 @@ export function summonBoss(q: Quest, now: number): Boss {
 
 /** Only the first breaths get through: after that the shield blocks them all. */
 export const BREATHS_THAT_HURT = 3
+/** One breath that gets through, as a share of the hero's max HP at ×1. */
+export const BREATH = 0.05
 
 /**
  * One move of the duel. 'hero': a spell hits the dragon, which holds at 5 % of
@@ -871,7 +912,7 @@ export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest 
     return { ...q, boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 }, at: now, nonce: q.nonce + 1 }
   }
   const breaths = b.breaths + 1
-  const breath = breaths <= BREATHS_THAT_HURT ? Math.max(1, Math.round(3 * q.diff.mult * (1 - stats(q.prog).armor))) : 0
+  const breath = breaths <= BREATHS_THAT_HURT ? Math.max(1, Math.round(heroMax(q.prog) * BREATH * q.diff.mult * (1 - stats(q.prog).armor))) : 0
   const hit = hurtHero(q, breath)
   return {
     ...q,

@@ -198,9 +198,12 @@ export type Quest = {
   /** Bottom screen: the open tab, the item uid being inspected (0 = none), the last lines of the journal. */
   tab: Tab
   pick: number
+  /** Each line `icon<TAB>text`: the icon an id the bottom screen draws (see splitLog). */
   log: string[]
   /** The page open in the encyclopedia. */
   page: Page
+  /** Whether the skin chooser is open under the header. */
+  skins: boolean
 }
 
 declare module 'claude-code' {

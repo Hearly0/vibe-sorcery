@@ -323,6 +323,12 @@ function characterOf(q: Pick<Quest, 'prog'>): Character {
   return CHARACTERS[q.prog.hero] ?? CHARACTERS.sorcier
 }
 
+/** The playable skins, in the order the chooser shows them, with the name it gives each. */
+export const SKINS: readonly { id: Hero; label: string }[] = [
+  { id: 'sorcier', label: 'Le sorcier' },
+  { id: 'claude', label: 'Claude' },
+]
+
 /** How the scene's text names the hero ("le mage" or "Claude"). */
 export function heroName(hero: Hero): string {
   return (CHARACTERS[hero] ?? CHARACTERS.sorcier).name
@@ -1298,7 +1304,7 @@ function event(q: Quest, ev: MapEvent): string {
     let g = at(500, sy, sprite('shrine', SHRINE, SHRINE_MATS, P))
     g += `<rect x="508" y="40" width="8" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
-    s += typedBanner('ÉTAPE DU PLAN · sanctuaire : +15 PV', ev.label, t(T0 - 0.6), 2 * sp)
+    s += typedBanner(`ÉTAPE DU PLAN · sanctuaire : +${-ev.hurt} PV`, ev.label, t(T0 - 0.6), 2 * sp)
     s += numberAt(HCX, HERO_Y - 16, '+15', '#7de0a0', t(T0 + 0.5))
   } else {
     // thought: a crystal floats in and bursts into the hero
@@ -1309,7 +1315,7 @@ function event(q: Quest, ev: MapEvent): string {
     for (let i = 0; i < 8; i++) {
       s += `<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
     }
-    s += typedBanner('RÉFLEXION · cristal de pensée : +6 PV, +2 XP', `think(deeply=True)  # ${characterOf(q).name} médite`, t(T0 - 0.6), 2 * sp)
+    s += typedBanner(`RÉFLEXION · cristal de pensée : +${-ev.hurt} PV, +${ev.xp} XP`, `think(deeply=True)  # ${characterOf(q).name} médite`, t(T0 - 0.6), 2 * sp)
     s += numberAt(HCX, HERO_Y - 16, '+6', '#c8b4ff', t(T0 + 0.6))
   }
   return hero(q, flashes) + s

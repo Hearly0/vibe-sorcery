@@ -8,15 +8,15 @@ Le détail des règles et des chiffres du jeu, pour les curieux et pour le déve
 | --- | --- |
 | un outil (Bash, Edit, recherche, web…) | une horde de monstres (slimes, bugs, chauves-souris, fantômes, golems) |
 | une lecture de fichier ou de page | un coffre (or, parfois une potion ou un équipement) |
-| une étape du plan (`update_plan`, `TodoWrite`) | un sanctuaire qui soigne (+15 PV) |
-| une réflexion | un cristal de pensée (+6 PV, +2 XP) |
+| une étape du plan (`update_plan`, `TodoWrite`) | un sanctuaire qui soigne (+10 % des PV max) |
+| une réflexion | un cristal de pensée (+4 % des PV max, un peu d'XP) |
 | la réponse qui s'écrit | le dragon de la réponse (le boss) |
 
 Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
 
 ## Personnages et objets
 
-Pour changer de héros, cliquer sur **Jouer Claude** (ou **Jouer le sorcier**) à côté du niveau, dans le panneau. Le choix est gardé dans la sauvegarde.
+Pour changer de héros, cliquer sur **Skin** à côté du niveau, dans le panneau, puis choisir son skin ; l'équipement porté le suit. Le choix est gardé dans la sauvegarde.
 
 Chaque objet a son propre petit dessin (chapeau, couronne, capuche, bâton, baguette, sceptre, cape, amulette, orbe, grimoire…), accroché au bon endroit du héros : la tête, la main, le dos ou le cou. Le même dessin sert sur les deux personnages. Les pièces de corps habillent le héros de leur couleur : la robe du sorcier, la tunique de Claude.
 
@@ -25,7 +25,7 @@ Chaque objet a son propre petit dessin (chapeau, couronne, capuche, bâton, bagu
 Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l'autre. Le mage récupère :
 
 - 20 % de ses PV max en se reposant au début de chaque prompt ;
-- 15 PV à chaque sanctuaire et 6 PV à chaque cristal de pensée ;
+- 10 % de ses PV max à chaque sanctuaire et 4 % à chaque cristal de pensée ;
 - 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 %, et l'inventaire permet d'en boire une quand on veut.
 
 Ces règles sont aussi dans l'onglet Encyclopédie, page PV et potions.
@@ -38,15 +38,17 @@ Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mai
 
 | Amélioration | Effet par choix | Max |
 | --- | --- | --- |
-| ⚔ Puissance | +10 % de dégâts | 5 |
-| ❤ Vitalité | +15 PV max | 5 |
-| 🍀 Chance | +10 % de chance (meilleures raretés) | 5 |
-| 🪙 Avarice | +15 % d'or | 5 |
-| ✨ Savoir | +15 % d'XP | 5 |
-| 🛡 Peau de pierre | −8 % de dégâts subis (60 % au plus, équipement compris) | 4 |
-| 💤 Sommeil profond | +10 % de PV au repos de chaque prompt | 3 |
-| 🌀 Portée | +1 cible pour chaque sort | 1 |
-| ⚗ Alchimie | +15 % de soin par potion | 3 |
+| Puissance | +10 % de dégâts | 5 |
+| Vitalité | +15 PV max | 5 |
+| Chance | +10 % de chance (meilleures raretés) | 5 |
+| Avarice | +15 % d'or | 5 |
+| Savoir | +15 % d'XP | 5 |
+| Peau de pierre | −8 % de dégâts subis (60 % au plus, équipement compris) | 4 |
+| Sommeil profond | +10 % de PV au repos de chaque prompt | 3 |
+| Portée | +1 cible pour chaque sort | 1 |
+| Alchimie | +15 % de soin par potion | 3 |
+
+Chaque niveau demande un peu plus d'XP que le précédent : 100 pour passer au niveau 2, environ 800 au niveau 5, 2 000 au niveau 10.
 
 Si plusieurs niveaux arrivent d'un coup, les choix s'empilent. Une partie commencée avant cette version reçoit un choix par niveau déjà gagné. Le détail est dans l'Encyclopédie, page Niveaux.
 
@@ -56,7 +58,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
-- **Inventaire** : une fiche de personnage avec les quatre emplacements (la tête en haut, le bijou à gauche, le corps au milieu, l'arme à droite), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en grille (les pièces portées sont cochées). Cliquer sur une pièce ouvre sa fiche pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
+- **Inventaire** : les quatre emplacements portés (tête, bijou, corps, arme), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en liste (les pièces portées sont marquées « porté »). « Voir » ouvre la fiche d'une pièce juste en dessous, pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
 - **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Un sort peut être mis au repos pour ne plus sortir (au moins un reste toujours actif).
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
@@ -72,10 +74,10 @@ Chaque pièce a une rareté qui multiplie son bonus. La chance indique à quelle
 
 | Rareté | Chance | Bonus | Prix de vente |
 | --- | --- | --- | --- |
-| ⚪ Commun | 65 % | ×1 | 5 or |
-| 🔵 Rare | 26 % | ×1,4 | 15 or |
-| 🟣 Épique | 8 % | ×1,9 | 40 or |
-| 🟡 Légendaire | 1 % | ×2,6 | 100 or |
+| Commun | 65 % | ×1 | 5 or |
+| Rare | 26 % | ×1,4 | 15 or |
+| Épique | 8 % | ×1,9 | 40 or |
+| Légendaire | 1 % | ×2,6 | 100 or |
 
 Le bonus dépend de l'emplacement : l'arme donne des dégâts (+10 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+12), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
 
@@ -116,12 +118,17 @@ L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se d
 
 ## Difficulté
 
-    Difficulté = 0,8 + 0,8 × semaine + 0,6 × contexte + 0,4 × entrée − 0,1 si contexte léger
+    Difficulté = 1 + 1 × semaine + 0,8 × contexte + 0,5 × entrée − 0,1 si contexte léger
 
 - semaine : part de la limite d'utilisation hebdomadaire déjà consommée (0 à 1)
 - contexte : remplissage de la fenêtre de contexte (0 à 1)
 - entrée : tokens envoyés à chaque requête, rapportés à 200 000 (0 à 1)
 - contexte léger : moins de 25 % de la fenêtre utilisée
 
-Le résultat est borné entre ×0,6 et ×2,5. Il est mesuré au début de chaque prompt et multiplie les PV et les attaques des monstres ainsi que les PV du dragon. Il réduit aussi la chance de trouver de l'équipement. Bien utiliser Claude (contexte léger, conversations courtes) rend donc le jeu plus facile.
+Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque prompt. Une session fraîche tourne autour de ×1 ; une semaine à moitié consommée avec un contexte chargé approche ×2.
+
+- **Plus dur** : les monstres ont plus de PV et frappent plus fort (chacun multiplié par la racine de la difficulté, si bien qu'une horde coûte en tout autant de PV en plus que la difficulté monte). Le dragon a 120 PV × difficulté, et ses trois premiers souffles retirent chacun 5 % des PV max × difficulté.
+- **Plus rentable** : l'or et l'XP de chaque rencontre et du dragon sont multipliés par la difficulté. Au-dessus de ×1, le butin est aussi plus rare (+50 % de chance par point).
+
+Les monstres grandissent aussi avec le niveau du mage : +20 % de PV et +50 % d'attaque par niveau, pour rester une menace même bien équipé.
 

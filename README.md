@@ -45,7 +45,7 @@ Ton héros se bat tout seul, avec des sorts écrits en lignes de code. À toi de
 
 ## Deux héros
 
-Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude Code. Pour changer, clique sur **Jouer Claude** (ou **Jouer le sorcier**) à côté du niveau.
+Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude Code. Pour changer, clique sur **Skin** à côté du niveau et choisis ton héros ; ton équipement le suit.
 
 <p align="center">
   <img src="docs/personnages.svg" alt="Le sorcier puis Claude, sans équipement puis avec les sets Compilateur, Lambda et Async" width="100%">
@@ -60,9 +60,9 @@ Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude 
 
 Ta progression est sauvegardée d'une session à l'autre.
 
-## Bien utiliser Claude rend le jeu plus facile
+## La difficulté suit ta façon d'utiliser Claude
 
-Les monstres sont plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. Des conversations courtes et un contexte léger rendent le jeu plus facile.
+Les monstres et le dragon sont plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés sont multipliés d'autant, et le butin est plus rare. Des conversations courtes et un contexte léger rendent le jeu plus sûr, une longue session le rend plus rentable.
 
 ## Sous le jeu
 

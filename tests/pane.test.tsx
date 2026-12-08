@@ -3,7 +3,35 @@ import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+
+/** What the helpers below need of a mounted pane, whatever its surface. */
+type Mounted = {
+  find: (q: { type?: string; key?: string }) => Promise<{ text: string; children: unknown[] } | undefined>
+  findAll: (q: { type?: string }) => Promise<{ key: string | undefined }[]>
+  press: (t: { key: string }) => Promise<unknown>
+}
+
+/** Every string a found element draws, its children's included. */
+function allText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (typeof node !== 'object' || node === null) return ''
+  const o = node as { text?: unknown; children?: unknown[] }
+  if (Array.isArray(o.children)) return o.children.map(allText).join(' ')
+  return typeof o.text === 'string' ? o.text : ''
+}
+
+/** A Button's key carries the state its press changes: presses the one whose key starts so. */
+async function pressStart(ui: Mounted, prefix: string): Promise<void> {
+  const b = (await ui.findAll({ type: 'Button' })).find(x => x.key?.startsWith(prefix))
+  expect(b?.key ?? `no button ${prefix}`).toMatch(new RegExp(`^${prefix}`))
+  await ui.press({ key: b?.key ?? prefix })
+}
+
+/** The number a stats book card shows. */
+async function statOf(ui: Mounted, key: string): Promise<number> {
+  return Number(/\d+/.exec(allText(await ui.find({ key })))?.[0] ?? -1)
+}
 
 const PANE = {
   plugin: 'vibe-sorcery',
@@ -108,7 +136,7 @@ test('HP carry over: a prompt only rests 20 %, a knock-out costs the dragon piec
   const max = heroMax(prog)
   expect(restHeal({ prog, heroHp: 10 })).toBe(Math.round(max * 0.2))
   expect(restHeal({ prog, heroHp: max - 3 })).toBe(3)
-  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
   expect(finalize(q, true, 0).loot.items).toEqual([])
   expect(finalize({ ...q, run: { ...q.run, ko: 0 } }, true, 0).loot.items.length).toBe(1)
   expect(readSave({ ...prog, hp: 42 })?.hp).toBe(42)
@@ -123,7 +151,7 @@ test('the stats book counts what Claude did, old saves start it at zero', () => 
   expect(readSave(old)).toEqual(old)
   // a prompt with 2 swarms, a chest, a shrine and a thought crystal, one potion found and one KO
   const run = { ...freshRun(4), events: 5, chests: 1, shrines: 1, thoughts: 1, kills: 6, gold: 12, potions: 1, ko: 1 }
-  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
   // while the prompt runs, the book already counts it
   const live = book(q)
   expect(live.live).toBe(true)
@@ -152,7 +180,7 @@ test('the stats book counts what Claude did, old saves start it at zero', () => 
 test('a swarm shares exactly the HP of one monster', () => {
   const prog = readSave(NEW) ?? NEW_SAVE
   for (let nonce = 0; nonce < 50; nonce++) {
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
     const ev = buildEvent(q, 'foe', 'Grep', 'Grep', 0, 1)
     expect(ev.foes.reduce((n, f) => n + f.max, 0)).toBe(ev.foeHp)
     expect(ev.kills).toBe(ev.foes.filter(f => f.dies >= 0).length)
@@ -183,68 +211,75 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /Bugs? \(Edit\)/ })).toBeTruthy()
 
   // the grimoire: code lines and chances only, no names or power
-  await ui.press({ key: 'tab-grimoire' })
+  await ui.press({ key: 'tab-grimoire-off' })
   expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Boucle ardente|puissance/i })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
   // put a spell to rest: it leaves the draw and the save keeps it
-  await ui.press({ key: 'toggle-etincelle' })
+  await ui.press({ key: 'toggle-etincelle-on' })
   expect(await ui.find({ type: 'Text', text: 'au repos' })).toBeTruthy()
 
-  // the inventory: a character sheet with the four slots, then every piece in a grid
-  await ui.press({ key: 'tab-inventaire' })
-  expect(await ui.find({ type: 'Text', text: /Corps : vide/ })).toBeTruthy()
+  // the inventory: a character sheet with the four slots, then every piece in a list
+  await ui.press({ key: 'tab-inventaire-off' })
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Corps vide')).toBe(true)
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
-  // the worn pieces are in the grid too, marked
-  expect(await ui.find({ type: 'Button', key: 'item-1' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '✓' })).toBeTruthy()
+  // the worn pieces are in the list too, marked
+  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /· porté/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
-  await ui.press({ key: 'slot-arme' })
+  // a slot's piece opens under the slots; the pressed button is a new one (Fermer), so the pane never scrolls back to it
+  await ui.press({ key: 'slot-arme-1-shut' })
   expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Button', key: 'unequip' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'unequip-1' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'slot-arme-1-shut' })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'slot-arme-1-open' })).toBeTruthy()
   // swap the hat for the crown: its spell joins the grimoire
-  await ui.press({ key: 'item-3' })
-  await ui.press({ key: 'equip' })
-  await ui.press({ key: 'tab-grimoire' })
+  await ui.press({ key: 'item-3-shut' })
+  await ui.press({ key: 'equip-3' })
+  await ui.press({ key: 'tab-grimoire-off' })
   expect(await ui.find({ type: 'Text', text: /case Bug/ })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
-  await ui.press({ key: 'tab-inventaire' })
-  await ui.press({ key: 'item-2' })
-  await ui.press({ key: 'sell' })
-  expect(await ui.find({ type: 'Button', key: 'item-2' })).toBeFalsy()
-  await ui.press({ key: 'slot-arme' })
-  await ui.press({ key: 'unequip' })
-  expect(await ui.find({ type: 'Text', text: /Arme : vide/ })).toBeTruthy()
+  await ui.press({ key: 'tab-inventaire-off' })
+  await ui.press({ key: 'item-2-shut' })
+  await ui.press({ key: 'sell-2' })
+  expect(await ui.find({ type: 'Button', key: 'item-2-shut' })).toBeFalsy()
+  await ui.press({ key: 'slot-arme-1-shut' })
+  await ui.press({ key: 'unequip-1' })
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Arme vide')).toBe(true)
   // the shop: 50 gold + 15 from the sold rare hat, a potion costs 25
-  await ui.press({ key: 'tab-boutique' })
+  await ui.press({ key: 'tab-boutique-off' })
   expect(await ui.find({ type: 'Text', text: /65 or à dépenser/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Commun 65 %/ })).toBeTruthy()
-  await ui.press({ key: 'buy-potion' })
+  expect(await ui.find({ type: 'Text', text: /Commun/ })).toBeTruthy()
+  await pressStart(ui, 'buy-potion-')
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
 
   // the encyclopedia holds the details: names, power, area, which piece gives what
-  await ui.press({ key: 'tab-encyclopedie' })
+  await ui.press({ key: 'tab-encyclopedie-off' })
   expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Puissance ×1,5 · poids 28 · touche 2 monstres/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Donné par : Bâton à accolades, Manteau non bloquant/ })).toBeTruthy()
-  await ui.press({ key: 'page-objets' })
+  await ui.press({ key: 'page-objets-off' })
   expect(await ui.find({ type: 'Text', text: /sort : Filtrage fatal/ })).toBeTruthy()
-  await ui.press({ key: 'page-raretes' })
+  await ui.press({ key: 'page-raretes-off' })
   expect(await ui.find({ type: 'Text', text: /Légendaire · 1,0 % · bonus ×2,6/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /2 pièces : \+20 PV max/ })).toBeTruthy()
-  await ui.press({ key: 'page-monstres' })
+  await ui.press({ key: 'page-monstres-off' })
   expect(await ui.find({ type: 'Text', text: 'Chauves-souris' })).toBeTruthy()
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Golem')).toBe(true)
-  await ui.press({ key: 'page-pv' })
+  await ui.press({ key: 'page-pv-off' })
   expect(await ui.find({ type: 'Text', text: /sous 30 %/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Kenney/ })).toBeTruthy()
 
   // the stats book: the shop counters are there at once
-  await ui.press({ key: 'tab-livre' })
+  await ui.press({ key: 'tab-livre-off' })
   expect(await ui.find({ type: 'Text', text: /actions de Claude = |= actions de Claude/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '🏪 25' })).toBeTruthy() // the potion bought
-  expect(await ui.find({ type: 'Text', text: '🪙 1' })).toBeTruthy() // the hat sold
+  expect(await statOf(ui, 'bk-spent')).toBe(25) // the potion bought
+  expect(await statOf(ui, 'bk-sold')).toBe(1) // the hat sold
+  // no emoji anywhere: every picture is a pixel icon
+  const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u
+  for (const t of await ui.findAll({ type: 'Text' })) expect(emoji.test(t.text)).toBe(false)
+  for (const b of await ui.findAll({ type: 'Button' })) expect(emoji.test(allText(b))).toBe(false)
   await ui.unmount()
 })
 
@@ -268,37 +303,44 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
 
   for (const surface of ['desktop', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    await ui.press({ key: 'tab-livre' })
+    await pressStart(ui, 'tab-livre-')
     // live, before the prompt ends: 3 actions = 2 swarms + 1 chest
-    expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: '⚔ 2' })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: '🎁 1' })).toBeTruthy()
-    expect(await ui.find({ type: 'Text', text: '💬 1' })).toBeTruthy()
+    expect(await statOf(ui, 'bk-actions')).toBe(3)
+    expect(await statOf(ui, 'bk-swarms')).toBe(2)
+    expect(await statOf(ui, 'bk-chests')).toBe(1)
+    expect(await statOf(ui, 'bk-prompts')).toBe(1)
     await ui.unmount()
   }
 
   await $.turn.complete({ turnId: 't1', answer: 'ok', durationMs: 1, isAborted: false, reason: 'answer' })
   for (let i = 0; i < 10; i++) await clock.advance(3000)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'tab-livre' })
+  await pressStart(ui, 'tab-livre-')
   // rolled into the save at the end of the prompt, counted once
-  expect(await ui.find({ type: 'Text', text: '⚡ 3' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: '🐉 1' })).toBeTruthy()
+  expect(await statOf(ui, 'bk-actions')).toBe(3)
+  expect(await statOf(ui, 'bk-bosses')).toBe(1)
   await ui.unmount()
 
   // every tab and encyclopedia page draws on desktop and on a phone
   for (const surface of ['desktop', 'mobile'] as const) {
     const m = await $.ui.mount({ ...PANE, surface })
     for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
-      await m.press({ key: `tab-${tab}` })
+      await pressStart(m, `tab-${tab}-`)
       expect(await m.find({ type: 'Text', text: /Niveau \d/ })).toBeTruthy()
     }
     for (const page of ['sorts', 'objets', 'raretes', 'monstres', 'pv']) {
-      await m.press({ key: `page-${page}` })
-      expect(await m.find({ type: 'Button', key: `page-${page}` })).toBeTruthy()
+      await pressStart(m, `page-${page}-`)
+      expect(await m.find({ type: 'Button', key: `page-${page}-on` })).toBeTruthy()
     }
-    // a phone shows the long lists with glyphs, not one picture each
-    if (surface === 'mobile') expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
+    // a phone leaves the small repeated icons out, not one picture each
+    if (surface === 'mobile') {
+      expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
+      await pressStart(m, 'tab-livre-')
+      expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
+      // the inventory keeps only the scene and the four slots
+      await pressStart(m, 'tab-inventaire-')
+      expect((await m.findAll({ type: 'Svg' })).length).toBe(5)
+    }
     await m.unmount()
   }
 })
@@ -438,7 +480,7 @@ test('a long text before tools was not the answer: the dragon leaves and the roa
   expect(h.seen[h.seen.length - 1]?.phase).toBe('walk')
 })
 
-test('switching to Claude persists through the save and the pane still draws', async ($, on) => {
+test('the Skin button opens the chooser; switching to Claude persists through the save', async ($, on) => {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -456,8 +498,16 @@ test('switching to Claude persists through the save and the pane still draws', a
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'hero-claude' })
-  expect(await ui.find({ type: 'Button', key: 'hero-sorcier' })).toBeTruthy()
+  // one Skin button; the chooser shows each skin, the one in play marked
+  expect(await ui.find({ type: 'Button', key: 'skin-pick-claude-sorcier' })).toBeFalsy()
+  await ui.press({ key: 'skin-shut' })
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Claude')).toBe(true)
+  expect(await ui.find({ type: 'Text', text: 'en jeu' })).toBeTruthy()
+  await ui.press({ key: 'skin-pick-claude-sorcier' })
+  // the pick closes the chooser
+  expect(await ui.find({ type: 'Button', key: 'skin-shut' })).toBeTruthy()
+  await ui.press({ key: 'skin-shut' })
+  expect(await ui.find({ type: 'Button', key: 'skin-pick-sorcier-claude' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Niv/ })).toBeTruthy()
   await ui.unmount()
 
@@ -471,7 +521,7 @@ test('switching to Claude persists through the save and the pane still draws', a
     { arme: 1, tete: 2, corps: 3, bijou: 0 },
   ]) {
     const prog = { ...(saved ?? NEW_SAVE), worn }
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
     expect(sceneAlt(q)).toMatch(/Claude marche/)
     const svg = sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1), at: 1500 })
     expect(svg.length).toBeLessThan(131072)
@@ -511,7 +561,7 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   expect(Math.round(stats(tank).armor * 100)).toBe(60)
   expect(stats(strong).area).toBe(1)
   expect(Math.round(potionHeal(strong) * 100)).toBe(80)
-  const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
   expect(restHeal(tired)).toBe(Math.round(heroMax(tired.prog) * 0.5))
 
   // a level gained at the end of a prompt adds a choice
@@ -535,12 +585,33 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const first = perkOffer(readSave(waiting) ?? NEW_SAVE)
-  for (const x of first) expect(await ui.find({ type: 'Button', key: `perk-${x.id}` })).toBeTruthy()
+  for (const x of first) expect(await ui.find({ type: 'Button', key: `perk-${x.id}-3-2` })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /1 parmi 3/ })).toBeTruthy()
-  await ui.press({ key: `perk-${first[0]?.id}` })
+  await ui.press({ key: `perk-${first[0]?.id}-3-2` })
   const saved = readSave(kept.get('save'))
   expect(saved?.pending).toBe(1)
   expect(saved?.perks[first[0]?.id ?? '']).toBe(1)
   expect(readSave(saved)).toEqual(saved)
   await ui.unmount()
+})
+
+test('the difficulty starts at ×1, and a harder prompt pays more', () => {
+  expect(difficulty({ week: 0, context: 30, tokens: 0 }).mult).toBe(1.24)
+  expect(difficulty({ week: 0, context: 10, tokens: 0 }).mult).toBe(0.98)
+  expect(difficulty({ week: 100, context: 100, tokens: 400_000 }).mult).toBe(3)
+  const prog = readSave(NEW) ?? NEW_SAVE
+  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const hard: Quest = { ...q, diff: { ...NEUTRAL, mult: 2 } }
+  // the same chest and the same win: twice the difficulty, twice the gold and XP
+  expect(buildEvent(hard, 'chest', 'Read', 'Read', 0, 1).gold).toBe(2 * buildEvent(q, 'chest', 'Read', 'Read', 0, 1).gold)
+  expect(finalize(hard, true, 0).loot.xp).toBe(2 * finalize(q, true, 0).loot.xp)
+  // and the monsters hit harder, the shrine heals a share of max HP
+  let soft = 0
+  let tough = 0
+  for (let n = 0; n < 40; n++) {
+    soft += buildEvent({ ...q, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
+    tough += buildEvent({ ...hard, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
+  }
+  expect(tough).toBeGreaterThan(soft * 1.5)
+  expect(-buildEvent(q, 'shrine', 'update_plan', 'x', 0, 1).hurt).toBe(Math.round(heroMax(prog) * 0.1))
 })
