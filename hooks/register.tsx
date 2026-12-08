@@ -814,20 +814,23 @@ export const register: Register = on => {
         const r = it ? rarityOf(it.rarity) : undefined
         const open = it !== undefined && q.pick === -it.uid
         return (
-          <Box key={`cell-${s}`} flexDirection="column" alignItems="center" gap="xs" minWidth={72} flexGrow={1} flexShrink={1} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="xs" paddingY="xs">
-            <Text size="footnote" dimColor>
-              {slotName(s).toUpperCase()}
-            </Text>
-            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : `${slotName(s)} vide`, 36)}
-            {it ? (
-              <Button key={`slot-${s}-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(-it.uid)}>
-                {open ? 'Fermer' : 'Voir'}
-              </Button>
-            ) : (
-              <Text size="footnote" dimColor>
-                vide
+          // width 0 + flexGrow: the two tiles of a row share it equally, whatever the pane's width
+          <Box key={`cell-${s}`} flexDirection="row" alignItems="center" gap="sm" width={0} flexGrow={1} flexShrink={1} minWidth={0} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="sm" paddingY="xs">
+            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : `${slotName(s)} vide`, 32)}
+            <Box flexDirection="column" alignItems="flex-start" gap="xs" flexGrow={1} flexShrink={1} minWidth={0}>
+              <Text size="footnote" dimColor wrap="truncate-end">
+                {slotName(s).toUpperCase()}
               </Text>
-            )}
+              {it ? (
+                <Button key={`slot-${s}-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(-it.uid)}>
+                  {open ? 'Fermer' : 'Voir'}
+                </Button>
+              ) : (
+                <Text size="footnote" dimColor>
+                  vide
+                </Text>
+              )}
+            </Box>
           </Box>
         )
       }
@@ -852,11 +855,16 @@ export const register: Register = on => {
             )}
           </Box>
           {heading('ÉQUIPEMENT PORTÉ')}
-          <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {slot('tete')}
-            {slot('bijou')}
-            {slot('corps')}
-            {slot('arme')}
+          {/* two rows of two compact tiles: they never wrap nor overflow a narrow pane */}
+          <Box flexDirection="column" gap="sm">
+            <Box flexDirection="row" gap="sm">
+              {slot('tete')}
+              {slot('bijou')}
+            </Box>
+            <Box flexDirection="row" gap="sm">
+              {slot('corps')}
+              {slot('arme')}
+            </Box>
           </Box>
           {picked && q.pick < 0 && detail(picked)}
           {heading('BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS')}
@@ -901,11 +909,14 @@ export const register: Register = on => {
                         {worn ? ' · porté' : ''}
                       </Text>
                     </Box>
-                    <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
-                      {open ? 'Fermer' : 'Voir'}
-                    </Button>
+                    {/* a worn piece opens from its slot above: no second button for it here */}
+                    {!worn && (
+                      <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
+                        {open ? 'Fermer' : 'Voir'}
+                      </Button>
+                    )}
                   </Box>
-                  {open && detail(it)}
+                  {open && !worn && detail(it)}
                 </Box>
               )
             })

@@ -1,5 +1,9 @@
 # Notes de version
 
+## 1.2.1
+
+- **Inventaire** : l'équipement porté tient en deux lignes de deux cases compactes, qui ne débordent plus d'un panneau étroit. Dans la liste, les pièces portées n'ont plus de bouton « Voir » : elles s'ouvrent depuis leur case.
+
 ## 1.2.0
 
 Pour l'avoir : `/plugin`, mets à jour Vibe Sorcery, puis `/reload-plugins`. Ta sauvegarde est gardée.

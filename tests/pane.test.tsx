@@ -240,8 +240,10 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'tab-inventaire-off' })
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Corps vide')).toBe(true)
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
-  // the worn pieces are in the list too, marked
-  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeTruthy()
+  // the worn pieces are in the list too, marked, without a button: they open from their slot
+  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'item-2-shut' })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'item-3-shut' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /· porté/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
   // a slot's piece opens under the slots; the pressed button is a new one (Fermer), so the pane never scrolls back to it
