@@ -240,18 +240,17 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'tab-inventaire-off' })
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Corps vide')).toBe(true)
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
-  // the worn pieces are in the list too, marked, without a button: they open from their slot
-  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeFalsy()
-  expect(await ui.find({ type: 'Button', key: 'item-2-shut' })).toBeFalsy()
-  expect(await ui.find({ type: 'Button', key: 'item-3-shut' })).toBeTruthy()
+  // the worn slots have no button; every piece opens from the list, worn ones marked
+  expect((await ui.findAll({ type: 'Button' })).some(b => String(b.key).startsWith('slot-'))).toBe(false)
+  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /· porté/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
   // a slot's piece opens under the slots; the pressed button is a new one (Fermer), so the pane never scrolls back to it
-  await ui.press({ key: 'slot-arme-1-shut' })
+  await ui.press({ key: 'item-1-shut' })
   expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
   expect(await ui.find({ type: 'Button', key: 'unequip-1' })).toBeTruthy()
-  expect(await ui.find({ type: 'Button', key: 'slot-arme-1-shut' })).toBeFalsy()
-  expect(await ui.find({ type: 'Button', key: 'slot-arme-1-open' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'item-1-open' })).toBeTruthy()
   // swap the hat for the crown: its spell joins the grimoire
   await ui.press({ key: 'item-3-shut' })
   await ui.press({ key: 'equip-3' })
@@ -262,7 +261,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'item-2-shut' })
   await ui.press({ key: 'sell-2' })
   expect(await ui.find({ type: 'Button', key: 'item-2-shut' })).toBeFalsy()
-  await ui.press({ key: 'slot-arme-1-shut' })
+  await ui.press({ key: 'item-1-shut' })
   await ui.press({ key: 'unequip-1' })
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Arme vide')).toBe(true)
   // the shop: 50 gold + 15 from the sold rare hat, a potion costs 25
@@ -650,8 +649,9 @@ test('two sessions open: the gear chosen in one is kept, the other never puts th
   // its pane shows the hat worn, and a change made here builds on it
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   await ui.press({ key: 'tab-inventaire-off' })
-  expect(await ui.find({ type: 'Button', key: 'slot-tete-2-shut' })).toBeTruthy()
-  await ui.press({ key: 'slot-arme-1-shut' })
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Tête vide')).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /· porté/ })).toBeTruthy()
+  await ui.press({ key: 'item-1-shut' })
   await ui.press({ key: 'unequip-1' })
   const last = readSave(kept.get('save'))
   expect(last?.worn).toEqual({ arme: 0, tete: 2, corps: 0, bijou: 0 })

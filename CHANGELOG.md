@@ -1,8 +1,8 @@
 # Notes de version
 
-## 1.2.1
+## 1.2.2
 
-- **Inventaire** : l'équipement porté tient en deux lignes de deux cases compactes, qui ne débordent plus d'un panneau étroit. Dans la liste, les pièces portées n'ont plus de bouton « Voir » : elles s'ouvrent depuis leur case.
+- **Inventaire** : l'équipement porté tient en deux lignes de deux cases compactes, qui ne débordent plus d'un panneau étroit. Chaque case montre le nom de la pièce portée, sans bouton : toutes les pièces s'ouvrent depuis la liste.
 
 ## 1.2.0
 

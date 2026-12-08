@@ -753,7 +753,7 @@ export const register: Register = on => {
     } else if (q.tab === 'inventaire') {
       const st = stats(p)
       const sets = setCounts(p)
-      // a piece opened from its slot is kept negative, from the list positive: its detail opens right under what was pressed
+      // the piece opened in the list: its detail opens right under its row
       const picked = p.bag.find(x => x.uid === Math.abs(q.pick))
       const pickedBase = picked ? baseById(picked.base) : undefined
       const pickedWorn = picked ? isWorn(p, picked.uid) : false
@@ -812,7 +812,6 @@ export const register: Register = on => {
       const slot = (s: Slot) => {
         const it = p.bag.find(x => x.uid === p.worn[s])
         const r = it ? rarityOf(it.rarity) : undefined
-        const open = it !== undefined && q.pick === -it.uid
         return (
           // width 0 + flexGrow: the two tiles of a row share it equally, whatever the pane's width
           <Box key={`cell-${s}`} flexDirection="row" alignItems="center" gap="sm" width={0} flexGrow={1} flexShrink={1} minWidth={0} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="sm" paddingY="xs">
@@ -821,15 +820,10 @@ export const register: Register = on => {
               <Text size="footnote" dimColor wrap="truncate-end">
                 {slotName(s).toUpperCase()}
               </Text>
-              {it ? (
-                <Button key={`slot-${s}-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(-it.uid)}>
-                  {open ? 'Fermer' : 'Voir'}
-                </Button>
-              ) : (
-                <Text size="footnote" dimColor>
-                  vide
-                </Text>
-              )}
+              {/* no button here: every piece, worn or not, opens from the list below */}
+              <Text size="footnote" color={r?.color} dimColor={!it} wrap="truncate-end">
+                {it ? itemName(it) : 'vide'}
+              </Text>
             </Box>
           </Box>
         )
@@ -866,7 +860,6 @@ export const register: Register = on => {
               {slot('arme')}
             </Box>
           </Box>
-          {picked && q.pick < 0 && detail(picked)}
           {heading('BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS')}
           {chips('bonus', [
             chip('b-dmg', 'sword', `+${pct(st.dmg)} % dégâts`),
@@ -909,14 +902,11 @@ export const register: Register = on => {
                         {worn ? ' · porté' : ''}
                       </Text>
                     </Box>
-                    {/* a worn piece opens from its slot above: no second button for it here */}
-                    {!worn && (
-                      <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
-                        {open ? 'Fermer' : 'Voir'}
-                      </Button>
-                    )}
+                    <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
+                      {open ? 'Fermer' : 'Voir'}
+                    </Button>
                   </Box>
-                  {open && !worn && detail(it)}
+                  {open && detail(it)}
                 </Box>
               )
             })
