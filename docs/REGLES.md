@@ -59,7 +59,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
 - **Inventaire** : les quatre emplacements portés (tête, bijou, corps, arme), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en liste (les pièces portées sont marquées « porté »). « Voir » ouvre la fiche d'une pièce juste en dessous, pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
-- **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Un sort peut être mis au repos pour ne plus sortir (au moins un reste toujours actif).
+- **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Tous les sorts débloqués sont dans le tirage : pour changer de sorts, on change d'équipement.
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
@@ -104,7 +104,7 @@ Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun),
 | Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
 | Point fixe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
 
-Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, sorts au repos, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
+Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
 
 ## Boutique et forge
 

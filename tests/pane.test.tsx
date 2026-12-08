@@ -3,7 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
@@ -48,7 +48,7 @@ const PANE = {
 } as const
 
 // A v1 save (one id per piece): it must carry over as worn rare pieces.
-const OLD_SAVE = { level: 2, xp: 10, gold: 50, potions: 2, gear: ['baton', 'chapeau', 'couronne'], prompts: 3, kills: 9, bosses: 3, pity: 0, off: [] }
+const OLD_SAVE = { level: 2, xp: 10, gold: 50, potions: 2, gear: ['baton', 'chapeau', 'couronne'], prompts: 3, kills: 9, bosses: 3, pity: 0, off: ['pew'] }
 
 // A v2 save: a worn staff, a spare hat and a spare common coat.
 const NEW = {
@@ -62,6 +62,21 @@ const NEW = {
   ],
   worn: { arme: 1, tete: 0, corps: 0, bijou: 0 },
   uid: 4,
+}
+
+/** A store in memory, as every open session shares it (JSON in, JSON out); `other` writes as another session would. */
+function memStore(on: Parameters<TestBody>[1], save: unknown) {
+  const kept = new Map<string, string>([['save', JSON.stringify(save)]])
+  const out = (key: string) => {
+    const s = kept.get(key)
+    return s === undefined ? undefined : (JSON.parse(s) as unknown)
+  }
+  on('store.get', (_, e) => ({ value: out(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, JSON.stringify(e.value))
+    return { value: undefined }
+  })
+  return { get: out, other: (key: string, value: unknown) => void kept.set(key, JSON.stringify(value)) }
 }
 
 test('a v1 save carries over and reading a save twice changes nothing', () => {
@@ -89,11 +104,12 @@ test('found items go to the bag, a full bag sells them, worn pieces are never so
   expect(sell(prog, [1, 3]).prog.bag.map(x => x.uid)).toEqual([1, 2]) // the worn staff stays
 })
 
-test('taking off a piece never leaves the grimoire showing a draw it does not make', () => {
-  const prog = { ...(readSave(NEW) ?? NEW_SAVE), off: ['etincelle', 'pew'] }
+test('every spell owned is in the draw: the resting spells of an old save come back', () => {
+  const prog = readSave({ ...NEW, off: ['etincelle', 'pew'] }) ?? NEW_SAVE
+  expect('off' in prog).toBe(false)
+  expect(spellPool(prog).map(x => x.spell.id).sort()).toEqual(ownedSpells(prog).map(s => s.id).sort())
   const bare = unequip(prog, 1)
-  expect(bare.off).toEqual([])
-  expect(spellPool(bare).every(x => !bare.off.includes(x.spell.id))).toBe(true)
+  expect(spellPool(bare).reduce((n, x) => n + x.chance, 0)).toBeGreaterThanOrEqual(99)
 })
 
 test('the shop takes gold, never more than there is, and the stall holds until bought or refreshed', () => {
@@ -216,9 +232,9 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Boucle ardente|puissance/i })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
-  // put a spell to rest: it leaves the draw and the save keeps it
-  await ui.press({ key: 'toggle-etincelle-on' })
-  expect(await ui.find({ type: 'Text', text: 'au repos' })).toBeTruthy()
+  // no spell can be put to rest any more
+  expect((await ui.findAll({ type: 'Button' })).some(b => String(b.key).startsWith('toggle-'))).toBe(false)
+  expect(await ui.find({ type: 'Text', text: 'au repos' })).toBeFalsy()
 
   // the inventory: a character sheet with the four slots, then every piece in a list
   await ui.press({ key: 'tab-inventaire-off' })
@@ -486,12 +502,7 @@ test('the Skin button opens the chooser; switching to Claude persists through th
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   mock.clock(on, { now: 1_000_000 })
   // a store in memory that keeps what the mod writes
-  const kept = new Map<string, unknown>([['save', NEW]])
-  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
-  on('store.set', (_, e) => {
-    kept.set(e.key, e.value)
-    return { value: undefined }
-  })
+  const kept = memStore(on, NEW)
   // old saves have no character: the sorcerer
   expect(readSave(NEW)?.hero).toBe('sorcier')
   expect(readSave({ ...NEW, hero: 'gobelin' })?.hero).toBe('sorcier')
@@ -576,12 +587,7 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   mock.clock(on, { now: 1_000_000 })
   const waiting = { ...NEW, pending: 2 }
-  const kept = new Map<string, unknown>([['save', waiting]])
-  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
-  on('store.set', (_, e) => {
-    kept.set(e.key, e.value)
-    return { value: undefined }
-  })
+  const kept = memStore(on, waiting)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   const first = perkOffer(readSave(waiting) ?? NEW_SAVE)
@@ -618,4 +624,34 @@ test('the difficulty starts at ×1, a harder prompt hits much harder and pays mo
   for (let n = 0; n < 40; n++) casts += buildEvent({ ...q, nonce: n, prog: NEW_SAVE }, 'foe', 'Bash', 'Bash', 0, 1).casts.length
   expect(casts / 40).toBeGreaterThanOrEqual(2.5)
   expect(-buildEvent(q, 'shrine', 'update_plan', 'x', 0, 1).hurt).toBe(Math.round(heroMax(prog) * 0.1))
+})
+
+test('two sessions open: the gear chosen in one is kept, the other never puts the old gear back', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('tool.call', () => ({ result: {} }))
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const kept = memStore(on, NEW)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  // meanwhile, another session puts the epic hat on and spends gold
+  kept.other('save', { ...NEW, worn: { ...NEW.worn, tete: 2 }, gold: 7, hp: -1 })
+
+  // this session fights: its save starts from the other's, the hat stays on
+  await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  const after = readSave(kept.get('save'))
+  expect(after?.worn.tete).toBe(2)
+  expect(after?.gold).toBeGreaterThanOrEqual(7)
+
+  // its pane shows the hat worn, and a change made here builds on it
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-inventaire-off' })
+  expect(await ui.find({ type: 'Button', key: 'slot-tete-2-shut' })).toBeTruthy()
+  await ui.press({ key: 'slot-arme-1-shut' })
+  await ui.press({ key: 'unequip-1' })
+  const last = readSave(kept.get('save'))
+  expect(last?.worn).toEqual({ arme: 0, tete: 2, corps: 0, bijou: 0 })
+  await ui.unmount()
 })

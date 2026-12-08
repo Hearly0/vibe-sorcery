@@ -223,19 +223,17 @@ export function looks(p: Pick<Progress, 'bag' | 'worn'>): string[] {
 
 // ── Spells from equipment ────────────────────────────────────────────────────
 
-type Gear = Pick<Progress, 'bag' | 'worn' | 'off'>
+type Gear = Pick<Progress, 'bag' | 'worn'>
 
-/** The spells the hero can cast: the two starters and one per worn piece (resting ones included). */
+/** The spells the hero can cast: the two starters and one per worn piece. */
 export function ownedSpells(p: Pick<Progress, 'bag' | 'worn'>): Spell[] {
   const ids = new Set(wornItems(p).map(it => baseById(it.base)?.spell ?? ''))
   return SPELLS.filter(s => s.starter || ids.has(s.id))
 }
 
-/** The spells in the draw, each with its % chance; resting spells are left out (at least one stays). */
+/** The spells in the draw, each with its % chance: every spell owned. */
 export function spellPool(p: Gear): { spell: Spell; chance: number }[] {
-  const owned = ownedSpells(p)
-  const awake = owned.filter(s => !p.off.includes(s.id))
-  const pool = awake.length > 0 ? awake : owned
+  const pool = ownedSpells(p)
   const twice = stats(p).rareTwice
   const w = (s: Spell) => (twice && s.weight <= 15 ? s.weight * 2 : s.weight)
   const total = pool.reduce((n, s) => n + w(s), 0)
@@ -313,23 +311,17 @@ export function addItem(p: Progress, it: Item): { prog: Progress; kept: boolean;
   return { prog: { ...p, bag: [...p.bag, item], worn, uid: p.uid + 1 }, kept: true, gold: 0 }
 }
 
-/** After an equipment change: if every spell left is resting, wake them all, so the grimoire shows what is drawn. */
-function wake(p: Progress): Progress {
-  const owned = ownedSpells(p)
-  return owned.some(s => !p.off.includes(s.id)) ? p : { ...p, off: p.off.filter(id => !owned.some(s => s.id === id)) }
-}
-
 export function equip(p: Progress, uid: number): Progress {
   const it = p.bag.find(x => x.uid === uid)
   const b = it && baseById(it.base)
   if (!b) return p
-  return wake({ ...p, worn: { ...p.worn, [b.slot]: uid } })
+  return { ...p, worn: { ...p.worn, [b.slot]: uid } }
 }
 
 export function unequip(p: Progress, uid: number): Progress {
   const worn = { ...p.worn }
   for (const s of SLOTS) if (worn[s.id] === uid) worn[s.id] = 0
-  return wake({ ...p, worn })
+  return { ...p, worn }
 }
 
 /** Sells pieces that are not worn. */
@@ -735,7 +727,7 @@ export function book(q: Pick<Quest, 'prog' | 'run'>): Book {
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
 const NO_COUNT: Counters = { since: 0, actions: 0, swarms: 0, chests: 0, shrines: 0, thoughts: 0, gold: 0, spent: 0, ko: 0, retreats: 0, items: 0, sold: 0, forged: 0, potBase: 0, potFound: 0, potBought: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, off: [], shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 }, perks: {}, pending: 0 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 }, perks: {}, pending: 0 }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -795,7 +787,6 @@ export function readSave(v: unknown): Progress | undefined {
     kills: num('kills', 0),
     bosses: num('bosses', 0),
     pity: num('pity', 0),
-    off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === 'string' && SPELLS.some(sp => sp.id === x)) : [],
     shop: readShop(o.shop),
     hp: Math.round(num('hp', -1)),
     hero: o.hero === 'claude' ? 'claude' : 'sorcier',

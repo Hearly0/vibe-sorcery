@@ -72,7 +72,7 @@ Des onglets pour suivre la partie : le combat en cours, le butin du dernier prom
 
 Le panneau dessiné s'affiche dans l'app de bureau Claude, sur mobile et dans VS Code. Dans un terminal, le panneau montre une version texte.
 
-Les règles détaillées, avec tous les chiffres, sont dans [docs/REGLES.md](docs/REGLES.md).
+Les règles détaillées, avec tous les chiffres, sont dans [docs/REGLES.md](docs/REGLES.md). Ce qui change à chaque version est dans les [notes de version](CHANGELOG.md).
 
 ## Licence
 

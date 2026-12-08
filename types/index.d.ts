@@ -129,8 +129,6 @@ export type Progress = {
   bosses: number
   /** Prompts since the last equipment drop at the end of a prompt (guarantees one every 3). */
   pity: number
-  /** Spells the player put to rest in the grimoire (left out of the draw). */
-  off: string[]
   shop: Shop
   /** The hero's HP when saved (-1 = full): they no longer refill by themselves between prompts. */
   hp: number

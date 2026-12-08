@@ -116,10 +116,36 @@ const INITIAL: Quest = {
 // Change the tag when Quest's fields change: it declines what an older version stored.
 const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-9' })
 
-/** Saves the progress with the hero's current HP. */
+// ── One hero for every open session ──────────────────────────────────────────
+// The save is shared by every session, but each session holds its own copy of the progress.
+// Before any change, a session takes what another one saved since (the gear chosen there,
+// its gold, its level): a session left open in the background can no longer put back the
+// old equipment when it saves.
+
+/** The save as this session last read or wrote it (JSON text; undefined: none yet). */
+let seen: string | undefined
+
+/** Takes the save another session wrote since this one last read or wrote it. */
+async function sync($: EngineInterface): Promise<void> {
+  const value = await $.store.get(SAVE_KEY)
+  const text = JSON.stringify(value ?? null)
+  if (text === seen) return
+  seen = text
+  const stored = readSave(value)
+  if (!stored) return
+  await update($, quest, q => ({
+    ...q,
+    prog: stored,
+    heroHp: stored.hp > 0 ? Math.min(stored.hp, heroMax(stored)) : heroMax(stored),
+  }))
+}
+
+/** Saves the progress with the hero's current HP (every change runs `sync` first). */
 async function save($: EngineInterface): Promise<void> {
   const q = await read($, quest)
-  await $.store.set(SAVE_KEY, { ...q.prog, hp: q.heroHp })
+  const data = { ...q.prog, hp: q.heroHp }
+  await $.store.set(SAVE_KEY, data)
+  seen = JSON.stringify(data)
 }
 
 // ── The animation queue: each action plays at least its own duration ─────────
@@ -183,6 +209,7 @@ function arm($: EngineInterface, ms: number): void {
 }
 
 async function apply($: EngineInterface, a: Action, now: number): Promise<number> {
+  await sync($)
   switch (a.kind) {
     case 'start': {
       // A new prompt: same map, same hero, new fight. Nothing is reset.
@@ -359,6 +386,7 @@ async function duelTick($: EngineInterface, gen: number): Promise<void> {
   const now = await $.clock.now()
   let up = false
   let breathed = false
+  await sync($)
   await update($, quest, q => {
     if (q.phase !== 'boss' || !q.boss) return q
     up = true
@@ -392,7 +420,9 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'sorcery', description: 'Ouvre le panneau de Vibe Sorcery et affiche la progression du mage' })
     // Load the save; a reload keeps the scene but never a fight whose queue was lost.
-    const stored = readSave(await $.store.get(SAVE_KEY))
+    const raw = await $.store.get(SAVE_KEY)
+    seen = JSON.stringify(raw ?? null)
+    const stored = readSave(raw)
     const now = await $.clock.now()
     await update($, quest, q => {
       const prog = stored && stored.prompts >= q.prog.prompts ? stored : q.prog
@@ -546,6 +576,7 @@ export const register: Register = on => {
     const diffColor = d.mult < 1.2 ? 'green' : d.mult < 1.8 ? 'yellow' : 'red'
     const setTab = (tab: Tab) => () => update($, quest, x => ({ ...x, tab }))
     const keep = async (fn: (x: Quest) => Quest) => {
+      await sync($)
       await update($, quest, fn)
       await save($)
     }
@@ -879,18 +910,32 @@ export const register: Register = on => {
               )
             })
           )}
-          {commons.length > 1 &&
-            iconButton(`sell-commons-${commons.length}`, 'coin', `Vendre les ${commons.length} objets communs non portés (+${commons.length * rarityOf('commun').price} or)`, () =>
-              keep(x => {
-                const r = sell(
-                  x.prog,
-                  x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
-                )
-                return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `Objets communs vendus · +${r.gold} or`, 'coin') }
-              }),
-              undefined,
-              true,
-            )}
+          {commons.length > 1 && (
+            // a short button, the explanation beside it wraps: nothing overflows a narrow pane
+            <Box key="sell-commons-row" flexDirection="row" flexWrap="wrap" columnGap="sm" rowGap="xs" alignItems="center">
+              {ic('coin')}
+              <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+                <Text size="footnote" dimColor>
+                  {commons.length} objets communs non portés
+                </Text>
+              </Box>
+              <Button
+                key={`sell-commons-${commons.length}`}
+                dimColor
+                onPress={() =>
+                  keep(x => {
+                    const r = sell(
+                      x.prog,
+                      x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
+                    )
+                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `Objets communs vendus · +${r.gold} or`, 'coin') }
+                  })
+                }
+              >
+                {`Tout vendre (+${commons.length * rarityOf('commun').price} or)`}
+              </Button>
+            </Box>
+          )}
         </Box>
       )
     } else if (q.tab === 'boutique') {
@@ -954,36 +999,21 @@ export const register: Register = on => {
       body = (
         <Box flexDirection="column" gap="sm">
           <Text size="footnote" dimColor>
-            Chaque coup tire un sort selon ces chances. Mets un sort au repos pour qu’il ne sorte plus.
+            Chaque coup tire un sort selon ces chances. Pour en changer, change d’équipement.
           </Text>
           {owned.map(sp => {
-            const resting = p.off.includes(sp.id)
             const chance = pool.find(x => x.spell.id === sp.id)?.chance ?? 0
             return (
               <Box key={`sp-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
                 {icon(spellIcon(sp.id), 'sort', 28)}
                 <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-                  <Text mono dimColor={resting} wrap="truncate-end">
+                  <Text mono wrap="truncate-end">
                     {sp.code}
                   </Text>
-                  <Text weight="semibold" color={resting ? undefined : 'cyan'} dimColor={resting}>
-                    {resting ? 'au repos' : `${chance} % de chance`}
+                  <Text weight="semibold" color="cyan">
+                    {`${chance} % de chance`}
                   </Text>
                 </Box>
-                <Button
-                  key={`toggle-${sp.id}-${resting ? 'off' : 'on'}`}
-                  dimColor={!resting}
-                  onPress={() =>
-                    keep(x => {
-                      const off = x.prog.off.includes(sp.id) ? x.prog.off.filter(o => o !== sp.id) : [...x.prog.off, sp.id]
-                      const awake = ownedSpells(x.prog).filter(o => !off.includes(o.id))
-                      if (awake.length === 0) return x
-                      return { ...x, prog: { ...x.prog, off } }
-                    })
-                  }
-                >
-                  {resting ? 'Réveiller' : 'Au repos'}
-                </Button>
               </Box>
             )
           })}
@@ -1230,30 +1260,33 @@ export const register: Register = on => {
             ])}
           </Box>
           {q.skins && (
-            <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">
-              <Text weight="bold" color="cyan">
-                Skin : {skin?.label} · ton équipement suit sur chaque skin
+            <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="cyan" paddingX="sm" paddingY="xs">
+              <Text size="footnote" dimColor>
+                Skin : {skin?.label} · l’équipement suit sur chaque skin
               </Text>
-              <Box flexDirection="row" flexWrap="wrap" gap="sm">
-                {SKINS.map(s => {
-                  const playing = s.id === p.hero
-                  return (
-                    <Box key={`skin-card-${s.id}`} flexDirection="column" alignItems="center" gap="xs" minWidth={96} flexGrow={1} flexShrink={1} borderStyle="round" borderColor={playing ? 'cyan' : 'gray'} borderDimColor={!playing} paddingX="xs" paddingY="xs">
-                      <Svg source={heroPortraitSvg(s.id, gear, 2)} alt={s.label} height={64} />
-                      <Text weight="semibold">{s.label}</Text>
-                      {playing ? (
-                        <Text size="footnote" color="cyan">
-                          en jeu
-                        </Text>
-                      ) : (
-                        <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, skins: false, prog: { ...x.prog, hero: s.id } }))}>
-                          Jouer {s.label === 'Le sorcier' ? 'le sorcier' : s.label}
-                        </Button>
-                      )}
+              {/* one compact row per skin, like the bag: a small portrait, the name, one short button */}
+              {SKINS.map(s => {
+                const playing = s.id === p.hero
+                return (
+                  <Box key={`skin-row-${s.id}`} flexDirection="row" gap="sm" alignItems="center">
+                    <Svg source={heroPortraitSvg(s.id, gear, 2)} alt={s.label} height={36} />
+                    <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+                      <Text weight="semibold" color={playing ? 'cyan' : undefined} wrap="truncate-end">
+                        {s.label}
+                      </Text>
                     </Box>
-                  )
-                })}
-              </Box>
+                    {playing ? (
+                      <Text size="footnote" color="cyan">
+                        en jeu
+                      </Text>
+                    ) : (
+                      <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, skins: false, prog: { ...x.prog, hero: s.id } }))}>
+                        Jouer
+                      </Button>
+                    )}
+                  </Box>
+                )
+              })}
             </Box>
           )}
           <Progress label="PV" value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />

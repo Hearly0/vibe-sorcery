@@ -772,7 +772,7 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes win{0%{opacity:0}6%,94%{opacity:1}100%{opacity:0}}
 @keyframes stay{0%{opacity:0}10%,100%{opacity:1}}
 @keyframes reveal{from{transform:scaleX(1)}to{transform:scaleX(0)}}
-@keyframes shot{0%{transform:translate(0,0) scale(.4);opacity:0}12%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:1}}
+@keyframes shot{0%{transform:translate(0,0) scale(.4);opacity:0}12%{opacity:1}85%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
 @keyframes zap{0%,100%{opacity:0}10%,30%{opacity:1}20%{opacity:.3}}
 @keyframes beam{0%{transform:scaleX(0);opacity:1}40%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 @keyframes ring{0%{transform:scale(.1);opacity:1}100%{transform:scale(2.4);opacity:0}}
