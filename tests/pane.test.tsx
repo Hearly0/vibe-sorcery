@@ -3,12 +3,13 @@ import type { TestBody } from 'claude-code/testing'
 
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
+import { langOfLocale, setLang } from '../hooks/i18n'
 import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
   find: (q: { type?: string; key?: string }) => Promise<{ text: string; children: unknown[] } | undefined>
-  findAll: (q: { type?: string }) => Promise<{ key: string | undefined }[]>
+  findAll: (q: { type?: string }) => Promise<{ key: string | undefined; text: string; props: Record<string, unknown> }[]>
   press: (t: { key: string }) => Promise<unknown>
 }
 
@@ -17,7 +18,8 @@ function allText(node: unknown): string {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
   if (typeof node !== 'object' || node === null) return ''
   const o = node as { text?: unknown; children?: unknown[] }
-  if (Array.isArray(o.children)) return o.children.map(allText).join(' ')
+  // a Button carries its words in `text`, with no children
+  if (Array.isArray(o.children) && o.children.length > 0) return o.children.map(allText).join(' ')
   return typeof o.text === 'string' ? o.text : ''
 }
 
@@ -63,6 +65,9 @@ const NEW = {
   worn: { arme: 1, tete: 0, corps: 0, bijou: 0 },
   uid: 4,
 }
+
+// The tests below were written in French: the game draws in French for them (the English test sets its own).
+setLang('fr')
 
 /** A store in memory, as every open session shares it (JSON in, JSON out); `other` writes as another session would. */
 function memStore(on: Parameters<TestBody>[1], save: unknown) {
@@ -208,6 +213,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
   on('tool.call', () => ({ result: {} }))
   const clock = mock.clock(on, { now: 1_000_000 })
   mock.store(on, { save: OLD_SAVE })
@@ -304,6 +310,7 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
   on('tool.call', () => ({ result: {} }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
@@ -368,15 +375,16 @@ type Hooks = Parameters<TestBody>
 type Harness = { $: Hooks[0]; clock: ReturnType<typeof mock.clock>; seen: Seen[]; look: () => Promise<void>; step: (n: number, chunks: Chunk[], gapMs: number) => Promise<void>; script: (s: { chunks: Chunk[]; gap: number }) => void }
 
 /** A session in a test: the engine beneath, a clock, and what the scene shows sampled at will. */
-async function harness($: Hooks[0], on: Hooks[1]): Promise<Harness> {
+async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = { LANG: 'fr_FR.UTF-8' }, save: unknown = NEW): Promise<Harness> {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, env)
   on('tool.call', () => ({ result: {} }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const clock = mock.clock(on, { now: 2_000_000 })
-  mock.store(on, { save: NEW })
+  mock.store(on, { save })
   // each step streams the chunks the test hands it, `gap` ms apart
   let script: { chunks: Chunk[]; gap: number } = { chunks: [], gap: 0 }
   on('turn.step', async function* (_, e) {
@@ -501,6 +509,7 @@ test('the Skin button opens the chooser; switching to Claude persists through th
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
   mock.clock(on, { now: 1_000_000 })
   // a store in memory that keeps what the mod writes
   const kept = memStore(on, NEW)
@@ -586,6 +595,7 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
   mock.clock(on, { now: 1_000_000 })
   const waiting = { ...NEW, pending: 2 }
   const kept = memStore(on, waiting)
@@ -631,6 +641,7 @@ test('two sessions open: the gear chosen in one is kept, the other never puts th
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
   on('tool.call', () => ({ result: {} }))
   const clock = mock.clock(on, { now: 1_000_000 })
   const kept = memStore(on, NEW)
@@ -656,4 +667,119 @@ test('two sessions open: the gear chosen in one is kept, the other never puts th
   const last = readSave(kept.get('save'))
   expect(last?.worn).toEqual({ arme: 0, tete: 2, corps: 0, bijou: 0 })
   await ui.unmount()
+})
+
+// ── English ──────────────────────────────────────────────────────────────────
+
+/** `/sorcery <args>` typed at the prompt. */
+const sorcery = (args: string) => ({ command: 'sorcery', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } })
+
+/** Accented letters and short French words that never belong in an English text. */
+const FRENCH = /[àâçéèêëîïôûùœÀÂÇÉÈÊÎÔÛ]|\b(le|la|les|des|du|une|est|avec|pour|dans|sur|PV|niveau|sorts?|objets?|coffres?|vaincus?|butin|boutique|monstres?|équip\w*|porté|vendre|acheter|rien|chance de)\b/i
+
+/** Every text the pane shows: texts, buttons, pictures' descriptions and the scene's own words. */
+async function pageWords(ui: Mounted): Promise<string[]> {
+  const out: string[] = []
+  for (const t of await ui.findAll({ type: 'Text' })) out.push(t.text)
+  for (const b of await ui.findAll({ type: 'Button' })) out.push(allText(b))
+  for (const s of await ui.findAll({ type: 'Svg' })) {
+    out.push(String(s.props.alt ?? ''))
+    for (const m of String(s.props.source ?? '').matchAll(/<text[^>]*>([^<]*)<\/text>/g)) out.push(m[1] ?? '')
+  }
+  return out
+}
+
+test('a computer in English plays in English: no French word anywhere the player can see', { timeoutMs: 30_000 }, async ($, on) => {
+  const h = await harness($, on, { LANG: 'en_US.UTF-8' }, { ...NEW, pending: 1, gold: 900, potions: 2, hp: 30, bag: [...NEW.bag, { uid: 4, base: 'robe', rarity: 'commun' }, { uid: 5, base: 'orbe', rarity: 'commun' }], uid: 6 })
+  const words: string[] = []
+  const sweep = async () => {
+    for (const surface of ['desktop', 'mobile', 'terminal'] as const) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      words.push(...(await pageWords(ui)))
+      if (surface === 'desktop') {
+        await pressStart(ui, 'skin-')
+        words.push(...(await pageWords(ui)))
+        await pressStart(ui, 'skin-')
+        for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
+          await pressStart(ui, `tab-${tab}-`)
+          words.push(...(await pageWords(ui)))
+          if (tab === 'inventaire') {
+            await pressStart(ui, 'item-2-')
+            words.push(...(await pageWords(ui)))
+            await pressStart(ui, 'item-2-')
+          }
+        }
+        for (const page of ['sorts', 'objets', 'raretes', 'monstres', 'pv', 'niveaux']) {
+          await pressStart(ui, `page-${page}-`)
+          words.push(...(await pageWords(ui)))
+        }
+        await pressStart(ui, 'tab-combat-')
+      }
+      await ui.unmount()
+    }
+  }
+  await sweep()
+  // a whole prompt: a monster of each kind, a chest, a shrine, a thought, then the dragon and the loot
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  for (const tool of ['Bash', 'Grep', 'Edit', 'WebFetch', 'Task', 'Read']) {
+    await $.tool.call({ tool, command: 'ls' } as never)
+    await h.clock.advance(400)
+    await sweep()
+  }
+  await $.tool.call({ tool: 'TodoWrite', todos: [{ content: 'Write the tests', status: 'in_progress' }] } as never)
+  await h.clock.advance(400)
+  await sweep()
+  await h.step(1, [{ kind: 'thinking', text: 'hmm' }, ...text(3)], 600)
+  await sweep()
+  await complete(h)
+  for (let t = 0; t < 20000; t += 500) {
+    await h.clock.advance(500)
+    if (t % 2000 === 0) await sweep()
+  }
+  await sweep()
+  const res = await $.command.run(sorcery(''))
+  words.push(String((res as { text?: string }).text ?? ''))
+
+  const french = [...new Set(words.filter(w => FRENCH.test(w)))]
+  expect(french).toEqual([])
+  // and it did play in English, through every part of the game
+  for (const seen of [/Level \d/, /Shrine/, /Chest \(Read\)/, /VICTORY!|RETREAT/, /DRAGON OF THE ANSWER/, /Mystery chest/, /Power ×/, /\b(Equip|Remove)\b/, /Choose an upgrade/, /Thought crystal|THINKING/, /\d+% chance/]) {
+    expect(`${seen}: ${words.some(w => seen.test(w))}`).toBe(`${seen}: true`)
+  }
+  expect(FRENCH.test('Le mage marche · 3 rencontres')).toBe(true)
+  expect(words.some(w => /Language: en \(system locale\)/.test(w))).toBe(true)
+  setLang('fr')
+})
+
+test('the language: French for any French locale, macOS’s own setting when the locale says nothing, English otherwise', async ($, on) => {
+  expect(langOfLocale('fr_FR.UTF-8')).toBe('fr')
+  expect(langOfLocale('fr_CA')).toBe('fr')
+  expect(langOfLocale('"fr-FR",')).toBe('fr')
+  expect(langOfLocale('en_US.UTF-8')).toBe('en')
+  expect(langOfLocale('de_DE')).toBe('en')
+  expect(langOfLocale('')).toBeUndefined()
+  expect(langOfLocale('C')).toBeUndefined()
+  expect(langOfLocale('C.UTF-8')).toBeUndefined()
+
+  // no locale variable (the desktop app): macOS says French
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, {})
+  mock.clock(on, { now: 1_000_000 })
+  mock.store(on, { save: NEW })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '(\n    "fr-FR",\n    "en-US"\n)\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  let res = (await $.command.run(sorcery(''))) as { text?: string }
+  expect(res.text).toMatch(/Langue: fr \(réglage macOS\)/)
+  // /sorcery en switches this session to English, /sorcery auto goes back
+  res = (await $.command.run(sorcery('en'))) as { text?: string }
+  expect(res.text).toMatch(/^The sorcerer · level 3/)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Level 3/ })).toBeTruthy()
+  res = (await $.command.run(sorcery('auto'))) as { text?: string }
+  expect(res.text).toMatch(/^Le sorcier · niveau 3/)
+  expect(await ui.find({ type: 'Text', text: /Niveau 3/ })).toBeTruthy()
+  await ui.unmount()
+  setLang('fr')
 })

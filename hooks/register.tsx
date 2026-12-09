@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Difficulty, EventKind, Foe, Item, Page, Progress, Quest, Slot, Tab } from '../types'
+import type { Difficulty, EventKind, Foe, Item, LangState, Page, Progress, Quest, Slot, Tab } from '../types'
 import {
   ARMOR_CAP,
   PERKS,
@@ -49,7 +49,7 @@ import {
   summonBoss,
   buildEvent,
   finalize,
-  fr,
+  diffMain,
   freshRun,
   addItem,
   baseById,
@@ -89,6 +89,8 @@ import type { Buy, SetId } from './game'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
 import { biomeName, eventSeconds, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
+import { dec, L, lang, langOfLocale, pc, plural, setLang } from './i18n'
+import type { Lang } from './i18n'
 
 const PANE = 'vibe-sorcery'
 const TITLE = 'Vibe Sorcery'
@@ -115,6 +117,45 @@ const INITIAL: Quest = {
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
 const quest = atom({ plugin: 'vibe-sorcery', key: 'quest' } as const, INITIAL, { shape: 'rpg-9' })
+
+// ── The language: English, or French when the computer is in French ─────────
+// Found once at the start of the session (and kept through a reload), or set with `/sorcery en|fr`.
+const langState = atom({ plugin: 'vibe-sorcery', key: 'lang' } as const, { lang: 'en', from: 'default' } as LangState)
+
+/** The computer's language: the locale variables first, then macOS's own setting (the app often runs without them). */
+async function detectLang($: EngineInterface): Promise<LangState> {
+  const vars = [await $.env.get('LC_ALL'), await $.env.get('LC_MESSAGES'), await $.env.get('LANG')]
+  for (const v of vars) {
+    const l = langOfLocale(v)
+    if (l) return { lang: l, from: 'env' }
+  }
+  try {
+    // prints a list such as ( "fr-FR", "en-US" ): the first one is the system's language
+    const r = await $.process.run(['defaults', 'read', '-g', 'AppleLanguages'], { timeoutMs: 3000 })
+    if (r.exitCode === 0) {
+      const first = r.stdout
+        .split('\n')
+        .map(s => s.trim())
+        .find(s => s !== '' && s !== '(' && s !== ')')
+      const l = langOfLocale(first)
+      if (l) return { lang: l, from: 'macos' }
+    }
+  } catch {
+    // not a Mac, or no way to run it here: English
+  }
+  return { lang: 'en', from: 'default' }
+}
+
+/** Where the language came from, for `/sorcery`. */
+function langSource(s: LangState): string {
+  const where = {
+    env: L('system locale', 'langue du système'),
+    macos: L('macOS setting', 'réglage macOS'),
+    default: L('default', 'par défaut'),
+    command: '/sorcery',
+  }[s.from]
+  return `${L('Language', 'Langue')}: ${s.lang} (${where})`
+}
 
 // ── One hero for every open session ──────────────────────────────────────────
 // The save is shared by every session, but each session holds its own copy of the progress.
@@ -221,7 +262,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
-          log: pushLog(q.log, `Prompt #${q.prog.prompts + 1} · difficulté ×${fr(a.diff.mult)} (${a.diff.main})${rest > 0 ? ` · repos +${rest} PV` : ''}`, 'play'),
+          log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(a.diff.mult)} (${diffMain(a.diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(a.diff.mult)} (${diffMain(a.diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
           run: freshRun(q.prog.prompts + 1),
           diff: a.diff,
           heroHp: q.heroHp + rest,
@@ -328,7 +369,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'boss' as const,
           ev: null,
           boss,
-          log: pushLog(q.log, `Le dragon de la réponse apparaît (${boss.max} PV)`, 'dragon'),
+          log: pushLog(q.log, L(`The dragon of the answer appears (${boss.max} HP)`, `Le dragon de la réponse apparaît (${boss.max} PV)`), 'dragon'),
           at: now,
           nonce: q.nonce + 1,
         }
@@ -351,7 +392,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           prog: done.prog,
           loot: done.loot,
           tab: 'butin' as const,
-          log: pushLog(q.log, a.win ? `Victoire ! +${done.loot.gold} or, +${done.loot.xp} XP` : `Retraite · +${done.loot.gold} or`, a.win ? 'trophy' : 'flag'),
+          log: pushLog(q.log, a.win ? L(`Victory! +${done.loot.gold} gold, +${done.loot.xp} XP`, `Victoire ! +${done.loot.gold} or, +${done.loot.xp} XP`) : L(`Retreat · +${done.loot.gold} gold`, `Retraite · +${done.loot.gold} or`), a.win ? 'trophy' : 'flag'),
           run: { ...q.run, gold: 0, xp: 0 },
           at: now,
           nonce: q.nonce + 1,
@@ -410,15 +451,23 @@ function planLabel(e: unknown): string {
     const r = it as Record<string, unknown>
     if (r.status === 'in_progress' && typeof r.content === 'string') return r.content
   }
-  if (o.advance === true) return 'Étape suivante'
-  return 'Le plan avance'
+  if (o.advance === true) return L('Next step', 'Étape suivante')
+  return L('The plan moves on', 'Le plan avance')
 }
 
 // ── Hooks ────────────────────────────────────────────────────────────────────
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'sorcery', description: 'Ouvre le panneau de Vibe Sorcery et affiche la progression du mage' })
+    // the language first: every text after this is drawn in it (a choice made with /sorcery stays)
+    const had = await read($, langState)
+    const ls = had.from === 'command' ? had : await detectLang($)
+    setLang(ls.lang)
+    if (ls.lang !== had.lang || ls.from !== had.from) await update($, langState, () => ls)
+    await $.command.register({
+      name: 'sorcery',
+      description: L('Opens the Vibe Sorcery pane and shows the mage’s progress (/sorcery en or fr: language)', 'Ouvre le panneau de Vibe Sorcery et affiche la progression du mage (/sorcery en ou fr : langue)'),
+    })
     // Load the save; a reload keeps the scene but never a fight whose queue was lost.
     const raw = await $.store.get(SAVE_KEY)
     seen = JSON.stringify(raw ?? null)
@@ -443,18 +492,49 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'sorcery' }, async $ => {
+  on('command.run', { command: 'sorcery' }, async ($, e) => {
+    // /sorcery en or /sorcery fr: the language for this session; /sorcery auto: the computer's again
+    const arg = e.args.trim().toLowerCase()
+    if (arg === 'en' || arg === 'fr' || arg === 'auto') {
+      const ls: LangState = arg === 'auto' ? await detectLang($) : { lang: arg as Lang, from: 'command' }
+      setLang(ls.lang)
+      await update($, langState, () => ls)
+    }
     await $.ui.open({ id: PANE, title: TITLE })
     const q = await read($, quest)
+    const ls = await read($, langState)
+    setLang(ls.lang)
     const p = q.prog
-    const gear = wornItems(p).map(it => `${itemName(it)} (${rarityOf(it.rarity).name})`).join(', ') || 'aucun'
+    const gear = wornItems(p).map(it => `${itemName(it)} (${rarityOf(it.rarity).name})`).join(', ') || L('none', 'aucun')
     const pool = spellPool(p)
-      .map(x => `${x.spell.name} ${x.chance} %`)
+      .map(x => `${x.spell.name} ${pc(x.chance)}`)
       .join(' · ')
     const bk = book(q)
-    return {
-      text: `${p.hero === 'claude' ? 'Claude' : 'Le sorcier'} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts\nÉquipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac\nSorts : ${pool}\nAméliorations : ${Object.entries(p.perks).map(([id, n]) => `${perkById(id)?.name ?? id} ×${n}`).join(', ') || 'aucune'}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}\nLivre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues\nDifficulté actuelle ×${fr(q.diff.mult)} (${q.diff.main})\nSkin : ${SKINS.find(x => x.id === p.hero)?.label ?? p.hero}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
-    }
+    const perks = Object.entries(p.perks).map(([id, n]) => `${perkById(id)?.name ?? id} ×${n}`).join(', ') || L('none', 'aucune')
+    const skin = SKINS.find(x => x.id === p.hero)?.label ?? p.hero
+    const lines =
+      lang() === 'fr'
+        ? [
+            `${skin} · niveau ${p.level} (${p.xp} XP) · ${p.gold} or · ${p.potions} potions · ${p.bosses} dragons vaincus en ${p.prompts} prompts`,
+            `Équipement porté : ${gear} · ${p.bag.length}/${BAG_MAX} dans le sac`,
+            `Sorts : ${pool}`,
+            `Améliorations : ${perks}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}`,
+            `Livre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues`,
+            `Difficulté actuelle ×${dec(q.diff.mult)} (${diffMain(q.diff)})`,
+            `Skin : ${skin}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
+            `${langSource(ls)} · /sorcery en ou /sorcery fr pour changer, /sorcery auto pour revenir à celle de l’ordinateur.`,
+          ]
+        : [
+            `${skin} · level ${p.level} (${p.xp} XP) · ${p.gold} gold · ${p.potions} potions · ${p.bosses} dragons defeated in ${p.prompts} prompts`,
+            `Worn gear: ${gear} · ${p.bag.length}/${BAG_MAX} in the bag`,
+            `Spells: ${pool}`,
+            `Upgrades: ${perks}${p.pending > 0 ? ` · ${p.pending} to choose in the pane` : ''}`,
+            `Book of requests: ${bk.actions} Claude actions, ${bk.swarms} swarms, ${bk.kills} monsters defeated, ${bk.drunk} potions drunk`,
+            `Current difficulty ×${dec(q.diff.mult)} (${diffMain(q.diff)})`,
+            `Skin: ${skin}, change it with the “Skin” button in the pane, next to the level.`,
+            `${langSource(ls)} · /sorcery en or /sorcery fr to switch, /sorcery auto to go back to the computer’s.`,
+          ]
+    return { text: lines.join('\n') }
   })
 
   // Each prompt sends the mage into battle on the same, endless map.
@@ -493,7 +573,7 @@ export const register: Register = on => {
       } else if (c.kind === 'thinking' && !thought) {
         thought = true
         // a crystal only when the road is clear, so thinking never delays the loot screen
-        if (!bossShown && !queue.some(x => x.kind !== 'settle')) enqueue($, { kind: 'event', ev: 'thought', tool: '', label: 'réflexion' })
+        if (!bossShown && !queue.some(x => x.kind !== 'settle')) enqueue($, { kind: 'event', ev: 'thought', tool: '', label: L('thinking', 'réflexion') })
       } else if (c.kind === 'text' && !sawTool) {
         text += c.text.length
         if (!bossShown && text > 400) {
@@ -546,6 +626,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    // reading the language subscribes the pane: a change of language redraws it
+    setLang((await read($, langState)).lang)
     const q = await read($, quest)
     if (e.surface === 'terminal') {
       const { Box, Text } = $.ui.resolve(e)
@@ -553,16 +635,18 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           <Text bold>
-            Niv. {q.prog.level} · PV {q.heroHp}/{heroMax(q.prog)} · {q.prog.gold + q.run.gold} or · {q.prog.potions} potions · {wornItems(q.prog).length}/4 équipés
+            {L(
+              `Lv. ${q.prog.level} · HP ${q.heroHp}/${heroMax(q.prog)} · ${q.prog.gold + q.run.gold} gold · ${q.prog.potions} potions · ${wornItems(q.prog).length}/4 worn`,
+              `Niv. ${q.prog.level} · PV ${q.heroHp}/${heroMax(q.prog)} · ${q.prog.gold + q.run.gold} or · ${q.prog.potions} potions · ${wornItems(q.prog).length}/4 équipés`,
+            )}
           </Text>
           <Text>{sceneAlt(q)}</Text>
-          {c !== undefined && (
-            <Text dimColor>
-              sort ({c.chance} %) : {spellById(c.spell).code}
-            </Text>
-          )}
+          {c !== undefined && <Text dimColor>{L(`spell (${pc(c.chance)}): ${spellById(c.spell).code}`, `sort (${pc(c.chance)}) : ${spellById(c.spell).code}`)}</Text>}
           <Text dimColor>
-            Difficulté ×{fr(q.diff.mult)} : {q.diff.main} · or et XP ×{fr(reward(q.diff.mult))}
+            {L(
+              `Difficulty ×${dec(q.diff.mult)}: ${diffMain(q.diff)} · gold and XP ×${dec(reward(q.diff.mult))}`,
+              `Difficulté ×${dec(q.diff.mult)} : ${diffMain(q.diff)} · or et XP ×${dec(reward(q.diff.mult))}`,
+            )}
           </Text>
         </Box>
       )
@@ -584,18 +668,18 @@ export const register: Register = on => {
     const shop = (fn: (pr: Progress) => Buy, line: (b: Buy) => string, icon: Misc) =>
       keep(x => {
         const b = fn(x.prog)
-        if (!b.ok) return { ...x, log: pushLog(x.log, `Pas possible : ${b.why}`, 'nope') }
+        if (!b.ok) return { ...x, log: pushLog(x.log, L(`Not possible: ${b.why}`, `Pas possible : ${b.why}`), 'nope') }
         return { ...x, prog: b.prog, pick: b.item?.uid ?? x.pick, heroHp: Math.min(x.heroHp, heroMax(b.prog)), log: pushLog(x.log, line(b), icon) }
       })
     const offer = p.pending > 0 ? perkOffer(p) : []
     const TABS: [Tab, string, Misc][] = [
-      ['combat', 'Combat', 'sword'],
-      ['butin', 'Butin', 'chest'],
-      ['inventaire', 'Inventaire', 'bag'],
+      ['combat', L('Fight', 'Combat'), 'sword'],
+      ['butin', L('Loot', 'Butin'), 'chest'],
+      ['inventaire', L('Inventory', 'Inventaire'), 'bag'],
       ['grimoire', 'Grimoire', 'book'],
-      ['boutique', 'Boutique', 'shop'],
-      ['encyclopedie', 'Encyclopédie', 'ency'],
-      ['livre', 'Livre des requêtes', 'scroll'],
+      ['boutique', L('Shop', 'Boutique'), 'shop'],
+      ['encyclopedie', L('Encyclopedia', 'Encyclopédie'), 'ency'],
+      ['livre', L('Book of requests', 'Livre des requêtes'), 'scroll'],
     ]
 
     // Pixel icons. Mobile draws each Svg in its own web view: there, small repeated icons are left out.
@@ -661,10 +745,10 @@ export const register: Register = on => {
             <Text>
               {b ? `${slotName(b.slot)} · set ${SETS[b.set].name} · ` : ''}
               {itemStat(it).text}
-              {isWorn(p, it.uid) ? ' · porté' : ''}
+              {isWorn(p, it.uid) ? L(' · worn', ' · porté') : ''}
             </Text>
             <Box flexDirection="row" gap="xs" alignItems="center">
-              {icon(spellIcon(sp.id), 'sort', 18)}
+              {icon(spellIcon(sp.id), L('spell', 'sort'), 18)}
               <Text mono wrap="truncate-end">
                 {sp.code}
               </Text>
@@ -681,34 +765,34 @@ export const register: Register = on => {
       const c = q.phase === 'boss' ? b?.cast : q.phase === 'event' ? ev?.casts[ev.casts.length - 1] : undefined
       const [nowIcon, now] =
         q.phase === 'boss' && b
-          ? ['dragon', `Dragon de la réponse · ${Math.round(b.hp)}/${b.max} PV`]
+          ? ['dragon', L(`Dragon of the answer · ${Math.round(b.hp)}/${b.max} HP`, `Dragon de la réponse · ${Math.round(b.hp)}/${b.max} PV`)]
           : q.phase === 'event' && ev
             ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
-              ? ['chest', 'Prompt terminé : le butin est dans l’onglet Butin.']
+              ? ['chest', L('Prompt done: the loot is in the Loot tab.', 'Prompt terminé : le butin est dans l’onglet Butin.')]
               : q.run.prompt === 0
-                ? ['bubble', 'Envoie un message à Claude pour lancer le premier combat.']
-                : ['play', `Le mage marche · ${biomeName(q)} · ${q.steps} rencontres`]
+                ? ['bubble', L('Send Claude a message to start the first fight.', 'Envoie un message à Claude pour lancer le premier combat.')]
+                : ['play', L(`The mage walks on · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`, `Le mage marche · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`)]
       body = (
         <Box flexDirection="column" gap="sm">
           {chip('now', nowIcon, now, undefined, true)}
-          {q.phase === 'boss' && b && <Progress label="Dragon" value={b.hp} max={b.max} valueText={`${Math.round(b.hp)} PV`} color="red" />}
+          {q.phase === 'boss' && b && <Progress label="Dragon" value={b.hp} max={b.max} valueText={L(`${Math.round(b.hp)} HP`, `${Math.round(b.hp)} PV`)} color="red" />}
           {c !== undefined && (
             <Box flexDirection="row" gap="sm" alignItems="center">
-              {icon(spellIcon(c.spell), 'sort lancé', 28)}
+              {icon(spellIcon(c.spell), L('spell cast', 'sort lancé'), 28)}
               <Box flexDirection="column" flexShrink={1} minWidth={0}>
                 <Text mono wrap="truncate-end">
                   {spellById(c.spell).code}
                 </Text>
                 <Text color="cyan">
-                  {c.chance} % de chance{c.damage > 0 ? ` · ${c.damage} dégâts` : ''}
+                  {L(`${pc(c.chance)} chance${c.damage > 0 ? ` · ${c.damage} damage` : ''}`, `${pc(c.chance)} de chance${c.damage > 0 ? ` · ${c.damage} dégâts` : ''}`)}
                 </Text>
               </Box>
             </Box>
           )}
-          {heading('JOURNAL')}
+          {heading(L('LOG', 'JOURNAL'))}
           {q.log.length === 0 ? (
-            <Text dimColor>Rien encore : chaque action de Claude s’inscrira ici.</Text>
+            <Text dimColor>{L('Nothing yet: each of Claude’s actions will show up here.', 'Rien encore : chaque action de Claude s’inscrira ici.')}</Text>
           ) : (
             [...q.log].reverse().map((l, i) => {
               const { icon: id, text } = splitLog(l)
@@ -720,33 +804,35 @@ export const register: Register = on => {
     } else if (q.tab === 'butin') {
       const l = q.loot
       body = !l ? (
-        <Text dimColor>Le premier butin arrive à la fin du premier prompt.</Text>
+        <Text dimColor>{L('The first loot comes at the end of the first prompt.', 'Le premier butin arrive à la fin du premier prompt.')}</Text>
       ) : (
         <Box flexDirection="column" gap="sm">
           <Text size="heading" weight="bold" color={l.win ? 'yellow' : undefined}>
-            {l.win ? `Butin du prompt #${l.prompt}` : `Retraite · butin partiel du prompt #${l.prompt}`}
+            {l.win ? L(`Loot of prompt #${l.prompt}`, `Butin du prompt #${l.prompt}`) : L(`Retreat · partial loot of prompt #${l.prompt}`, `Retraite · butin partiel du prompt #${l.prompt}`)}
           </Text>
           {chips('loot-chips', [
-            chip('l-gold', 'coin', `+${l.gold} or`),
+            chip('l-gold', 'coin', L(`+${l.gold} gold`, `+${l.gold} or`)),
             chip('l-xp', 'xp', `+${l.xp} XP`),
-            chip('l-pot', 'potion', `+${l.potions} potion${l.potions > 1 ? 's' : ''}`),
-            chip('l-kills', 'skull', `${l.kills} monstre${l.kills > 1 ? 's' : ''}`),
+            chip('l-pot', 'potion', `+${plural(l.potions, 'potion', 'potions', 'potion', 'potions')}`),
+            chip('l-kills', 'skull', plural(l.kills, 'monster', 'monsters', 'monstre', 'monstres')),
           ])}
-          {l.levelUp && chip('l-up', 'up', `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`, 'cyan', true)}
-          {l.items.length > 0 && heading('ÉQUIPEMENT TROUVÉ')}
+          {l.levelUp && chip('l-up', 'up', L(`Level ${l.level}! More max HP and damage.${p.pending > 0 ? ' Choose your upgrade at the top, above the tabs.' : ''}`, `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`), 'cyan', true)}
+          {l.items.length > 0 && heading(L('GEAR FOUND', 'ÉQUIPEMENT TROUVÉ'))}
           {l.items.map(it => card(it, `loot-${it.uid}`))}
-          {l.sold > 0 && <Text dimColor>Sac plein : objets vendus, +{l.sold} or.</Text>}
+          {l.sold > 0 && <Text dimColor>{L(`Bag full: items sold, +${l.sold} gold.`, `Sac plein : objets vendus, +${l.sold} or.`)}</Text>}
           {l.items.length === 0 && (
-            <Text dimColor>{l.win ? `Pas d’équipement cette fois : garanti d’ici ${Math.max(1, 3 - p.pity)} prompt(s).` : 'Pas d’équipement du dragon sans le vaincre.'}</Text>
+            <Text dimColor>{l.win ? L(`No gear this time: guaranteed within ${plural(Math.max(1, 3 - p.pity), 'prompt', 'prompts', 'prompt', 'prompts')}.`, `Pas d’équipement cette fois : garanti d’ici ${Math.max(1, 3 - p.pity)} prompt(s).`) : L('No gear from the dragon without defeating it.', 'Pas d’équipement du dragon sans le vaincre.')}</Text>
           )}
-          {l.ko > 0 && chip('l-ko', 'ko', `KO ×${l.ko} pendant le prompt : −${pct(KO_GOLD)} % d’or, −${pct(KO_XP)} % d’XP et pas d’équipement du dragon. Garde des potions !`, 'red')}
+          {l.ko > 0 && chip('l-ko', 'ko', L(`KO ×${l.ko} during the prompt: −${pc(pct(KO_GOLD))} gold, −${pc(pct(KO_XP))} XP and no gear from the dragon. Keep potions!`, `KO ×${l.ko} pendant le prompt : −${pc(pct(KO_GOLD))} d’or, −${pc(pct(KO_XP))} d’XP et pas d’équipement du dragon. Garde des potions !`), 'red')}
           <Text size="footnote" dimColor>
-            Difficulté ×{fr(l.diff.mult)} = {fr(DIFF.base)} + {fr(DIFF.week)}×semaine {fr(l.diff.week, 2)} + {fr(DIFF.context)}×contexte {fr(l.diff.context, 2)} + {fr(DIFF.input)}×entrée {fr(l.diff.input, 2)}
-            {l.diff.light ? ` − ${fr(DIFF.light)} (contexte léger)` : ''} · or et XP ×{fr(reward(l.diff.mult))}
+            {L(
+              `Difficulty ×${dec(l.diff.mult)} = ${dec(DIFF.base)} + ${dec(DIFF.week)}×week ${dec(l.diff.week, 2)} + ${dec(DIFF.context)}×context ${dec(l.diff.context, 2)} + ${dec(DIFF.input)}×input ${dec(l.diff.input, 2)}${l.diff.light ? ` − ${dec(DIFF.light)} (light context)` : ''} · gold and XP ×${dec(reward(l.diff.mult))}`,
+              `Difficulté ×${dec(l.diff.mult)} = ${dec(DIFF.base)} + ${dec(DIFF.week)}×semaine ${dec(l.diff.week, 2)} + ${dec(DIFF.context)}×contexte ${dec(l.diff.context, 2)} + ${dec(DIFF.input)}×entrée ${dec(l.diff.input, 2)}${l.diff.light ? ` − ${dec(DIFF.light)} (contexte léger)` : ''} · or et XP ×${dec(reward(l.diff.mult))}`,
+            )}
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {iconButton('go-inv', 'bag', 'Voir l’inventaire', setTab('inventaire'))}
-            {iconButton('go-livre', 'scroll', 'Livre des requêtes', setTab('livre'))}
+            {iconButton('go-inv', 'bag', L('Open the inventory', 'Voir l’inventaire'), setTab('inventaire'))}
+            {iconButton('go-livre', 'scroll', L('Book of requests', 'Livre des requêtes'), setTab('livre'))}
           </Box>
         </Box>
       )
@@ -777,33 +863,33 @@ export const register: Register = on => {
             {card(it, `pick-${it.uid}`)}
             {!worn && was && (
               <Text dimColor>
-                À la place de : {itemName(was)} ({rarityOf(was.rarity).name}) · {itemStat(was).text}
+                {L('Instead of', 'À la place de')} : {itemName(was)} ({rarityOf(was.rarity).name}) · {itemStat(was).text}
               </Text>
             )}
             <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
               {!worn && (
-                <Button key={`equip-${it.uid}`} variant="primary" onPress={() => wear(pr => equip(pr, it.uid), `${itemName(it)} équipé`, 'shield')}>
-                  Équiper
+                <Button key={`equip-${it.uid}`} variant="primary" onPress={() => wear(pr => equip(pr, it.uid), L(`${itemName(it)} equipped`, `${itemName(it)} équipé`), 'shield')}>
+                  {L('Equip', 'Équiper')}
                 </Button>
               )}
               {worn && (
-                <Button key={`unequip-${it.uid}`} onPress={() => wear(pr => unequip(pr, it.uid), `${itemName(it)} rangé dans le sac`, 'bag')}>
-                  Retirer
+                <Button key={`unequip-${it.uid}`} onPress={() => wear(pr => unequip(pr, it.uid), L(`${itemName(it)} put back in the bag`, `${itemName(it)} rangé dans le sac`), 'bag')}>
+                  {L('Remove', 'Retirer')}
                 </Button>
               )}
               {!worn &&
-                iconButton(`sell-${it.uid}`, 'coin', `Vendre (+${rarityOf(it.rarity).price} or)`, () =>
+                iconButton(`sell-${it.uid}`, 'coin', L(`Sell (+${rarityOf(it.rarity).price} gold)`, `Vendre (+${rarityOf(it.rarity).price} or)`), () =>
                   keep(x => {
                     const r = sell(x.prog, [it.uid])
-                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `${itemName(it)} vendu · +${r.gold} or`, 'coin') }
+                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, L(`${itemName(it)} sold · +${r.gold} gold`, `${itemName(it)} vendu · +${r.gold} or`), 'coin') }
                   }),
                 )}
               {c &&
                 (p.gold >= c.price
-                  ? iconButton(`forge-${it.uid}-${it.rarity}`, 'hammer', `Forger en ${rarityOf(c.to).name} (${c.price} or)`, () =>
-                      shop(pr => forge(pr, it.uid), b => `${itemName(it)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`, 'hammer'),
+                  ? iconButton(`forge-${it.uid}-${it.rarity}`, 'hammer', L(`Forge to ${rarityOf(c.to).name} (${c.price} gold)`, `Forger en ${rarityOf(c.to).name} (${c.price} or)`), () =>
+                      shop(pr => forge(pr, it.uid), b => L(`${itemName(it)} forged to ${rarityOf(b.item?.rarity ?? 'rare').name}`, `${itemName(it)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`), 'hammer'),
                     )
-                  : chip(`forge-${it.uid}`, 'hammer', `Forge en ${rarityOf(c.to).name} : ${c.price} or`, undefined))}
+                  : chip(`forge-${it.uid}`, 'hammer', L(`Forge to ${rarityOf(c.to).name}: ${c.price} gold`, `Forge en ${rarityOf(c.to).name} : ${c.price} or`), undefined))}
             </Box>
           </Box>
         )
@@ -815,14 +901,14 @@ export const register: Register = on => {
         return (
           // width 0 + flexGrow: the two tiles of a row share it equally, whatever the pane's width
           <Box key={`cell-${s}`} flexDirection="row" alignItems="center" gap="sm" width={0} flexGrow={1} flexShrink={1} minWidth={0} borderStyle="round" borderColor={r?.color ?? 'gray'} borderDimColor={!it} paddingX="sm" paddingY="xs">
-            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : `${slotName(s)} vide`, 32)}
+            {icon(it ? itemIcon(it.base) : slotIcon(s), it ? itemName(it) : L(`${slotName(s)} empty`, `${slotName(s)} vide`), 32)}
             <Box flexDirection="column" alignItems="flex-start" gap="xs" flexGrow={1} flexShrink={1} minWidth={0}>
               <Text size="footnote" dimColor wrap="truncate-end">
                 {slotName(s).toUpperCase()}
               </Text>
               {/* no button here: every piece, worn or not, opens from the list below */}
               <Text size="footnote" color={r?.color} dimColor={!it} wrap="truncate-end">
-                {it ? itemName(it) : 'vide'}
+                {it ? itemName(it) : L('empty', 'vide')}
               </Text>
             </Box>
           </Box>
@@ -831,7 +917,7 @@ export const register: Register = on => {
       body = (
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
-            {chip('pots', 'potion', `${p.potions} potion${p.potions > 1 ? 's' : ''}`)}
+            {chip('pots', 'potion', plural(p.potions, 'potion', 'potions', 'potion', 'potions'))}
             {p.potions > 0 && q.heroHp < max && (
               <Button
                 key={`drink-${p.potions}`}
@@ -840,15 +926,15 @@ export const register: Register = on => {
                   keep(x => {
                     const m = heroMax(x.prog)
                     if (x.prog.potions <= 0 || x.heroHp >= m) return x
-                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * potionHeal(x.prog))), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, 'Potion bue', 'potion') }
+                    return { ...x, heroHp: Math.min(m, x.heroHp + Math.round(m * potionHeal(x.prog))), prog: { ...x.prog, potions: x.prog.potions - 1 }, log: pushLog(x.log, L('Potion drunk', 'Potion bue'), 'potion') }
                   })
                 }
               >
-                Boire une potion
+                {L('Drink a potion', 'Boire une potion')}
               </Button>
             )}
           </Box>
-          {heading('ÉQUIPEMENT PORTÉ')}
+          {heading(L('WORN GEAR', 'ÉQUIPEMENT PORTÉ'))}
           {/* two rows of two compact tiles: they never wrap nor overflow a narrow pane */}
           <Box flexDirection="column" gap="sm">
             <Box flexDirection="row" gap="sm">
@@ -860,30 +946,30 @@ export const register: Register = on => {
               {slot('arme')}
             </Box>
           </Box>
-          {heading('BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS')}
+          {heading(L('BONUSES FROM GEAR AND UPGRADES', 'BONUS DE L’ÉQUIPEMENT ET DES AMÉLIORATIONS'))}
           {chips('bonus', [
-            chip('b-dmg', 'sword', `+${pct(st.dmg)} % dégâts`),
-            chip('b-pv', 'heart', `+${st.pv} PV max`),
-            chip('b-luck', 'clover', `+${pct(st.luck)} % chance`),
-            chip('b-xp', 'xp', `+${pct(st.xp)} % XP`),
-            ...(st.gold > 0 ? [chip('b-gold', 'coin', `+${pct(st.gold)} % or`)] : []),
-            ...(st.armor > 0 ? [chip('b-armor', 'shield', `−${pct(st.armor)} % de dégâts subis`)] : []),
+            chip('b-dmg', 'sword', L(`+${pc(pct(st.dmg))} damage`, `+${pc(pct(st.dmg))} dégâts`)),
+            chip('b-pv', 'heart', L(`+${st.pv} max HP`, `+${st.pv} PV max`)),
+            chip('b-luck', 'clover', L(`+${pc(pct(st.luck))} luck`, `+${pc(pct(st.luck))} chance`)),
+            chip('b-xp', 'xp', `+${pc(pct(st.xp))} XP`),
+            ...(st.gold > 0 ? [chip('b-gold', 'coin', L(`+${pc(pct(st.gold))} gold`, `+${pc(pct(st.gold))} or`))] : []),
+            ...(st.armor > 0 ? [chip('b-armor', 'shield', L(`−${pc(pct(st.armor))} damage taken`, `−${pc(pct(st.armor))} de dégâts subis`))] : []),
           ])}
           {(Object.keys(SETS) as SetId[])
             .filter(id => sets[id] >= 2)
-            .map(id => chip(`set-${id}`, 'crystal', `Set ${SETS[id].name} ${sets[id]}/4 : ${SETS[id].two}${sets[id] >= 4 ? ` · ${SETS[id].four}` : ''}`, 'green'))}
-          {Object.values(sets).every(n => n < 2) && <Text dimColor>Aucun bonus de set : porte 2 pièces du même set.</Text>}
+            .map(id => chip(`set-${id}`, 'crystal', `Set ${SETS[id].name} ${sets[id]}/4${L(':', ' :')} ${SETS[id].two}${sets[id] >= 4 ? ` · ${SETS[id].four}` : ''}`, 'green'))}
+          {Object.values(sets).every(n => n < 2) && <Text dimColor>{L('No set bonus: wear 2 pieces of the same set.', 'Aucun bonus de set : porte 2 pièces du même set.')}</Text>}
           {Object.keys(p.perks).length > 0 ? (
             chips(
               'perks',
               PERKS.filter(x => (p.perks[x.id] ?? 0) > 0).map(x => chip(`perk-have-${x.id}`, x.icon, `${x.name} ×${p.perks[x.id]}`, 'cyan')),
             )
           ) : (
-            <Text dimColor>Aucune amélioration : à chaque niveau, tu en choisis une parmi 3.</Text>
+            <Text dimColor>{L('No upgrades yet: at each level, you choose one of 3.', 'Aucune amélioration : à chaque niveau, tu en choisis une parmi 3.')}</Text>
           )}
-          {heading(`TOUT L’ÉQUIPEMENT (${p.bag.length}/${BAG_MAX})`)}
+          {heading(L(`ALL GEAR (${p.bag.length}/${BAG_MAX})`, `TOUT L’ÉQUIPEMENT (${p.bag.length}/${BAG_MAX})`))}
           {p.bag.length === 0 ? (
-            <Text dimColor>Rien encore : les coffres et le dragon donnent de l’équipement.</Text>
+            <Text dimColor>{L('Nothing yet: chests and the dragon give gear.', 'Rien encore : les coffres et le dragon donnent de l’équipement.')}</Text>
           ) : (
             p.bag.map(it => {
               const r = rarityOf(it.rarity)
@@ -899,11 +985,11 @@ export const register: Register = on => {
                       </Text>
                       <Text size="footnote" dimColor wrap="truncate-end">
                         {r.name}
-                        {worn ? ' · porté' : ''}
+                        {worn ? L(' · worn', ' · porté') : ''}
                       </Text>
                     </Box>
                     <Button key={`item-${it.uid}-${open ? 'open' : 'shut'}`} variant={open ? 'primary' : 'secondary'} onPress={pick(it.uid)}>
-                      {open ? 'Fermer' : 'Voir'}
+                      {open ? L('Close', 'Fermer') : L('View', 'Voir')}
                     </Button>
                   </Box>
                   {open && detail(it)}
@@ -917,7 +1003,7 @@ export const register: Register = on => {
               {ic('coin')}
               <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text size="footnote" dimColor>
-                  {commons.length} objets communs non portés
+                  {L(`${commons.length} common items not worn`, `${commons.length} objets communs non portés`)}
                 </Text>
               </Box>
               <Button
@@ -929,11 +1015,11 @@ export const register: Register = on => {
                       x.prog,
                       x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
                     )
-                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, `Objets communs vendus · +${r.gold} or`, 'coin') }
+                    return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, L(`Common items sold · +${r.gold} gold`, `Objets communs vendus · +${r.gold} or`), 'coin') }
                   })
                 }
               >
-                {`Tout vendre (+${commons.length * rarityOf('commun').price} or)`}
+                {L(`Sell all (+${commons.length * rarityOf('commun').price} gold)`, `Tout vendre (+${commons.length * rarityOf('commun').price} or)`)}
               </Button>
             </Box>
           )}
@@ -946,13 +1032,13 @@ export const register: Register = on => {
       const full = p.bag.length >= BAG_MAX
       // a button when it can be paid, otherwise what is missing
       const buy = (key: string, id: string, price: number, label: string, onPress: () => unknown, blocked = '') =>
-        blocked || p.gold < price ? chip(key, id, `${label} · ${blocked || `il manque ${price - p.gold} or`}`, 'gray') : iconButton(key, id, label, onPress)
+        blocked || p.gold < price ? chip(key, id, `${label} · ${blocked || L(`${price - p.gold} gold short`, `il manque ${price - p.gold} or`)}`, 'gray') : iconButton(key, id, label, onPress)
       body = (
         <Box flexDirection="column" gap="sm">
-          {chip('purse', 'coin', `${p.gold} or à dépenser${q.run.gold > 0 ? ` (+${q.run.gold} or du combat en cours, versés à la fin du prompt)` : ''}`, undefined, true)}
-          {heading(`L’ÉTAL DU MARCHAND · un nouvel étal à chaque prompt · sac ${p.bag.length}/${BAG_MAX}`)}
+          {chip('purse', 'coin', L(`${p.gold} gold to spend${q.run.gold > 0 ? ` (+${q.run.gold} gold from the fight underway, paid at the end of the prompt)` : ''}`, `${p.gold} or à dépenser${q.run.gold > 0 ? ` (+${q.run.gold} or du combat en cours, versés à la fin du prompt)` : ''}`), undefined, true)}
+          {heading(L(`THE MERCHANT’S STALL · a new stall each prompt · bag ${p.bag.length}/${BAG_MAX}`, `L’ÉTAL DU MARCHAND · un nouvel étal à chaque prompt · sac ${p.bag.length}/${BAG_MAX}`))}
           <Text>
-            Chances par objet :{' '}
+            {L('Odds per item:', 'Chances par objet :')}{' '}
             {rarityOdds().map((o, i) => (
               <Text key={`odds-${o.id}`} color={rarityOf(o.id).color}>
                 {i > 0 ? ' · ' : ''}
@@ -963,34 +1049,70 @@ export const register: Register = on => {
           {offers.map((o, i) =>
             o.sold ? (
               <Text key={`offer-${i}`} dimColor>
-                Vendu : {itemName(o.item)} ({rarityOf(o.item.rarity).name})
+                {L('Sold', 'Vendu')} : {itemName(o.item)} ({rarityOf(o.item.rarity).name})
               </Text>
             ) : (
               <Box key={`offer-${i}`} flexDirection="column" gap="xs">
                 {card(o.item, `offer-card-${i}`)}
-                {buy(`buy-${i}-${sh.roll}`, 'shop', o.price, `Acheter (${o.price} or)`, () => shop(pr => buyOffer(pr, i), b => `Acheté : ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} or${b.item && isWorn(b.prog, b.item.uid) ? ', équipé' : ''}`, 'shop'), full ? 'le sac est plein' : '')}
+                {buy(
+                  `buy-${i}-${sh.roll}`,
+                  'shop',
+                  o.price,
+                  L(`Buy (${o.price} gold)`, `Acheter (${o.price} or)`),
+                  () =>
+                    shop(
+                      pr => buyOffer(pr, i),
+                      b => {
+                        const worn = b.item !== undefined && isWorn(b.prog, b.item.uid)
+                        return L(
+                          `Bought: ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} gold${worn ? ', equipped' : ''}`,
+                          `Acheté : ${itemName(o.item)} (${rarityOf(o.item.rarity).name}) · −${o.price} or${worn ? ', équipé' : ''}`,
+                        )
+                      },
+                      'shop',
+                    ),
+                  full ? L('the bag is full', 'le sac est plein') : '',
+                )}
               </Box>
             ),
           )}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {buy(`reroll-${sh.roll}`, 'dice', PRICES.reroll, `Nouvel étal (${PRICES.reroll} or)`, () => shop(rerollShop, () => `Nouvel étal · −${PRICES.reroll} or`, 'dice'))}
-            {buy(`buy-chest-${p.uid}`, 'chest', PRICES.chest, `Coffre mystère (${PRICES.chest} or)`, () => shop(buyChest, b => `Coffre mystère : ${b.item ? `${itemName(b.item)} (${rarityOf(b.item.rarity).name})` : '?'} · −${PRICES.chest} or`, 'chest'), full ? 'le sac est plein' : '')}
-            {buy(`buy-potion-${p.potions}`, 'potion', PRICES.potion, `Potion (${PRICES.potion} or)`, () => shop(buyPotion, () => `Potion achetée · −${PRICES.potion} or`, 'potion'))}
+            {buy(`reroll-${sh.roll}`, 'dice', PRICES.reroll, L(`New stall (${PRICES.reroll} gold)`, `Nouvel étal (${PRICES.reroll} or)`), () => shop(rerollShop, () => L(`New stall · −${PRICES.reroll} gold`, `Nouvel étal · −${PRICES.reroll} or`), 'dice'))}
+            {buy(
+              `buy-chest-${p.uid}`,
+              'chest',
+              PRICES.chest,
+              L(`Mystery chest (${PRICES.chest} gold)`, `Coffre mystère (${PRICES.chest} or)`),
+              () =>
+                shop(
+                  buyChest,
+                  b => {
+                    const got = b.item ? `${itemName(b.item)} (${rarityOf(b.item.rarity).name})` : '?'
+                    return L(`Mystery chest: ${got} · −${PRICES.chest} gold`, `Coffre mystère : ${got} · −${PRICES.chest} or`)
+                  },
+                  'chest',
+                ),
+              full ? L('the bag is full', 'le sac est plein') : '',
+            )}
+            {buy(`buy-potion-${p.potions}`, 'potion', PRICES.potion, L(`Potion (${PRICES.potion} gold)`, `Potion (${PRICES.potion} or)`), () => shop(buyPotion, () => L(`Potion bought · −${PRICES.potion} gold`, `Potion achetée · −${PRICES.potion} or`), 'potion'))}
           </Box>
           <Text size="footnote" dimColor>
-            Coffre mystère{stats(p).luck > 0 ? ` (avec ta chance +${pct(stats(p).luck)} %)` : ''} :{' '}
+            {L(
+              `Mystery chest${stats(p).luck > 0 ? ` (with your luck +${pc(pct(stats(p).luck))})` : ''}:`,
+              `Coffre mystère${stats(p).luck > 0 ? ` (avec ta chance +${pc(pct(stats(p).luck))})` : ''} :`,
+            )}{' '}
             {rarityOdds(stats(p).luck)
               .map(o => `${rarityOf(o.id).name} ${pctText(o.pct)}`)
               .join(' · ')}
           </Text>
           {bought && (
             <Box flexDirection="column" gap="xs">
-              {heading('OBJET SÉLECTIONNÉ')}
+              {heading(L('SELECTED ITEM', 'OBJET SÉLECTIONNÉ'))}
               {card(bought, `bought-${bought.uid}`)}
-              {iconButton('go-inv-shop', 'bag', 'L’équiper dans l’inventaire', setTab('inventaire'))}
+              {iconButton('go-inv-shop', 'bag', L('Equip it in the inventory', 'L’équiper dans l’inventaire'), setTab('inventaire'))}
             </Box>
           )}
-          {chip('forge-note', 'hammer', `La forge est dans l’inventaire : ouvre un objet pour le monter d’une rareté.${sh.roll > 0 ? ` Étals rachetés ce prompt : ${sh.roll}.` : ''}`, 'gray')}
+          {chip('forge-note', 'hammer', L(`The forge is in the inventory: open an item to raise it one rarity.${sh.roll > 0 ? ` Stalls rerolled this prompt: ${sh.roll}.` : ''}`, `La forge est dans l’inventaire : ouvre un objet pour le monter d’une rareté.${sh.roll > 0 ? ` Étals rachetés ce prompt : ${sh.roll}.` : ''}`), 'gray')}
         </Box>
       )
     } else if (q.tab === 'grimoire') {
@@ -1000,19 +1122,19 @@ export const register: Register = on => {
       body = (
         <Box flexDirection="column" gap="sm">
           <Text size="footnote" dimColor>
-            Chaque coup tire un sort selon ces chances. Pour en changer, change d’équipement.
+            {L('Each strike draws a spell by these odds. To change them, change your gear.', 'Chaque coup tire un sort selon ces chances. Pour en changer, change d’équipement.')}
           </Text>
           {owned.map(sp => {
             const chance = pool.find(x => x.spell.id === sp.id)?.chance ?? 0
             return (
               <Box key={`sp-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
-                {icon(spellIcon(sp.id), 'sort', 28)}
+                {icon(spellIcon(sp.id), L('spell', 'sort'), 28)}
                 <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
                   <Text mono wrap="truncate-end">
                     {sp.code}
                   </Text>
                   <Text weight="semibold" color="cyan">
-                    {`${chance} % de chance`}
+                    {L(`${pc(chance)} chance`, `${pc(chance)} de chance`)}
                   </Text>
                 </Box>
               </Box>
@@ -1020,9 +1142,9 @@ export const register: Register = on => {
           })}
           {locked > 0 && (
             <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
-              {chip('locked', 'key', `${locked} sort${locked > 1 ? 's' : ''} encore inconnu${locked > 1 ? 's' : ''} : chaque pièce portée en apporte un.`, 'gray')}
+              {chip('locked', 'key', L(`${locked} spell${locked === 1 ? '' : 's'} still unknown: each worn piece brings one.`, `${locked} sort${locked > 1 ? 's' : ''} encore inconnu${locked > 1 ? 's' : ''} : chaque pièce portée en apporte un.`), 'gray')}
               <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const }))}>
-                Voir l’Encyclopédie
+                {L('Open the Encyclopedia', 'Voir l’Encyclopédie')}
               </Button>
             </Box>
           )}
@@ -1030,12 +1152,12 @@ export const register: Register = on => {
       )
     } else if (q.tab === 'encyclopedie') {
       const PAGES: [Page, string][] = [
-        ['sorts', 'Sorts'],
-        ['objets', 'Objets'],
-        ['raretes', 'Raretés et sets'],
-        ['monstres', 'Monstres'],
-        ['pv', 'PV et potions'],
-        ['niveaux', 'Niveaux'],
+        ['sorts', L('Spells', 'Sorts')],
+        ['objets', L('Items', 'Objets')],
+        ['raretes', L('Rarities and sets', 'Raretés et sets')],
+        ['monstres', L('Monsters', 'Monstres')],
+        ['pv', L('HP and potions', 'PV et potions')],
+        ['niveaux', L('Levels', 'Niveaux')],
       ]
       // one entry: an icon, a title, lines of detail
       const entry = (key: string, art: JSX.Element | null, title: string, lines: string[], code?: string) => (
@@ -1057,7 +1179,10 @@ export const register: Register = on => {
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
-              La puissance multiplie les dégâts du mage ; le poids dit à quelle fréquence le sort sort du tirage (les chances du grimoire en viennent).
+              {L(
+                'Power multiplies the mage’s damage; weight says how often the spell comes out of the draw (the grimoire’s odds come from it).',
+                'La puissance multiplie les dégâts du mage ; le poids dit à quelle fréquence le sort sort du tirage (les chances du grimoire en viennent).',
+              )}
             </Text>
             {SPELLS.map(sp => {
               const by = BASES.filter(b => b.spell === sp.id).map(b => b.name)
@@ -1066,7 +1191,13 @@ export const register: Register = on => {
                 `ency-sp-${sp.id}`,
                 icon(spellIcon(sp.id), sp.name, 28, true),
                 sp.name,
-                [`Puissance ×${fr(sp.power)} · poids ${sp.weight} · touche ${area >= 99 ? 'toute la horde' : area > 1 ? `${area} monstres` : '1 monstre (le surplus passe au suivant)'}`, sp.starter ? 'Sort de départ' : `Donné par : ${by.join(', ')}`],
+                [
+                  L(
+                    `Power ×${dec(sp.power)} · weight ${sp.weight} · hits ${area >= 99 ? 'the whole swarm' : area > 1 ? `${area} monsters` : '1 monster (the overflow goes to the next)'}`,
+                    `Puissance ×${dec(sp.power)} · poids ${sp.weight} · touche ${area >= 99 ? 'toute la horde' : area > 1 ? `${area} monstres` : '1 monstre (le surplus passe au suivant)'}`,
+                  ),
+                  sp.starter ? L('Starting spell', 'Sort de départ') : L(`Given by: ${by.join(', ')}`, `Donné par : ${by.join(', ')}`),
+                ],
                 sp.code,
               )
             })}
@@ -1076,12 +1207,15 @@ export const register: Register = on => {
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
-              L’emplacement donne le bonus (en commun) : arme +{SLOT_BONUS.arme} % de dégâts, tête +{SLOT_BONUS.tete} % de chance (or et butin), corps +{SLOT_BONUS.corps} PV max, bijou +{SLOT_BONUS.bijou} % d’XP. La rareté le multiplie. Chaque pièce portée ajoute aussi son sort : les sorts des bonnes pièces tuent bien plus vite que ceux du départ.
+              {L(
+                `The slot gives the bonus (as a common): weapon +${SLOT_BONUS.arme}% damage, head +${SLOT_BONUS.tete}% luck (gold and loot), body +${SLOT_BONUS.corps} max HP, jewel +${SLOT_BONUS.bijou}% XP. Rarity multiplies it. Each worn piece also adds its spell: good pieces’ spells kill far faster than the starting ones.`,
+                `L’emplacement donne le bonus (en commun) : arme +${SLOT_BONUS.arme} % de dégâts, tête +${SLOT_BONUS.tete} % de chance (or et butin), corps +${SLOT_BONUS.corps} PV max, bijou +${SLOT_BONUS.bijou} % d’XP. La rareté le multiplie. Chaque pièce portée ajoute aussi son sort : les sorts des bonnes pièces tuent bien plus vite que ceux du départ.`,
+              )}
             </Text>
             {SLOTS.map(sl => (
               <Box key={`ency-slot-${sl.id}`} flexDirection="column" gap="xs">
                 {heading(sl.name.toUpperCase())}
-                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [`Set ${SETS[b.set].name} · sort : ${spellById(b.spell).name}`]))}
+                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [L(`Set ${SETS[b.set].name} · spell: ${spellById(b.spell).name}`, `Set ${SETS[b.set].name} · sort : ${spellById(b.spell).name}`)]))}
               </Box>
             ))}
           </Box>
@@ -1089,28 +1223,36 @@ export const register: Register = on => {
       } else if (q.page === 'raretes') {
         page = (
           <Box flexDirection="column" gap="sm">
-            {heading('RARETÉS · chance de sortir (coffres, boutique) · bonus · prix')}
+            {heading(L('RARITIES · odds (chests, shop) · bonus · price', 'RARETÉS · chance de sortir (coffres, boutique) · bonus · prix'))}
             {RARITIES.map(r => {
               const odds = rarityOdds().find(o => o.id === r.id)?.pct ?? 0
               return (
                 <Text key={`ency-r-${r.id}`} color={r.color}>
-                  {r.name} · {pctText(odds)} · bonus ×{fr(r.mult)} · vente {r.price} or · achat {buyPrice(r.id)} or
+                  {L(
+                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · sells ${r.price} gold · buys ${buyPrice(r.id)} gold`,
+                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · vente ${r.price} or · achat ${buyPrice(r.id)} or`,
+                  )}
                 </Text>
               )
             })}
             <Text size="footnote" dimColor>
-              La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes, et la difficulté aussi au-dessus de ×1 (+{pct(DIFF_LUCK)} % de chance par point). Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce d’une rareté : {RARITIES.slice(1)
-                .map(r => `${r.name} ${r.price * 3} or`)
-                .join(', ')}.
+              {L(
+                `Luck (head pieces) makes the rarities above Common more frequent, and so does a difficulty above ×1 (+${pc(pct(DIFF_LUCK))} luck per point). The dragon does a bit better than a chest. The forge raises a piece one rarity: ${RARITIES.slice(1)
+                  .map(r => `${r.name} ${r.price * 3} gold`)
+                  .join(', ')}.`,
+                `La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes, et la difficulté aussi au-dessus de ×1 (+${pc(pct(DIFF_LUCK))} de chance par point). Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce d’une rareté : ${RARITIES.slice(1)
+                  .map(r => `${r.name} ${r.price * 3} or`)
+                  .join(', ')}.`,
+              )}
             </Text>
-            {heading('SETS · bonus à 2 et à 4 pièces portées')}
+            {heading(L('SETS · bonus with 2 and 4 pieces worn', 'SETS · bonus à 2 et à 4 pièces portées'))}
             {(Object.keys(SETS) as SetId[]).map(id =>
               entry(
                 `ency-set-${id}`,
                 ic('crystal', 20),
-                `${SETS[id].name}${setCounts(p)[id] > 0 ? ` · ${setCounts(p)[id]}/4 portées` : ''}`,
+                `${SETS[id].name}${setCounts(p)[id] > 0 ? L(` · ${setCounts(p)[id]}/4 worn`, ` · ${setCounts(p)[id]}/4 portées`) : ''}`,
                 [
-                  `2 pièces : ${SETS[id].two} · 4 pièces : ${SETS[id].four}`,
+                  L(`2 pieces: ${SETS[id].two} · 4 pieces: ${SETS[id].four}`, `2 pièces : ${SETS[id].two} · 4 pièces : ${SETS[id].four}`),
                   BASES.filter(b => b.set === id)
                     .map(b => b.name)
                     .join(', '),
@@ -1122,58 +1264,102 @@ export const register: Register = on => {
       } else if (q.page === 'niveaux') {
         page = (
           <Box flexDirection="column" gap="sm">
-            <Text>À chaque niveau gagné, choisis 1 amélioration parmi 3 tirées au hasard. Elles se cumulent jusqu’à leur maximum et restent pour toujours.</Text>
+            <Text>
+              {L(
+                'At each level gained, choose 1 upgrade out of 3 drawn at random. They stack up to their maximum and stay forever.',
+                'À chaque niveau gagné, choisis 1 amélioration parmi 3 tirées au hasard. Elles se cumulent jusqu’à leur maximum et restent pour toujours.',
+              )}
+            </Text>
             {PERKS.map(x => entry(`ency-perk-${x.id}`, ic(x.icon, 20), `${x.name} (${p.perks[x.id] ?? 0}/${x.max})`, [x.text]))}
             <Text size="footnote" dimColor>
-              Les dégâts subis ne baissent jamais de plus de {Math.round(ARMOR_CAP * 100)} %, équipement compris.
+              {L(
+                `Damage taken never drops by more than ${pc(Math.round(ARMOR_CAP * 100))}, gear included.`,
+                `Les dégâts subis ne baissent jamais de plus de ${pc(Math.round(ARMOR_CAP * 100))}, équipement compris.`,
+              )}
             </Text>
           </Box>
         )
       } else if (q.page === 'monstres') {
         const FROM: Record<Foe, string> = {
-          slime: 'les commandes du terminal (Bash)',
-          bat: 'les recherches (Grep, Glob…)',
-          bug: 'les modifications de fichiers (Edit, Write)',
-          ghost: 'le web et le navigateur',
-          golem: 'tous les autres outils',
+          slime: L('terminal commands (Bash)', 'les commandes du terminal (Bash)'),
+          bat: L('searches (Grep, Glob…)', 'les recherches (Grep, Glob…)'),
+          bug: L('file edits (Edit, Write)', 'les modifications de fichiers (Edit, Write)'),
+          ghost: L('the web and the browser', 'le web et le navigateur'),
+          golem: L('every other tool', 'tous les autres outils'),
         }
         const FOES: Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem']
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
-              Chaque outil que Claude utilise fait surgir une horde. Ses monstres se partagent les PV d’un seul ; ils grandissent avec le niveau du mage et la difficulté.
+              {L(
+                'Each tool Claude uses brings up a swarm. Its monsters share the HP of a single one; they grow with the mage’s level and the difficulty.',
+                'Chaque outil que Claude utilise fait surgir une horde. Ses monstres se partagent les PV d’un seul ; ils grandissent avec le niveau du mage et la difficulté.',
+              )}
             </Text>
             {FOES.map(f => {
               const s = FOE_STATS[f]
               const [lo, hi] = SWARM[f]
-              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [`Viennent de ${FROM[f]}`, `Hordes de ${lo} à ${hi} · ${Math.round(s.hp * FOE_HP * (1 + GROW_HP * (p.level - 1)))} PV en tout à ton niveau (×1) · ${s.gold} or`])
+              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [
+                L(`Come from ${FROM[f]}`, `Viennent de ${FROM[f]}`),
+                L(
+                  `Swarms of ${lo} to ${hi} · ${Math.round(s.hp * FOE_HP * (1 + GROW_HP * (p.level - 1)))} HP in all at your level (×1) · ${s.gold} gold`,
+                  `Hordes de ${lo} à ${hi} · ${Math.round(s.hp * FOE_HP * (1 + GROW_HP * (p.level - 1)))} PV en tout à ton niveau (×1) · ${s.gold} or`,
+                ),
+              ])
             })}
-            {heading('SUR LA ROUTE AUSSI')}
-            {entry('ency-chest', icon(miscIcon('chest'), 'coffre', 28, true), 'Coffre', ['Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce'])}
-            {entry('ency-shrine', icon(miscIcon('shrine'), 'sanctuaire', 28, true), 'Sanctuaire', [`Une étape du plan : +${pct(SHRINE_HEAL)} % des PV max, un peu d’XP`])}
-            {entry('ency-crystal', icon(miscIcon('crystal'), 'cristal', 28, true), 'Cristal de pensée', [`Quand Claude réfléchit : +${pct(THOUGHT_HEAL)} % des PV max, un peu d’XP`])}
-            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), 'Dragon de la réponse', [`La réponse qui s’écrit : 120 PV × difficulté ; ses ${BREATHS_THAT_HURT} premiers souffles retirent chacun ${pct(BREATH)} % de tes PV max × difficulté`, 'Le vaincre donne de l’or, de l’XP et souvent une pièce (au moins une tous les 3 prompts)'])}
+            {heading(L('ALSO ON THE ROAD', 'SUR LA ROUTE AUSSI'))}
+            {entry('ency-chest', icon(miscIcon('chest'), L('chest', 'coffre'), 28, true), L('Chest', 'Coffre'), [L('A file or page read: gold, sometimes a potion or a piece', 'Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce')])}
+            {entry('ency-shrine', icon(miscIcon('shrine'), L('shrine', 'sanctuaire'), 28, true), L('Shrine', 'Sanctuaire'), [L(`A plan step: +${pc(pct(SHRINE_HEAL))} of max HP, a little XP`, `Une étape du plan : +${pc(pct(SHRINE_HEAL))} des PV max, un peu d’XP`)])}
+            {entry('ency-crystal', icon(miscIcon('crystal'), L('crystal', 'cristal'), 28, true), L('Thought crystal', 'Cristal de pensée'), [L(`When Claude thinks: +${pc(pct(THOUGHT_HEAL))} of max HP, a little XP`, `Quand Claude réfléchit : +${pc(pct(THOUGHT_HEAL))} des PV max, un peu d’XP`)])}
+            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), L('Dragon of the answer', 'Dragon de la réponse'), [
+              L(
+                `The answer being written: 120 HP × difficulty; its first ${BREATHS_THAT_HURT} breaths each take ${pc(pct(BREATH))} of your max HP × difficulty`,
+                `La réponse qui s’écrit : 120 PV × difficulté ; ses ${BREATHS_THAT_HURT} premiers souffles retirent chacun ${pc(pct(BREATH))} de tes PV max × difficulté`,
+              ),
+              L('Defeating it gives gold, XP and often a piece (at least one every 3 prompts)', 'Le vaincre donne de l’or, de l’XP et souvent une pièce (au moins une tous les 3 prompts)'),
+            ])}
           </Box>
         )
       } else {
         page = (
           <Box flexDirection="column" gap="sm">
-            {entry('ency-hp', icon(miscIcon('heart'), 'PV', 28, true), 'Les PV ne remontent pas tout seuls', [
-              `+${Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100)} % des PV max de repos au début de chaque prompt`,
-              `+${pct(SHRINE_HEAL)} % aux sanctuaires, +${pct(THOUGHT_HEAL)} % aux cristaux de pensée`,
-              'Les PV restent d’une session à l’autre',
+            {entry('ency-hp', icon(miscIcon('heart'), L('HP', 'PV'), 28, true), L('HP don’t come back by themselves', 'Les PV ne remontent pas tout seuls'), [
+              L(
+                `+${pc(Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100))} of max HP from resting at the start of each prompt`,
+                `+${pc(Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100))} des PV max de repos au début de chaque prompt`,
+              ),
+              L(`+${pc(pct(SHRINE_HEAL))} at shrines, +${pc(pct(THOUGHT_HEAL))} at thought crystals`, `+${pc(pct(SHRINE_HEAL))} aux sanctuaires, +${pc(pct(THOUGHT_HEAL))} aux cristaux de pensée`),
+              L('HP carry over from one session to the next', 'Les PV restent d’une session à l’autre'),
             ])}
             {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, true), 'Potion', [
-              `Rend ${Math.round(potionHeal(p) * 100)} % des PV max`,
-              'Le mage en boit une tout seul sous 30 % de ses PV',
-              `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`,
+              L(`Restores ${pc(Math.round(potionHeal(p) * 100))} of max HP`, `Rend ${pc(Math.round(potionHeal(p) * 100))} des PV max`),
+              L('The mage drinks one alone below 30% HP', 'Le mage en boit une tout seul sous 30 % de ses PV'),
+              L(`Chests sometimes give some; the shop sells them (${PRICES.potion} gold)`, `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`),
             ])}
-            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', ['À 0 PV, le mage se relève avec 40 % de ses PV', `Le prompt rapporte alors ${pct(KO_GOLD)} % d’or et ${pct(KO_XP)} % d’XP en moins, et le dragon ne lâche pas de pièce`])}
-            {entry('ency-diff', icon(miscIcon('dice'), 'difficulté', 28, true), 'Difficulté', [
-              `${fr(DIFF.base)} + ${fr(DIFF.week)} × semaine + ${fr(DIFF.context)} × contexte + ${fr(DIFF.input)} × entrée − ${fr(DIFF.light)} si contexte léger, bornée entre ×${fr(DIFF.min)} et ×${fr(DIFF.max)}`,
-              `Elle multiplie les PV des monstres, et leur attaque par difficulté^${fr(ATK_POW)} : à ×2 une horde coûte environ trois fois plus de PV. Le dragon aussi est plus fort`,
-              `En échange, l’or et l’XP sont multipliés par difficulté^${fr(REWARD_POW)} (×2 rapporte ×${fr(reward(2))}), et au-dessus de ×1 le butin est plus rare (+${pct(DIFF_LUCK)} % de chance par point)`,
-              'Sans meilleur équipement ni meilleurs sorts, une difficulté haute mène au KO : forge, achète, choisis bien tes améliorations',
+            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', [
+              L('At 0 HP, the mage gets back up with 40% HP', 'À 0 PV, le mage se relève avec 40 % de ses PV'),
+              L(
+                `The prompt then brings ${pc(pct(KO_GOLD))} less gold and ${pc(pct(KO_XP))} less XP, and the dragon drops no piece`,
+                `Le prompt rapporte alors ${pc(pct(KO_GOLD))} d’or et ${pc(pct(KO_XP))} d’XP en moins, et le dragon ne lâche pas de pièce`,
+              ),
+            ])}
+            {entry('ency-diff', icon(miscIcon('dice'), L('difficulty', 'difficulté'), 28, true), L('Difficulty', 'Difficulté'), [
+              L(
+                `${dec(DIFF.base)} + ${dec(DIFF.week)} × week + ${dec(DIFF.context)} × context + ${dec(DIFF.input)} × input − ${dec(DIFF.light)} if the context is light, between ×${dec(DIFF.min)} and ×${dec(DIFF.max)}`,
+                `${dec(DIFF.base)} + ${dec(DIFF.week)} × semaine + ${dec(DIFF.context)} × contexte + ${dec(DIFF.input)} × entrée − ${dec(DIFF.light)} si contexte léger, bornée entre ×${dec(DIFF.min)} et ×${dec(DIFF.max)}`,
+              ),
+              L(
+                `It multiplies the monsters’ HP, and their attack by difficulty^${dec(ATK_POW)}: at ×2 a swarm costs about three times as much HP. The dragon is stronger too`,
+                `Elle multiplie les PV des monstres, et leur attaque par difficulté^${dec(ATK_POW)} : à ×2 une horde coûte environ trois fois plus de PV. Le dragon aussi est plus fort`,
+              ),
+              L(
+                `In return, gold and XP are multiplied by difficulty^${dec(REWARD_POW)} (×2 pays ×${dec(reward(2))}), and above ×1 the loot is rarer (+${pc(pct(DIFF_LUCK))} luck per point)`,
+                `En échange, l’or et l’XP sont multipliés par difficulté^${dec(REWARD_POW)} (×2 rapporte ×${dec(reward(2))}), et au-dessus de ×1 le butin est plus rare (+${pc(pct(DIFF_LUCK))} de chance par point)`,
+              ),
+              L(
+                'Without better gear or better spells, a high difficulty leads to a KO: forge, buy, pick your upgrades well',
+                'Sans meilleur équipement ni meilleurs sorts, une difficulté haute mène au KO : forge, achète, choisis bien tes améliorations',
+              ),
             ])}
           </Box>
         )
@@ -1189,7 +1375,7 @@ export const register: Register = on => {
           </Box>
           {page}
           <Text size="footnote" dimColor>
-            Icônes : 1-Bit Pack de Kenney (kenney.nl), domaine public CC0.
+            {L('Icons: 1-Bit Pack by Kenney (kenney.nl), public domain CC0.', 'Icônes : 1-Bit Pack de Kenney (kenney.nl), domaine public CC0.')}
           </Text>
         </Box>
       )
@@ -1210,31 +1396,39 @@ export const register: Register = on => {
       )
       body = (
         <Box flexDirection="column" gap="sm">
-          <Text weight="semibold">Chaque action de Claude devient quelque chose sur la carte.</Text>
+          <Text weight="semibold">{L('Each of Claude’s actions becomes something on the map.', 'Chaque action de Claude devient quelque chose sur la carte.')}</Text>
           <Text size="footnote" dimColor>
-            Une action, c’est un outil que Claude utilise : une commande, une recherche, une modification de fichier… Chacune fait surgir une horde de monstres que le mage combat. Une lecture devient un coffre, une étape du plan un sanctuaire. Donc : hordes affrontées + coffres + sanctuaires = actions de Claude.
+            {L(
+              'An action is a tool Claude uses: a command, a search, a file edit… Each one brings up a swarm of monsters the mage fights. A read becomes a chest, a plan step a shrine. So: swarms fought + chests + shrines = Claude’s actions.',
+              'Une action, c’est un outil que Claude utilise : une commande, une recherche, une modification de fichier… Chacune fait surgir une horde de monstres que le mage combat. Une lecture devient un coffre, une étape du plan un sanctuaire. Donc : hordes affrontées + coffres + sanctuaires = actions de Claude.',
+            )}
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {stat('bk-actions', 'gear', bk.actions, 'actions de Claude', 'cyan')}
-            {stat('bk-swarms', 'sword', bk.swarms, 'hordes affrontées')}
-            {stat('bk-kills', 'skull', bk.kills, 'monstres vaincus')}
-            {stat('bk-prompts', 'bubble', bk.prompts, 'prompts (tes messages)')}
-            {stat('bk-bosses', 'dragon', bk.bosses, 'dragons vaincus', 'yellow')}
-            {stat('bk-retreats', 'flag', bk.retreats, 'dragons enfuis')}
-            {stat('bk-chests', 'chest', bk.chests, 'coffres ouverts (lectures)')}
-            {stat('bk-shrines', 'shrine', bk.shrines, 'sanctuaires (étapes du plan)')}
-            {stat('bk-thoughts', 'crystal', bk.thoughts, 'cristaux de pensée')}
-            {stat('bk-drunk', 'potion', bk.drunk, 'potions bues')}
-            {stat('bk-gold', 'coin', bk.gold, 'or gagné', 'yellow')}
-            {stat('bk-spent', 'shop', bk.spent, 'or dépensé')}
+            {stat('bk-actions', 'gear', bk.actions, L('Claude actions', 'actions de Claude'), 'cyan')}
+            {stat('bk-swarms', 'sword', bk.swarms, L('swarms fought', 'hordes affrontées'))}
+            {stat('bk-kills', 'skull', bk.kills, L('monsters defeated', 'monstres vaincus'))}
+            {stat('bk-prompts', 'bubble', bk.prompts, L('prompts (your messages)', 'prompts (tes messages)'))}
+            {stat('bk-bosses', 'dragon', bk.bosses, L('dragons defeated', 'dragons vaincus'), 'yellow')}
+            {stat('bk-retreats', 'flag', bk.retreats, L('dragons fled', 'dragons enfuis'))}
+            {stat('bk-chests', 'chest', bk.chests, L('chests opened (reads)', 'coffres ouverts (lectures)'))}
+            {stat('bk-shrines', 'shrine', bk.shrines, L('shrines (plan steps)', 'sanctuaires (étapes du plan)'))}
+            {stat('bk-thoughts', 'crystal', bk.thoughts, L('thought crystals', 'cristaux de pensée'))}
+            {stat('bk-drunk', 'potion', bk.drunk, L('potions drunk', 'potions bues'))}
+            {stat('bk-gold', 'coin', bk.gold, L('gold earned', 'or gagné'), 'yellow')}
+            {stat('bk-spent', 'shop', bk.spent, L('gold spent', 'or dépensé'))}
             {stat('bk-ko', 'ko', bk.ko, 'KO', 'red')}
-            {stat('bk-items', 'bag', bk.items, 'pièces trouvées ou achetées')}
-            {stat('bk-sold', 'coin', bk.sold, 'pièces vendues')}
-            {stat('bk-forged', 'hammer', bk.forged, 'pièces forgées')}
+            {stat('bk-items', 'bag', bk.items, L('pieces found or bought', 'pièces trouvées ou achetées'))}
+            {stat('bk-sold', 'coin', bk.sold, L('pieces sold', 'pièces vendues'))}
+            {stat('bk-forged', 'hammer', bk.forged, L('pieces forged', 'pièces forgées'))}
           </Box>
           <Text size="footnote" dimColor>
-            {bk.live ? 'Le prompt en cours est déjà compté. ' : ''}
-            {bk.since > 0 ? `Prompts, monstres et dragons comptent depuis le début ; les autres compteurs depuis le prompt #${bk.since} (la version 2 du jeu).` : ''}
+            {bk.live ? L('The prompt underway is already counted. ', 'Le prompt en cours est déjà compté. ') : ''}
+            {bk.since > 0
+              ? L(
+                  `Prompts, monsters and dragons count from the start; the other counters from prompt #${bk.since} (version 2 of the game).`,
+                  `Prompts, monstres et dragons comptent depuis le début ; les autres compteurs depuis le prompt #${bk.since} (la version 2 du jeu).`,
+                )
+              : ''}
           </Text>
         </Box>
       )
@@ -1249,13 +1443,13 @@ export const register: Register = on => {
           <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
             <Box flexDirection="row" gap="sm" alignItems="center">
               <Text size="heading" weight="bold">
-                Niveau {p.level}
+                {L('Level', 'Niveau')} {p.level}
               </Text>
               {/* one button for every playable skin: it opens the chooser below */}
               {iconButton(`skin-${q.skins ? 'open' : 'shut'}`, 'person', 'Skin', () => update($, quest, x => ({ ...x, skins: !x.skins })), q.skins ? 'primary' : 'secondary')}
             </Box>
             {chips('purse-top', [
-              chip('top-gold', 'coin', `${p.gold + q.run.gold} or`, undefined, true),
+              chip('top-gold', 'coin', L(`${p.gold + q.run.gold} gold`, `${p.gold + q.run.gold} or`), undefined, true),
               chip('top-pots', 'potion', `${p.potions}`, undefined, true),
               chip('top-bag', 'bag', `${p.bag.length}/${BAG_MAX}`, undefined, true),
             ])}
@@ -1263,7 +1457,7 @@ export const register: Register = on => {
           {q.skins && (
             <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="cyan" paddingX="sm" paddingY="xs">
               <Text size="footnote" dimColor>
-                Skin : {skin?.label} · l’équipement suit sur chaque skin
+                {L(`Skin: ${skin?.label ?? ''} · your gear follows on every skin`, `Skin : ${skin?.label ?? ''} · l’équipement suit sur chaque skin`)}
               </Text>
               {/* one compact row per skin, like the bag: a small portrait, the name, one short button */}
               {SKINS.map(s => {
@@ -1278,11 +1472,11 @@ export const register: Register = on => {
                     </Box>
                     {playing ? (
                       <Text size="footnote" color="cyan">
-                        en jeu
+                        {L('playing', 'en jeu')}
                       </Text>
                     ) : (
                       <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, skins: false, prog: { ...x.prog, hero: s.id } }))}>
-                        Jouer
+                        {L('Play', 'Jouer')}
                       </Button>
                     )}
                   </Box>
@@ -1290,17 +1484,17 @@ export const register: Register = on => {
               })}
             </Box>
           )}
-          <Progress label="PV" value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />
+          <Progress label={L('HP', 'PV')} value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />
           <Progress label="XP" value={Math.min(p.xp, xpNeeded(p.level))} max={xpNeeded(p.level)} valueText={`${p.xp}/${xpNeeded(p.level)}`} color="magenta" />
           <Text>
             <Text weight="bold" color={diffColor}>
-              Difficulté ×{fr(d.mult)}
+              {L('Difficulty', 'Difficulté')} ×{dec(d.mult)}
             </Text>
-            <Text> : {d.main} · or et XP ×{fr(reward(d.mult))}</Text>
+            <Text>{L(`: ${diffMain(d)} · gold and XP ×${dec(reward(d.mult))}`, ` : ${diffMain(d)} · or et XP ×${dec(reward(d.mult))}`)}</Text>
           </Text>
           {offer.length > 0 && (
             <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">
-              {chip('perk-title', 'up', `Niveau ${p.level} ! Choisis une amélioration (1 parmi 3)${p.pending > 1 ? ` · encore ${p.pending} choix` : ''}`, 'cyan', true)}
+              {chip('perk-title', 'up', L(`Level ${p.level}! Choose an upgrade (1 of 3)${p.pending > 1 ? ` · ${p.pending} choices left` : ''}`, `Niveau ${p.level} ! Choisis une amélioration (1 parmi 3)${p.pending > 1 ? ` · encore ${p.pending} choix` : ''}`), 'cyan', true)}
               <Box flexDirection="row" flexWrap="wrap" gap="sm">
                 {offer.map(x => (
                   <Box key={`perk-box-${x.id}`} flexDirection="column" gap="xs" minWidth={140} flexGrow={1} flexShrink={1}>
@@ -1314,7 +1508,7 @@ export const register: Register = on => {
                           if (!c.ok) return y
                           // more max HP comes with the HP: the new points are filled in
                           const gain = heroMax(c.prog) - heroMax(y.prog)
-                          return { ...y, prog: c.prog, heroHp: Math.min(heroMax(c.prog), y.heroHp + Math.max(0, gain)), log: pushLog(y.log, `${x.name} choisi : ${x.text}`, 'up') }
+                          return { ...y, prog: c.prog, heroHp: Math.min(heroMax(c.prog), y.heroHp + Math.max(0, gain)), log: pushLog(y.log, L(`${x.name} chosen: ${x.text}`, `${x.name} choisi : ${x.text}`), 'up') }
                         }),
                       'primary',
                     )}

@@ -1,79 +1,87 @@
 # Vibe Sorcery
 
-La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, ton héros avance sur la route : chaque action de Claude fait surgir des monstres ou des coffres, et chaque réponse se termine par un combat contre un dragon.
+*[Version française](README.fr.md)*
+
+The magic of vibe coding, as a game. Vibe Sorcery is a small pixel-art RPG that lives in a pane next to Claude Code. While Claude works, your hero walks down the road: each of Claude's actions brings up monsters or chests, and each answer ends in a fight with a dragon.
 
 <p align="center">
-  <img src="docs/combat.svg" alt="Le mage lance un sort de code sur un bug" width="49%">
-  <img src="docs/dragon.svg" alt="Le dragon de la réponse" width="49%">
+  <img src="docs/combat.svg" alt="The mage casts a code spell at a bug" width="49%">
+  <img src="docs/dragon.svg" alt="The dragon of the answer" width="49%">
 </p>
 <p align="center">
-  <img src="docs/marche.svg" alt="Le mage marche sur la carte" width="49%">
-  <img src="docs/butin.svg" alt="L'écran de victoire en fin de prompt" width="49%">
+  <img src="docs/marche.svg" alt="The mage walks across the map" width="49%">
+  <img src="docs/butin.svg" alt="The victory screen at the end of a prompt" width="49%">
 </p>
 
-## Installation
+## Install
 
-Dans un terminal, à l'invite de Claude Code :
+In a terminal, at the Claude Code prompt:
 
 ```
 /plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
 ```
 
-Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la portée.
+Answer `y` to add the source, then press Enter to pick the scope.
 
-Depuis un shell :
+From a shell:
 
 ```bash
 claude plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
 ```
 
-Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `Hearly0/vibe-sorcery`, puis **Add plugin**.
+In the desktop app, where `/plugin` isn't available: click **+** next to the input box, then **Plugins**, **Add marketplace** with `Hearly0/vibe-sorcery`, then **Add plugin**.
 
-Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery` le rouvre et affiche ta progression.
+The pane opens by itself at the start of each session. The `/sorcery` command opens it again and shows your progress.
 
-## Comment ça marche
+## Language
 
-| Quand Claude… | Dans le jeu |
+The game plays in English, and in French when your computer is set to French. It reads the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`); when those are empty, as they often are in the desktop app, it asks macOS for its language with `defaults read -g AppleLanguages`. That command only reads your language setting.
+
+To switch for the current session, type `/sorcery en` or `/sorcery fr`; `/sorcery auto` goes back to your computer's language.
+
+## How it works
+
+| When Claude… | In the game |
 | --- | --- |
-| utilise un outil | une horde de monstres |
-| lit un fichier ou une page | un coffre |
-| avance dans son plan | un sanctuaire qui soigne |
-| réfléchit | un cristal de pensée |
-| écrit sa réponse | le dragon, le boss du prompt |
+| uses a tool | a swarm of monsters |
+| reads a file or a page | a chest |
+| moves on in its plan | a shrine that heals |
+| thinks | a thought crystal |
+| writes its answer | the dragon, the prompt's boss |
 
-Ton héros se bat tout seul, avec des sorts écrits en lignes de code. À toi de choisir son équipement, ses améliorations et tes achats.
+Your hero fights on their own, with spells written as lines of code. You choose their gear, their upgrades and what to buy.
 
-## Deux héros
+## Two heroes
 
-Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude Code. Pour changer, clique sur **Skin** à côté du niveau et choisis ton héros ; ton équipement le suit.
+Play **the sorcerer** or **Claude**, the little orange creature from the Claude Code logo. To switch, click **Skin** next to the level and pick your hero; your gear follows.
 
 <p align="center">
-  <img src="docs/personnages.svg" alt="Le sorcier puis Claude, sans équipement puis avec les sets Compilateur, Lambda et Async" width="100%">
+  <img src="docs/personnages.svg" alt="The sorcerer then Claude, without gear then with the Compiler, Lambda and Async sets" width="100%">
 </p>
 
-## Progresser
+## Getting stronger
 
-- **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune apporte un nouveau sort et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
-- **Niveaux** : à chaque niveau, choisis une amélioration parmi trois.
-- **Boutique et forge** : dépense ton or en équipement et en potions, ou améliore la rareté d'une pièce.
-- **Santé** : les PV ne remontent pas tout seuls. Le repos au début de chaque prompt, les sanctuaires et les potions soignent le héros.
+- **Gear**: chests and the dragon drop weapon, head, body and jewel pieces. Each one brings a new spell and changes the hero's outfit. Collect the pieces of one set for a bonus.
+- **Levels**: at each level, choose one upgrade out of three.
+- **Shop and forge**: spend your gold on gear and potions, or raise a piece's rarity.
+- **Health**: HP don't come back by themselves. The rest at the start of each prompt, shrines and potions heal the hero.
 
-Ta progression est sauvegardée d'une session à l'autre.
+Your progress is saved from one session to the next.
 
-## La difficulté suit ta façon d'utiliser Claude
+## The difficulty follows how you use Claude
 
-Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
+Monsters and the dragon get much stronger when the context is full, the conversation grows long or your usage limit gets close. In return, the gold and XP you earn rise even faster, and the loot is rarer. Letting Claude fight isn't enough: without better gear, new spells and good upgrades, the mage ends up knocked out.
 
-## Sous le jeu
+## Under the game
 
-Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres) et le Livre des requêtes (tes statistiques).
+Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number) and the Book of requests (your stats).
 
-## Où ça s'affiche
+## Where it shows
 
-Le panneau dessiné s'affiche dans l'app de bureau Claude, sur mobile et dans VS Code. Dans un terminal, le panneau montre une version texte.
+The drawn pane shows in the Claude desktop app, on mobile and in VS Code. In a terminal, the pane shows a text version.
 
-Les règles détaillées, avec tous les chiffres, sont dans [docs/REGLES.md](docs/REGLES.md). Ce qui change à chaque version est dans les [notes de version](CHANGELOG.md).
+The detailed rules, with every number, are in [docs/RULES.md](docs/RULES.md). What changes in each version is in the [release notes](CHANGELOG.md).
 
-## Licence
+## License
 
-MIT pour le code. Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) : merci à lui.
+MIT for the code. The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license: thanks to him.

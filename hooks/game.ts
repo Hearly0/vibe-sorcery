@@ -1,3 +1,4 @@
+import { dec, L, pc } from './i18n'
 import type { Boss, Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
@@ -17,15 +18,15 @@ export type Spell = { id: string; name: string; code: string; fx: Fx; weight: nu
 
 /** weight = how often it comes out of the draw; power = damage multiplier. */
 export const SPELLS: Spell[] = [
-  { id: 'etincelle', name: 'Étincelle', code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, starter: true },
-  { id: 'pew', name: 'Print magique', code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
-  { id: 'boucle', name: 'Boucle ardente', code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5 },
-  { id: 'condition', name: 'Foudre conditionnelle', code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9 },
-  { id: 'liste', name: 'Liste glaciale', code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2 },
-  { id: 'reduce', name: 'Rayon réducteur', code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
-  { id: 'async', name: 'Pluie asynchrone', code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2 },
-  { id: 'match', name: 'Filtrage fatal', code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8 },
-  { id: 'ycomb', name: 'Point fixe', code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
+  { id: 'etincelle', get name() { return L('Spark', 'Étincelle') }, code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, starter: true },
+  { id: 'pew', get name() { return L('Magic Print', 'Print magique') }, code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
+  { id: 'boucle', get name() { return L('Burning Loop', 'Boucle ardente') }, code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5 },
+  { id: 'condition', get name() { return L('Conditional Bolt', 'Foudre conditionnelle') }, code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9 },
+  { id: 'liste', get name() { return L('Frozen List', 'Liste glaciale') }, code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2 },
+  { id: 'reduce', get name() { return L('Reducer Ray', 'Rayon réducteur') }, code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
+  { id: 'async', get name() { return L('Async Rain', 'Pluie asynchrone') }, code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2 },
+  { id: 'match', get name() { return L('Fatal Match', 'Filtrage fatal') }, code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8 },
+  { id: 'ycomb', get name() { return L('Fixed Point', 'Point fixe') }, code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
 ]
 
 /** How many monsters of a swarm each kind of spell hits at once. */
@@ -42,39 +43,51 @@ export type SetId = 'compilateur' | 'lambda' | 'async'
 export type Base = { id: string; name: string; slot: Slot; set: SetId; spell: string; look: string[] }
 
 export const SLOTS: { id: Slot; name: string }[] = [
-  { id: 'arme', name: 'Arme' },
-  { id: 'tete', name: 'Tête' },
-  { id: 'corps', name: 'Corps' },
-  { id: 'bijou', name: 'Bijou' },
+  { id: 'arme', get name() { return L('Weapon', 'Arme') } },
+  { id: 'tete', get name() { return L('Head', 'Tête') } },
+  { id: 'corps', get name() { return L('Body', 'Corps') } },
+  { id: 'bijou', get name() { return L('Jewel', 'Bijou') } },
 ]
 
 export const SETS: Record<SetId, { name: string; two: string; four: string }> = {
-  compilateur: { name: 'Compilateur', two: '+20 PV max', four: 'les monstres frappent 30 % moins fort' },
-  lambda: { name: 'Lambda', two: '+15 % de dégâts', four: 'les sorts rares sortent deux fois plus souvent' },
-  async: { name: 'Async', two: '+25 % d’or', four: 'chaque sort touche un monstre de plus' },
+  compilateur: {
+    get name() { return L('Compiler', 'Compilateur') },
+    get two() { return L('+20 max HP', '+20 PV max') },
+    get four() { return L('monsters hit 30% softer', 'les monstres frappent 30 % moins fort') },
+  },
+  lambda: {
+    name: 'Lambda',
+    get two() { return L('+15% damage', '+15 % de dégâts') },
+    get four() { return L('rare spells come out twice as often', 'les sorts rares sortent deux fois plus souvent') },
+  },
+  async: {
+    name: 'Async',
+    get two() { return L('+25% gold', '+25 % d’or') },
+    get four() { return L('each spell hits one more monster', 'chaque sort touche un monstre de plus') },
+  },
 }
 
 /** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
 export const BASES: Base[] = [
-  { id: 'baton', name: 'Bâton à accolades', slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
-  { id: 'capuche', name: 'Capuche du linter', slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
-  { id: 'cape', name: 'Cape du compilateur', slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
-  { id: 'grimoire', name: 'Grimoire typé', slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
-  { id: 'baguette', name: 'Baguette lambda', slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
-  { id: 'chapeau', name: 'Chapeau étoilé', slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
-  { id: 'robe', name: 'Robe currifiée', slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
-  { id: 'orbe', name: 'Orbe du point fixe', slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
-  { id: 'sceptre', name: 'Sceptre async', slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
-  { id: 'couronne', name: 'Couronne du filtrage', slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
-  { id: 'manteau', name: 'Manteau non bloquant', slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
-  { id: 'amulette', name: 'Amulette promise', slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
+  { id: 'baton', get name() { return L('Curly Brace Staff', 'Bâton à accolades') }, slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
+  { id: 'capuche', get name() { return L('Linter\'s Hood', 'Capuche du linter') }, slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
+  { id: 'cape', get name() { return L('Compiler\'s Cape', 'Cape du compilateur') }, slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
+  { id: 'grimoire', get name() { return L('Typed Grimoire', 'Grimoire typé') }, slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
+  { id: 'baguette', get name() { return L('Lambda Wand', 'Baguette lambda') }, slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
+  { id: 'chapeau', get name() { return L('Starry Hat', 'Chapeau étoilé') }, slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
+  { id: 'robe', get name() { return L('Curried Robe', 'Robe currifiée') }, slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
+  { id: 'orbe', get name() { return L('Fixed-Point Orb', 'Orbe du point fixe') }, slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
+  { id: 'sceptre', get name() { return L('Async Scepter', 'Sceptre async') }, slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
+  { id: 'couronne', get name() { return L('Crown of Matching', 'Couronne du filtrage') }, slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
+  { id: 'manteau', get name() { return L('Non-Blocking Coat', 'Manteau non bloquant') }, slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
+  { id: 'amulette', get name() { return L('Promise Amulet', 'Amulette promise') }, slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
 ]
 
 export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; color: string }[] = [
-  { id: 'commun', name: 'Commun', mult: 1, weight: 65, price: 5, color: 'gray' },
-  { id: 'rare', name: 'Rare', mult: 1.4, weight: 26, price: 15, color: 'cyan' },
-  { id: 'epique', name: 'Épique', mult: 1.9, weight: 8, price: 40, color: 'magenta' },
-  { id: 'legendaire', name: 'Légendaire', mult: 2.6, weight: 1, price: 100, color: 'yellow' },
+  { id: 'commun', get name() { return L('Common', 'Commun') }, mult: 1, weight: 65, price: 5, color: 'gray' },
+  { id: 'rare', get name() { return L('Rare', 'Rare') }, mult: 1.4, weight: 26, price: 15, color: 'cyan' },
+  { id: 'epique', get name() { return L('Epic', 'Épique') }, mult: 1.9, weight: 8, price: 40, color: 'magenta' },
+  { id: 'legendaire', get name() { return L('Legendary', 'Légendaire') }, mult: 2.6, weight: 1, price: 100, color: 'yellow' },
 ]
 
 export const BAG_MAX = 20
@@ -98,13 +111,13 @@ export function itemStat(it: Item): { kind: 'dmg' | 'luck' | 'pv' | 'xp'; value:
   const m = rarityOf(it.rarity).mult
   switch (b?.slot) {
     case 'arme':
-      return { kind: 'dmg', value: Math.round(SLOT_BONUS.arme * m), text: `+${Math.round(SLOT_BONUS.arme * m)} % de dégâts` }
+      return { kind: 'dmg', value: Math.round(SLOT_BONUS.arme * m), text: L(`+${Math.round(SLOT_BONUS.arme * m)}% damage`, `+${Math.round(SLOT_BONUS.arme * m)} % de dégâts`) }
     case 'tete':
-      return { kind: 'luck', value: Math.round(SLOT_BONUS.tete * m), text: `+${Math.round(SLOT_BONUS.tete * m)} % de chance (or, butin)` }
+      return { kind: 'luck', value: Math.round(SLOT_BONUS.tete * m), text: L(`+${Math.round(SLOT_BONUS.tete * m)}% luck (gold, loot)`, `+${Math.round(SLOT_BONUS.tete * m)} % de chance (or, butin)`) }
     case 'corps':
-      return { kind: 'pv', value: Math.round(SLOT_BONUS.corps * m), text: `+${Math.round(SLOT_BONUS.corps * m)} PV max` }
+      return { kind: 'pv', value: Math.round(SLOT_BONUS.corps * m), text: L(`+${Math.round(SLOT_BONUS.corps * m)} max HP`, `+${Math.round(SLOT_BONUS.corps * m)} PV max`) }
     default:
-      return { kind: 'xp', value: Math.round(SLOT_BONUS.bijou * m), text: `+${Math.round(SLOT_BONUS.bijou * m)} % d’XP` }
+      return { kind: 'xp', value: Math.round(SLOT_BONUS.bijou * m), text: L(`+${Math.round(SLOT_BONUS.bijou * m)}% XP`, `+${Math.round(SLOT_BONUS.bijou * m)} % d’XP`) }
   }
 }
 
@@ -172,15 +185,15 @@ export type Perks = Record<string, number>
 export type Perk = { id: string; icon: string; name: string; text: string; max: number }
 export const ARMOR_CAP = 0.6
 export const PERKS: Perk[] = [
-  { id: 'puissance', icon: 'sword', name: 'Puissance', text: '+10 % de dégâts', max: 5 },
-  { id: 'vitalite', icon: 'heart', name: 'Vitalité', text: '+15 PV max', max: 5 },
-  { id: 'chance', icon: 'clover', name: 'Chance', text: '+10 % de chance (meilleures raretés)', max: 5 },
-  { id: 'avarice', icon: 'coin', name: 'Avarice', text: '+15 % d’or', max: 5 },
-  { id: 'savoir', icon: 'xp', name: 'Savoir', text: '+15 % d’XP', max: 5 },
-  { id: 'armure', icon: 'shield', name: 'Peau de pierre', text: '−8 % de dégâts subis', max: 4 },
-  { id: 'regen', icon: 'fire', name: 'Sommeil profond', text: '+10 % de PV au repos de chaque prompt', max: 3 },
-  { id: 'portee', icon: 'arrows', name: 'Portée', text: '+1 cible pour chaque sort', max: 1 },
-  { id: 'alchimie', icon: 'flask', name: 'Alchimie', text: '+15 % de soin par potion', max: 3 },
+  { id: 'puissance', icon: 'sword', get name() { return L('Power', 'Puissance') }, get text() { return L('+10% damage', '+10 % de dégâts') }, max: 5 },
+  { id: 'vitalite', icon: 'heart', get name() { return L('Vitality', 'Vitalité') }, get text() { return L('+15 max HP', '+15 PV max') }, max: 5 },
+  { id: 'chance', icon: 'clover', get name() { return L('Luck', 'Chance') }, get text() { return L('+10% luck (better rarities)', '+10 % de chance (meilleures raretés)') }, max: 5 },
+  { id: 'avarice', icon: 'coin', get name() { return L('Greed', 'Avarice') }, get text() { return L('+15% gold', '+15 % d’or') }, max: 5 },
+  { id: 'savoir', icon: 'xp', get name() { return L('Knowledge', 'Savoir') }, get text() { return L('+15% XP', '+15 % d’XP') }, max: 5 },
+  { id: 'armure', icon: 'shield', get name() { return L('Stoneskin', 'Peau de pierre') }, get text() { return L('−8% damage taken', '−8 % de dégâts subis') }, max: 4 },
+  { id: 'regen', icon: 'fire', get name() { return L('Deep Sleep', 'Sommeil profond') }, get text() { return L('+10% HP from the rest at each prompt', '+10 % de PV au repos de chaque prompt') }, max: 3 },
+  { id: 'portee', icon: 'arrows', get name() { return L('Reach', 'Portée') }, get text() { return L('+1 target for every spell', '+1 cible pour chaque sort') }, max: 1 },
+  { id: 'alchimie', icon: 'flask', get name() { return L('Alchemy', 'Alchimie') }, get text() { return L('+15% healing per potion', '+15 % de soin par potion') }, max: 3 },
 ]
 export function perkById(id: string): Perk | undefined {
   return PERKS.find(x => x.id === id)
@@ -277,9 +290,9 @@ export function rarityOdds(luck = 0): { id: Rarity; pct: number }[] {
   return RARITIES.map((r, i) => ({ id: r.id, pct: ((w[i] ?? 0) / total) * 100 }))
 }
 
-/** "65 %", "1,3 %": one decimal under 10 %. */
+/** "65%", "1.3%" ("65 %", "1,3 %" in French): one decimal under 10 %. */
 export function pctText(v: number): string {
-  return v >= 10 ? `${Math.round(v)} %` : `${fr(v)} %`
+  return pc(v >= 10 ? `${Math.round(v)}` : dec(v))
 }
 
 /** Rolls a new piece: any of the 12 kinds, rarer with luck (`bonus` adds to it). */
@@ -365,7 +378,7 @@ export function shopOffers(p: Progress): { item: Item; price: number; sold: bool
 export type Buy = { prog: Progress; ok: boolean; why: string; item?: Item }
 
 function pay(p: Progress, price: number): string {
-  if (p.gold < price) return `il manque ${price - p.gold} or`
+  if (p.gold < price) return L(`${price - p.gold} gold short`, `il manque ${price - p.gold} or`)
   return ''
 }
 
@@ -373,8 +386,8 @@ function pay(p: Progress, price: number): string {
 export function buyOffer(p: Progress, i: number): Buy {
   const o = shopOffers(p)[i]
   const sh = shopNow(p)
-  if (!o || o.sold) return { prog: p, ok: false, why: 'déjà vendu' }
-  const why = pay(p, o.price) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
+  if (!o || o.sold) return { prog: p, ok: false, why: L('already sold', 'déjà vendu') }
+  const why = pay(p, o.price) || (p.bag.length >= BAG_MAX ? L('the bag is full', 'le sac est plein') : '')
   if (why) return { prog: p, ok: false, why }
   const got = addItem({ ...p, gold: p.gold - o.price, shop: { ...sh, sold: [...sh.sold, i] }, count: spend(p.count, o.price, { items: 1 }) }, o.item)
   return { prog: got.prog, ok: true, why: '', item: got.prog.bag[got.prog.bag.length - 1] }
@@ -382,7 +395,7 @@ export function buyOffer(p: Progress, i: number): Buy {
 
 /** A mystery chest: any piece, any rarity (luck helps). */
 export function buyChest(p: Progress): Buy {
-  const why = pay(p, PRICES.chest) || (p.bag.length >= BAG_MAX ? 'le sac est plein' : '')
+  const why = pay(p, PRICES.chest) || (p.bag.length >= BAG_MAX ? L('the bag is full', 'le sac est plein') : '')
   if (why) return { prog: p, ok: false, why }
   const item = rollItem(p, 9001 + p.uid * 31 + p.prompts)
   const got = addItem({ ...p, gold: p.gold - PRICES.chest, count: spend(p.count, PRICES.chest, { items: 1 }) }, item)
@@ -412,7 +425,7 @@ export function rerollShop(p: Progress): Buy {
 export function forge(p: Progress, uid: number): Buy {
   const it = p.bag.find(x => x.uid === uid)
   const c = it && forgeCost(it)
-  if (!it || !c) return { prog: p, ok: false, why: 'déjà légendaire' }
+  if (!it || !c) return { prog: p, ok: false, why: L('already legendary', 'déjà légendaire') }
   const why = pay(p, c.price)
   if (why) return { prog: p, ok: false, why }
   const up = { ...it, rarity: c.to }
@@ -421,7 +434,7 @@ export function forge(p: Progress, uid: number): Buy {
 
 // ── Difficulty ───────────────────────────────────────────────────────────────
 
-export const NEUTRAL: Difficulty = { mult: 1, week: 0, context: 0, input: 0, light: false, main: 'pas encore mesurée' }
+export const NEUTRAL: Difficulty = { mult: 1, week: 0, context: 0, input: 0, light: false, main: 'unmeasured' }
 
 /** The difficulty's terms: base, weights, the light-context bonus and the bounds. */
 export const DIFF = { base: 1, week: 1, context: 0.8, input: 0.5, light: 0.1, min: 0.8, max: 3 }
@@ -442,20 +455,38 @@ export function difficulty(u: { week?: number; context?: number; tokens?: number
   const light = u.context !== undefined && u.context < 25
   const mult = Math.round(clamp(DIFF.base + DIFF.week * week + DIFF.context * context + DIFF.input * input - (light ? DIFF.light : 0), DIFF.min, DIFF.max) * 100) / 100
   const terms: [number, string][] = [
-    [DIFF.week * week, `semaine ${Math.round(week * 100)} %`],
-    [DIFF.context * context, `contexte ${Math.round(context * 100)} %`],
-    [DIFF.input * input, `entrée ${Math.round((u.tokens ?? 0) / 1000)}k`],
+    [DIFF.week * week, `week:${Math.round(week * 100)}`],
+    [DIFF.context * context, `context:${Math.round(context * 100)}`],
+    [DIFF.input * input, `input:${Math.round((u.tokens ?? 0) / 1000)}`],
   ]
   terms.sort((a, b) => b[0] - a[0])
   const top = terms[0]
-  let main = top && top[0] >= 0.05 ? top[1] : 'contexte léger'
-  if (u.week === undefined && u.context === undefined && u.tokens === undefined) main = 'pas de mesure'
-  else if (light && mult < 1) main = `contexte léger ${Math.round(context * 100)} %`
+  let main = top && top[0] >= 0.05 ? top[1] : 'light'
+  if (u.week === undefined && u.context === undefined && u.tokens === undefined) main = 'none'
+  else if (light && mult < 1) main = `light:${Math.round(context * 100)}`
   return { mult, week, context, input, light, main }
 }
 
-export function fr(n: number, digits = 1): string {
-  return n.toFixed(digits).replace('.', ',')
+/** What weighs most in the difficulty, worded in the current language (`main` is a code). */
+export function diffMain(d: Pick<Difficulty, 'main'>): string {
+  const [k, v = ''] = d.main.split(':')
+  switch (k) {
+    case 'unmeasured':
+      return L('not measured yet', 'pas encore mesurée')
+    case 'none':
+      return L('no measure', 'pas de mesure')
+    case 'light':
+      return v ? L(`light context ${pc(v)}`, `contexte léger ${pc(v)}`) : L('light context', 'contexte léger')
+    case 'week':
+      return L(`week ${pc(v)}`, `semaine ${pc(v)}`)
+    case 'context':
+      return L(`context ${pc(v)}`, `contexte ${pc(v)}`)
+    case 'input':
+      return L(`input ${v}k`, `entrée ${v}k`)
+    default:
+      // a state from an older version kept its words
+      return d.main
+  }
 }
 
 // ── Map events ───────────────────────────────────────────────────────────────
@@ -829,16 +860,18 @@ function readShop(v: unknown): Shop {
 
 // ── The journal on the bottom screen ─────────────────────────────────────────
 
-const FOE_NAMES: Record<Foe, [string, string]> = {
-  slime: ['Slime', 'Slimes'],
-  bat: ['Chauve-souris', 'Chauves-souris'],
-  bug: ['Bug', 'Bugs'],
-  ghost: ['Fantôme', 'Fantômes'],
-  golem: ['Golem', 'Golems'],
+/** Each monster's name, one and many, in English then in French. */
+const FOE_NAMES: Record<Foe, [string, string, string, string]> = {
+  slime: ['Slime', 'Slimes', 'Slime', 'Slimes'],
+  bat: ['Bat', 'Bats', 'Chauve-souris', 'Chauves-souris'],
+  bug: ['Bug', 'Bugs', 'Bug', 'Bugs'],
+  ghost: ['Ghost', 'Ghosts', 'Fantôme', 'Fantômes'],
+  golem: ['Golem', 'Golems', 'Golem', 'Golems'],
 }
 
 export function foeName(foe: Foe, n = 1): string {
-  return FOE_NAMES[foe][n > 1 ? 1 : 0]
+  const [en1, enN, fr1, frN] = FOE_NAMES[foe]
+  return n > 1 ? L(enN, frN) : L(en1, fr1)
 }
 
 /** "3 Chauves-souris" or "Bug". */
@@ -850,15 +883,21 @@ export function swarmName(ev: Pick<MapEvent, 'foe' | 'foes'>): string {
 /** One line of the journal for a map event. */
 export function logLine(ev: MapEvent): string {
   const tool = shortTool(ev.label)
-  if (ev.kind === 'shrine') return `Sanctuaire · ${ev.label} · +${-ev.hurt} PV`
-  if (ev.kind === 'thought') return `Cristal de pensée · +${-ev.hurt} PV, +${ev.xp} XP`
+  if (ev.kind === 'shrine') return L(`Shrine · ${ev.label} · +${-ev.hurt} HP`, `Sanctuaire · ${ev.label} · +${-ev.hurt} PV`)
+  if (ev.kind === 'thought') return L(`Thought crystal · +${-ev.hurt} HP, +${ev.xp} XP`, `Cristal de pensée · +${-ev.hurt} PV, +${ev.xp} XP`)
   if (ev.kind === 'chest') {
-    const it = ev.item ? ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})` : ''
-    return `Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`
+    const it = ev.item ? L(` · found: ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`, ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`) : ''
+    return L(`Chest (${tool}) · +${ev.gold} gold${ev.potion ? ', +1 potion' : ''}${it}`, `Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`)
   }
   const n = ev.foes.length
-  const end = ev.killed ? `${n > 1 ? 'tous vaincus' : 'vaincu'}, +${ev.gold} or` : ev.kills > 0 ? `${ev.kills}/${n} vaincus, les autres s'enfuient` : "s'enfuit"
-  return `${swarmName(ev)} (${tool}) · ${ev.casts.length} sort${ev.casts.length > 1 ? 's' : ''} · ${end}${ev.hurt > 0 ? ` · −${ev.hurt} PV` : ''}`
+  const c = ev.casts.length
+  const end = ev.killed
+    ? L(`${n > 1 ? 'all defeated' : 'defeated'}, +${ev.gold} gold`, `${n > 1 ? 'tous vaincus' : 'vaincu'}, +${ev.gold} or`)
+    : ev.kills > 0
+      ? L(`${ev.kills}/${n} defeated, the rest flee`, `${ev.kills}/${n} vaincus, les autres s'enfuient`)
+      : L('flees', "s'enfuit")
+  const casts = L(`${c} spell${c === 1 ? '' : 's'}`, `${c} sort${c > 1 ? 's' : ''}`)
+  return `${swarmName(ev)} (${tool}) · ${casts} · ${end}${ev.hurt > 0 ? L(` · −${ev.hurt} HP`, ` · −${ev.hurt} PV`) : ''}`
 }
 
 /** The icon of an event's journal line: a monster's own, or the chest's, shrine's, crystal's. */

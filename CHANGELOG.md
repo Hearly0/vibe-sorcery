@@ -1,4 +1,10 @@
-# Notes de version
+# Release notes · Notes de version
+
+## 1.3.0
+
+- **The game is now in English**, and stays in French on a computer set to French. It reads the system language, then macOS's own setting when the desktop app runs without one. `/sorcery en`, `/sorcery fr` and `/sorcery auto` switch it for the session. Saves are untouched.
+- **Le jeu passe en anglais**, et reste en français sur un ordinateur réglé en français. Il lit la langue du système, puis le réglage de macOS quand l'app de bureau n'en a pas. `/sorcery fr`, `/sorcery en` et `/sorcery auto` la changent le temps de la session. Les sauvegardes ne changent pas.
+- README and rules in English, with the French versions kept: `README.fr.md`, `docs/REGLES.md`.
 
 ## 1.2.2
 

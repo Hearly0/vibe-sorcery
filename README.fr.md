@@ -1,0 +1,87 @@
+# Vibe Sorcery
+
+*[English version](README.md)*
+
+La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, ton héros avance sur la route : chaque action de Claude fait surgir des monstres ou des coffres, et chaque réponse se termine par un combat contre un dragon.
+
+<p align="center">
+  <img src="docs/combat.svg" alt="Le mage lance un sort de code sur un bug" width="49%">
+  <img src="docs/dragon.svg" alt="Le dragon de la réponse" width="49%">
+</p>
+<p align="center">
+  <img src="docs/marche.svg" alt="Le mage marche sur la carte" width="49%">
+  <img src="docs/butin.svg" alt="L'écran de victoire en fin de prompt" width="49%">
+</p>
+
+## Installation
+
+Dans un terminal, à l'invite de Claude Code :
+
+```
+/plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
+```
+
+Répondre `y` pour ajouter la source, puis appuyer sur Entrée pour choisir la portée.
+
+Depuis un shell :
+
+```bash
+claude plugin install vibe-sorcery --marketplace Hearly0/vibe-sorcery
+```
+
+Dans l'app de bureau, où `/plugin` n'est pas disponible : cliquer sur **+** à côté de la zone de saisie, puis **Plugins**, **Add marketplace** avec `Hearly0/vibe-sorcery`, puis **Add plugin**.
+
+Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery` le rouvre et affiche ta progression.
+
+## Langue
+
+Le jeu est en anglais, et en français quand ton ordinateur est réglé en français. Il lit la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`) ; quand elles sont vides, comme souvent dans l'app de bureau, il demande sa langue à macOS avec `defaults read -g AppleLanguages`. Cette commande ne fait que lire ton réglage de langue.
+
+Pour changer le temps de la session, tape `/sorcery fr` ou `/sorcery en` ; `/sorcery auto` revient à la langue de l'ordinateur.
+
+## Comment ça marche
+
+| Quand Claude… | Dans le jeu |
+| --- | --- |
+| utilise un outil | une horde de monstres |
+| lit un fichier ou une page | un coffre |
+| avance dans son plan | un sanctuaire qui soigne |
+| réfléchit | un cristal de pensée |
+| écrit sa réponse | le dragon, le boss du prompt |
+
+Ton héros se bat tout seul, avec des sorts écrits en lignes de code. À toi de choisir son équipement, ses améliorations et tes achats.
+
+## Deux héros
+
+Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude Code. Pour changer, clique sur **Skin** à côté du niveau et choisis ton héros ; ton équipement le suit.
+
+<p align="center">
+  <img src="docs/personnages.svg" alt="Le sorcier puis Claude, sans équipement puis avec les sets Compilateur, Lambda et Async" width="100%">
+</p>
+
+## Progresser
+
+- **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune apporte un nouveau sort et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
+- **Niveaux** : à chaque niveau, choisis une amélioration parmi trois.
+- **Boutique et forge** : dépense ton or en équipement et en potions, ou améliore la rareté d'une pièce.
+- **Santé** : les PV ne remontent pas tout seuls. Le repos au début de chaque prompt, les sanctuaires et les potions soignent le héros.
+
+Ta progression est sauvegardée d'une session à l'autre.
+
+## La difficulté suit ta façon d'utiliser Claude
+
+Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
+
+## Sous le jeu
+
+Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres) et le Livre des requêtes (tes statistiques).
+
+## Où ça s'affiche
+
+Le panneau dessiné s'affiche dans l'app de bureau Claude, sur mobile et dans VS Code. Dans un terminal, le panneau montre une version texte.
+
+Les règles détaillées, avec tous les chiffres, sont dans [docs/REGLES.md](docs/REGLES.md). Ce qui change à chaque version est dans les [notes de version](CHANGELOG.md).
+
+## Licence
+
+MIT pour le code. Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) : merci à lui.

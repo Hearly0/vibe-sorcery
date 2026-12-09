@@ -72,7 +72,7 @@ export type Difficulty = {
   context: number
   input: number
   light: boolean
-  /** Short French text for the HUD, e.g. "contexte 62 %". */
+  /** What weighs most, as a code worded when drawn (diffMain): "context:62", "week:40", "light", "none"… */
   main: string
 }
 
@@ -204,8 +204,11 @@ export type Quest = {
   skins: boolean
 }
 
+/** The language the game is drawn in, and where it came from (/sorcery en|fr sets `command`). */
+export type LangState = { lang: 'en' | 'fr'; from: 'env' | 'macos' | 'default' | 'command' }
+
 declare module 'claude-code' {
   interface PluginState {
-    'vibe-sorcery': { quest: Shaped<Quest> }
+    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState }
   }
 }

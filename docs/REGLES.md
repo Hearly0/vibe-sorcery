@@ -1,6 +1,8 @@
 # Règles détaillées
 
-Le détail des règles et des chiffres du jeu, pour les curieux et pour le développement. Dans le jeu, tout est aussi dans l'onglet Encyclopédie. Pour découvrir le jeu, voir le [README](../README.md).
+*[English version](RULES.md)*
+
+Le détail des règles et des chiffres du jeu, pour les curieux et pour le développement. Dans le jeu, tout est aussi dans l'onglet Encyclopédie. Pour découvrir le jeu, voir le [README](../README.fr.md).
 
 ## Rencontres et combats
 
@@ -132,3 +134,6 @@ Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque p
 
 Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne le rend fort : +40 % de PV et +55 % d'attaque par niveau. Une horde demande 2 à 4 sorts. Pour avancer sans KO, il faut de meilleures pièces (forge, boutique, butin du dragon), leurs sorts plus puissants et de bonnes améliorations. Avec l'équipement de départ, une difficulté ×1,5 mène au KO presque à chaque prompt.
 
+## Langue
+
+Le jeu est en anglais, et en français quand l'ordinateur est réglé en français : il lit `LC_ALL`, `LC_MESSAGES` et `LANG`, puis, quand elles sont vides, `defaults read -g AppleLanguages` sur macOS. `/sorcery fr`, `/sorcery en` et `/sorcery auto` la changent le temps de la session. Les sauvegardes ne contiennent que des identifiants, jamais de texte : la langue n'y change rien.

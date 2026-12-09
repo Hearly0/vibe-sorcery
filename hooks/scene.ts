@@ -1,5 +1,6 @@
 import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
-import { fr, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
+import { diffMain, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
+import { dec, L, pc } from './i18n'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
 //
@@ -263,7 +264,9 @@ const CLAUDE_ORANGE: Ramp = ['#f09a76', '#d97757', '#a24f33']
 const CHARACTERS: Record<Hero, Character> = {
   sorcier: {
     id: 'sorcier',
-    name: 'le mage',
+    get name() {
+      return L('the mage', 'le mage')
+    },
     base: SORCERER_BASE,
     legs: [
       ['.....FFFF.......FFFF', '....FFFFF.......FFFFF'],
@@ -325,11 +328,16 @@ function characterOf(q: Pick<Quest, 'prog'>): Character {
 
 /** The playable skins, in the order the chooser shows them, with the name it gives each. */
 export const SKINS: readonly { id: Hero; label: string }[] = [
-  { id: 'sorcier', label: 'Le sorcier' },
+  {
+    id: 'sorcier',
+    get label() {
+      return L('The sorcerer', 'Le sorcier')
+    },
+  },
   { id: 'claude', label: 'Claude' },
 ]
 
-/** How the scene's text names the hero ("le mage" or "Claude"). */
+/** How the scene's text names the hero ("the mage" / "le mage", or "Claude"). */
 export function heroName(hero: Hero): string {
   return (CHARACTERS[hero] ?? CHARACTERS.sorcier).name
 }
@@ -804,8 +812,11 @@ const BIOMES: Biome[] = [
 ]
 const BOSS_BIOME: Biome = { name: 'Antre', far: ['#4a2a4a', '#2e1a34', '#201226'], near: ['#3a1a2a', '#26101e', '#180a14'], cap: '#ff6a2e', grass: ['#ff7a3a', '#a8321c', '#5a1a14'], dirt: ['#4a1a12', '#2a0e0b', '#180706'], tree: 'pine', leaf: ['#5a2020', '#3a1414', '#240a0a'] }
 
+/** The biome's name as shown (its `name` is also a sprite key, so it stays as is). */
+const BIOME_EN: Record<string, string> = { Plaine: 'Plains', Forêt: 'Forest', Désert: 'Desert', Toundra: 'Tundra', Antre: 'Lair' }
 export function biomeName(q: Quest): string {
-  return biomeOf(q).name
+  const n = biomeOf(q).name
+  return L(BIOME_EN[n] ?? n, n)
 }
 function biomeOf(q: Quest): Biome {
   return BIOMES[Math.floor(Math.max(0, q.run.prompt - 1) / 3) % BIOMES.length] ?? (BIOMES[0] as Biome)
@@ -1162,9 +1173,9 @@ function typedBanner(label: string, code: string, d: number, dur: number): strin
   return `<g>${b}<g style="opacity:0;${show}">${cover}</g></g>`
 }
 
-function castLabel(c: Cast, prefix = 'SORT'): string {
+function castLabel(c: Cast, prefix = L('SPELL', 'SORT')): string {
   const sp = spellById(c.spell)
-  return `${prefix} · ${sp.name} · ${c.chance} % de chance`
+  return `${prefix} · ${sp.name} · ${L(`${pc(c.chance)} chance`, `${pc(c.chance)} de chance`)}`
 }
 
 // ── Map events ───────────────────────────────────────────────────────────────
@@ -1279,7 +1290,7 @@ function event(q: Quest, ev: MapEvent): string {
     })
     if (!ev.killed) {
       const left = foes.filter(fo => fo.dies < 0).length
-      s += `<text x="${x0 + total / 2 - 30}" y="${top - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(hitSec(n - 1) + 0.2))}">${left > 1 ? 's’enfuient !' : 's’enfuit !'}</text>`
+      s += `<text x="${x0 + total / 2 - 30}" y="${top - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(hitSec(n - 1) + 0.2))}">${left > 1 ? L('they flee!', 's’enfuient !') : L('it flees!', 's’enfuit !')}</text>`
     }
   } else if (ev.kind === 'chest') {
     const mx = -Math.round(V * dur)
@@ -1293,7 +1304,7 @@ function event(q: Quest, ev: MapEvent): string {
     if (c) {
       flashes.push(t(T0))
       s += spellFx(spellById(c.spell).fx, o, { x: xAt(T0 + FLY), y: cy + 10 }, t(T0), q.nonce)
-      s += typedBanner(castLabel(c, 'COFFRE'), `chest.unlock(${spellById(c.spell).code.split(' ')[0] ?? 'spell'})`, t(T0 - 0.35), 1.6 * sp)
+      s += typedBanner(castLabel(c, L('CHEST', 'COFFRE')), `chest.unlock(${spellById(c.spell).code.split(' ')[0] ?? 'spell'})`, t(T0 - 0.35), 1.6 * sp)
     }
     const lx = xAt(T0 + FLY + 0.1)
     s += `<g style="opacity:0;--lx:${140 - lx}px;--ly:${10 - cy}px;${once('loot', 1, t(T0 + FLY + 0.1))}">${at(lx - 7, cy - 6, sprite('coin', COIN, COIN_MATS, P))}</g>`
@@ -1304,7 +1315,7 @@ function event(q: Quest, ev: MapEvent): string {
     let g = at(500, sy, sprite('shrine', SHRINE, SHRINE_MATS, P))
     g += `<rect x="508" y="40" width="8" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
-    s += typedBanner(`ÉTAPE DU PLAN · sanctuaire : +${-ev.hurt} PV`, ev.label, t(T0 - 0.6), 2 * sp)
+    s += typedBanner(L(`PLAN STEP · shrine: +${-ev.hurt} HP`, `ÉTAPE DU PLAN · sanctuaire : +${-ev.hurt} PV`), ev.label, t(T0 - 0.6), 2 * sp)
     s += numberAt(HCX, HERO_Y - 16, '+15', '#7de0a0', t(T0 + 0.5))
   } else {
     // thought: a crystal floats in and bursts into the hero
@@ -1315,7 +1326,7 @@ function event(q: Quest, ev: MapEvent): string {
     for (let i = 0; i < 8; i++) {
       s += `<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
     }
-    s += typedBanner(`RÉFLEXION · cristal de pensée : +${-ev.hurt} PV, +${ev.xp} XP`, `think(deeply=True)  # ${characterOf(q).name} médite`, t(T0 - 0.6), 2 * sp)
+    s += typedBanner(L(`THINKING · thought crystal: +${-ev.hurt} HP, +${ev.xp} XP`, `RÉFLEXION · cristal de pensée : +${-ev.hurt} PV, +${ev.xp} XP`), `think(deeply=True)  # ${characterOf(q).name} ${L('meditates', 'médite')}`, t(T0 - 0.6), 2 * sp)
     s += numberAt(HCX, HERO_Y - 16, '+6', '#c8b4ff', t(T0 + 0.6))
   }
   return hero(q, flashes) + s
@@ -1338,7 +1349,7 @@ function dragonBar(b: NonNullable<Quest['boss']>): string {
   const hp = Math.max(0, Math.min(1, b.hp / b.max))
   const bx = DX + 4
   const by = DY - 16
-  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV</text>`
+  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L(`DRAGON OF THE ANSWER · ${Math.round(b.hp)} HP`, `DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV`)}</text>`
   s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
   s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
   return s
@@ -1364,7 +1375,7 @@ function boss(q: Quest): string {
   if (b.move === 'hero') {
     flashes.push(0)
     s += spellAtDragon(q, b.cast, 0)
-    s += typedBanner(castLabel(b.cast, `SORT ${b.casts}`), spellById(b.cast.spell).code, -0.2, 0)
+    s += typedBanner(castLabel(b.cast, `${L('SPELL', 'SORT')} ${b.casts}`), spellById(b.cast.spell).code, -0.2, 0)
   } else if (b.move === 'dragon') {
     // the breath crosses the screen, the shield rises as it lands
     s += `<g transform="translate(${DRAGON_MOUTH.x} ${DRAGON_MOUTH.y})"><g style="opacity:0;${once('fire', 0.6, 0.2, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
@@ -1372,10 +1383,10 @@ function boss(q: Quest): string {
     if (b.breath > 0) {
       s += `<g style="opacity:0;${once('flash', 0.3, 0.75, 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
       s += numberAt(HCX, HERO_Y - 16, `-${b.breath}`, '#ff6a6a', 0.75)
-    } else s += numberAt(HCX + 4, HERO_Y - 16, 'BLOQUÉ', '#7df9ff', 0.75)
-    s += typedBanner('LE DRAGON CRACHE DU FEU · le bouclier se lève', b.breath > 0 ? `hero.hp -= ${b.breath}  # roussi` : 'try: breath() except Fire: shield.block()', -0.2, 0)
+    } else s += numberAt(HCX + 4, HERO_Y - 16, L('BLOCKED', 'BLOQUÉ'), '#7df9ff', 0.75)
+    s += typedBanner(L('THE DRAGON BREATHES FIRE · the shield goes up', 'LE DRAGON CRACHE DU FEU · le bouclier se lève'), b.breath > 0 ? `hero.hp -= ${b.breath}  # ${L('scorched', 'roussi')}` : 'try: breath() except Fire: shield.block()', -0.2, 0)
   } else {
-    s += typedBanner('LE DRAGON DE LA RÉPONSE APPARAÎT', `dragon = Dragon(hp=${b.max})`, 0.3 - elIntro, 0)
+    s += typedBanner(L('THE DRAGON OF THE ANSWER APPEARS', 'LE DRAGON DE LA RÉPONSE APPARAÎT'), `dragon = Dragon(hp=${b.max})`, 0.3 - elIntro, 0)
   }
   s += dragonBar(b)
   return hero(q, flashes) + s
@@ -1397,7 +1408,7 @@ function lootScreen(q: Quest): string {
     flashes.push(0.1 - el)
     s += spellAtDragon(q, b.cast, 0.1 - el)
     s += `<g style="${once('fall', 2, 0.9 - el, 'ease-in')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(once('hit', 0.4, 0.1 + FLY - el))}</g></g>`
-    s += typedBanner(castLabel(b.cast, 'COUP DE GRÂCE'), spellById(b.cast.spell).code, -0.2 - el, 1.7)
+    s += typedBanner(castLabel(b.cast, L('FINAL BLOW', 'COUP DE GRÂCE')), spellById(b.cast.spell).code, -0.2 - el, 1.7)
     pop = 1.9
     rain = 1.3
   } else if (b) {
@@ -1412,8 +1423,10 @@ function lootScreen(q: Quest): string {
       s += `<g style="${once('rain', 1.4 + rnd(i + 11), rain + rnd(i + 5) * 1.6 - el, 'linear')}">${at(x, 0, sprite('coin', COIN, COIN_MATS, P))}</g>`
     }
   }
-  const title = l.win ? 'VICTOIRE !' : 'RETRAITE'
-  const sub = l.win ? `+${l.gold} or · +${l.xp} XP${l.items.length ? ' · équipement !' : ''}` : `butin partiel · +${l.gold} or`
+  const title = l.win ? L('VICTORY!', 'VICTOIRE !') : L('RETREAT', 'RETRAITE')
+  const sub = l.win
+    ? L(`+${l.gold} gold · +${l.xp} XP${l.items.length ? ' · gear!' : ''}`, `+${l.gold} or · +${l.xp} XP${l.items.length ? ' · équipement !' : ''}`)
+    : L(`partial loot · +${l.gold} gold`, `butin partiel · +${l.gold} or`)
   const cx = W / 2 + 50
   s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, pop - el)}">${frame(cx - 140, 64, 280, 64, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
   s += `<text x="${cx}" y="95" font-size="24" font-weight="700" text-anchor="middle" fill="${l.win ? '#ffd76b' : '#c8d2ff'}">${title}</text>`
@@ -1426,8 +1439,8 @@ function lootScreen(q: Quest): string {
 function walk(q: Quest): string {
   let s = hero(q, [])
   if (q.run.prompt === 0) {
-    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">${esc(cap(characterOf(q).name))} part à l'aventure</text>`
-    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">envoie un message pour lancer un combat</text>`
+    s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">${esc(L(`${cap(characterOf(q).name)} sets out on an adventure`, `${cap(characterOf(q).name)} part à l'aventure`))}</text>`
+    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('send a message to start a fight', 'envoie un message pour lancer un combat')}</text>`
   }
   return s
 }
@@ -1460,37 +1473,50 @@ function cap(s: string): string {
 export function sceneAlt(q: Quest): string {
   const p = q.prog
   const who = cap(characterOf(q).name)
-  const head = `Niveau ${p.level}, ${p.gold + q.run.gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${fr(q.diff.mult)} (${q.diff.main}).`
+  const gold = p.gold + q.run.gold
+  const head = L(
+    `Level ${p.level}, ${gold} gold, ${p.potions} potions, ${p.bag.length} items. Difficulty ×${dec(q.diff.mult)} (${diffMain(q.diff)}).`,
+    `Niveau ${p.level}, ${gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${dec(q.diff.mult)} (${diffMain(q.diff)}).`,
+  )
   switch (q.phase) {
     case 'event': {
       const ev = q.ev
       if (!ev) return head
       if (ev.kind === 'foe') {
         const c = ev.casts[ev.casts.length - 1]
-        return `${head} ${who} affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${c ? spellById(c.spell).name : ''}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`
+        const sp = c ? spellById(c.spell).name : ''
+        return L(
+          `${head} ${who} fights ${swarmName(ev)} (${shortTool(ev.label)}): ${sp}, ${ev.killed ? 'all defeated' : `${ev.kills} defeated, the rest flee`}.`,
+          `${head} ${who} affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${sp}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`,
+        )
       }
-      if (ev.kind === 'chest') return `${head} ${who} ouvre un coffre (${shortTool(ev.label)}).`
-      if (ev.kind === 'shrine') return `${head} Sanctuaire, étape du plan : ${ev.label}.`
-      return `${head} ${who} médite devant un cristal de pensée.`
+      if (ev.kind === 'chest') return L(`${head} ${who} opens a chest (${shortTool(ev.label)}).`, `${head} ${who} ouvre un coffre (${shortTool(ev.label)}).`)
+      if (ev.kind === 'shrine') return L(`${head} Shrine, plan step: ${ev.label}.`, `${head} Sanctuaire, étape du plan : ${ev.label}.`)
+      return L(`${head} ${who} meditates before a thought crystal.`, `${head} ${who} médite devant un cristal de pensée.`)
     }
     case 'boss': {
       const b = q.boss
       if (!b) return head
       const move =
         b.move === 'hero'
-          ? `le mage lance ${spellById(b.cast.spell).name} (−${b.cast.damage} PV)`
+          ? L(`${characterOf(q).name} casts ${spellById(b.cast.spell).name} (−${b.cast.damage} HP)`, `${characterOf(q).name} lance ${spellById(b.cast.spell).name} (−${b.cast.damage} PV)`)
           : b.move === 'dragon'
-            ? `le dragon crache du feu, ${b.breath > 0 ? `le mage perd ${b.breath} PV` : 'le bouclier bloque'}`
-            : 'le dragon arrive'
-      return `${head} Duel contre le dragon de la réponse, ${Math.round(b.hp)} PV restants : ${move}.`
+            ? b.breath > 0
+              ? L(`the dragon breathes fire, ${characterOf(q).name} loses ${b.breath} HP`, `le dragon crache du feu, ${characterOf(q).name} perd ${b.breath} PV`)
+              : L('the dragon breathes fire, the shield blocks', 'le dragon crache du feu, le bouclier bloque')
+            : L('the dragon arrives', 'le dragon arrive')
+      return L(`${head} Duel with the dragon of the answer, ${Math.round(b.hp)} HP left: ${move}.`, `${head} Duel contre le dragon de la réponse, ${Math.round(b.hp)} PV restants : ${move}.`)
     }
     case 'loot': {
       const l = q.loot
       if (!l) return head
       const items = l.items.map(itemName).join(', ')
-      return `${head} ${l.win ? 'Butin' : 'Retraite'} du prompt #${l.prompt} : +${l.gold} or, +${l.xp} XP${items ? `, ${items}` : ''}.`
+      return L(
+        `${head} ${l.win ? 'Loot' : 'Retreat'} of prompt #${l.prompt}: +${l.gold} gold, +${l.xp} XP${items ? `, ${items}` : ''}.`,
+        `${head} ${l.win ? 'Butin' : 'Retraite'} du prompt #${l.prompt} : +${l.gold} or, +${l.xp} XP${items ? `, ${items}` : ''}.`,
+      )
     }
     default:
-      return `${head} ${who} marche.`
+      return L(`${head} ${who} walks on.`, `${head} ${who} marche.`)
   }
 }
