@@ -571,7 +571,7 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     const d = drawSpell(p, rnd(seed))
     const cast: Cast = { spell: d.spell.id, chance: d.chance, damage: 0 }
     const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6, luck - st.luck) : null
-    return { ...base, casts: [cast], gold: Math.round((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold) * reward(mult)), xp: Math.round(3 * reward(mult)), potion: rnd(seed + 2) < 0.2, item }
+    return { ...base, casts: [cast], gold: Math.floor((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold) * reward(mult) + rnd(seed + 98)), xp: Math.round(3 * reward(mult)), potion: rnd(seed + 2) < 0.2, item }
   }
 
   // A swarm: several small monsters that share one monster's HP.
@@ -589,6 +589,8 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   const foes: SwarmFoe[] = left.map(max => ({ max, dies: -1 }))
   const casts: Cast[] = []
   let hurt = 0
+  let raw = 0
+  const roundAt = rnd(seed + 99)
   const alive = () => left.flatMap((h, i) => (h > 0 ? [i] : []))
   for (let i = 0; i < MAX_CASTS && alive().length > 0; i++) {
     const d = drawSpell(p, rnd(seed + 10 + i))
@@ -622,7 +624,10 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     // and the swarm always lands a first bite as it rushes in, however fast it falls
     const standing = alive().length
     const bite = i === 0 ? AMBUSH * fs.atk * m * bites : 0
-    const h = Math.round((bite + (standing > 0 ? fs.atk * m * bites * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor))
+    // rounded on the running total with a random threshold: fair on average, so a few % of armor still
+    // count on bites of a few HP (−8 % of 9 would round back to 9 every time)
+    raw += (bite + (standing > 0 ? fs.atk * m * bites * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor)
+    const h = Math.floor(raw + roundAt) - hurt
     hurt += h
     casts.push({ spell: d.spell.id, chance: d.chance, damage, targets, hits, hurt: h })
   }
@@ -637,7 +642,8 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     kills,
     killed: kills === n,
     hurt,
-    gold: Math.round((fs.gold + Math.floor(rnd(seed + 3) * 3)) * share * (1 + st.gold) * reward(mult)),
+    // a few coins a swarm: a fair random rounding keeps a +15 % gold bonus worth +15 %
+    gold: Math.floor((fs.gold + Math.floor(rnd(seed + 3) * 3)) * share * (1 + st.gold) * reward(mult) + rnd(seed + 98)),
     xp: Math.max(1, Math.round((fs.hp / 3) * share * (1 + st.xp) * reward(mult))),
   }
 }

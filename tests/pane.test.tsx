@@ -4,7 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
 import { langOfLocale, setLang } from '../hooks/i18n'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, hurtHero, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
@@ -782,4 +782,83 @@ test('the language: French for any French locale, macOS’s own setting when the
   expect(await ui.find({ type: 'Text', text: /Niveau 3/ })).toBeTruthy()
   await ui.unmount()
   setLang('fr')
+})
+
+test('every upgrade really changes what it says, measured in play before and after', () => {
+  const hero = { ...NEW_SAVE, level: 5, potions: 1 }
+  const quest = (perks: Record<string, number>, heroHp: number): Quest => {
+    const prog = { ...hero, perks }
+    return { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp, at: 0, steps: 3, nonce: 11, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  }
+  // what the game itself computes, for one set of upgrades
+  const measure = (perks: Record<string, number>) => {
+    const full = quest(perks, heroMax({ ...hero, perks }))
+    const st = stats(full.prog)
+    // a prompt of 40 hordes then the dragon: what the hero takes and what he earns
+    let hurt = 0
+    let gold = 0
+    let xp = 0
+    const tools = ['Bash', 'Grep', 'Edit', 'WebFetch']
+    for (let s = 0; s < 40; s++) {
+      const tool = tools[s % tools.length] ?? 'Bash'
+      const ev = buildEvent({ ...full, steps: s }, 'foe', tool, tool, 0, 1)
+      hurt += ev.hurt
+      gold += ev.gold
+      xp += ev.xp
+    }
+    const end = finalize({ ...full, run: { ...full.run, gold, xp } }, true, 0)
+    const low = quest(perks, 5)
+    return {
+      degats: Math.round(heroPower(full.prog) * 100) / 100,
+      pvMax: heroMax(full.prog),
+      legendaire: Math.round((rarityOdds(st.luck).find(r => r.id === 'legendaire')?.pct ?? 0) * 100) / 100,
+      orDuPrompt: end.loot.gold,
+      xpDuPrompt: end.loot.xp,
+      degatsSubis40Hordes: hurt,
+      reposPv: restHeal(low),
+      cibles: st.area,
+      pvApresPotion: hurtHero(low, 0).heroHp,
+    }
+  }
+  const before = measure({})
+  const expected: Record<string, keyof typeof before> = {
+    puissance: 'degats',
+    vitalite: 'pvMax',
+    chance: 'legendaire',
+    avarice: 'orDuPrompt',
+    savoir: 'xpDuPrompt',
+    armure: 'degatsSubis40Hordes',
+    regen: 'reposPv',
+    portee: 'cibles',
+    alchimie: 'pvApresPotion',
+  }
+  const rows: string[] = []
+  for (const perk of PERKS) {
+    const after = measure({ [perk.id]: 1 })
+    const key = expected[perk.id] as keyof typeof before
+    rows.push(`${perk.id.padEnd(10)} ${key.padEnd(20)} ${String(before[key]).padStart(7)} → ${after[key]}`)
+    // the stat it names moves the right way…
+    if (perk.id === 'armure') expect(after[key]).toBeLessThan(before[key])
+    else expect(after[key]).toBeGreaterThan(before[key])
+    // …and nothing else moves, except what follows from it: max HP feeds the HP-based heals,
+    // and monsters killed sooner (more damage, more targets) hit back less and pay more
+    const follows: Record<string, (keyof typeof before)[]> = {
+      vitalite: ['reposPv', 'pvApresPotion', 'degatsSubis40Hordes'],
+      puissance: ['degatsSubis40Hordes', 'orDuPrompt', 'xpDuPrompt'],
+      portee: ['degatsSubis40Hordes', 'orDuPrompt', 'xpDuPrompt'],
+    }
+    for (const k of Object.keys(before) as (keyof typeof before)[]) {
+      if (k === key) continue
+      if (follows[perk.id]?.includes(k)) {
+        if (perk.id !== 'vitalite') {
+          if (k === 'degatsSubis40Hordes') expect(after[k]).toBeLessThanOrEqual(before[k])
+          else expect(after[k]).toBeGreaterThanOrEqual(before[k])
+        }
+        continue
+      }
+      expect(`${perk.id} ${k} ${after[k]}`).toBe(`${perk.id} ${k} ${before[k]}`)
+    }
+  }
+  // the table, for a person reading the test run
+  ;(globalThis as { console?: { log(s: string): void } }).console?.log(`\nAMÉLIORATION ×1 — avant → après\n${rows.join('\n')}`)
 })
