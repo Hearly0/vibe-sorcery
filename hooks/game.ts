@@ -464,7 +464,14 @@ export function difficulty(u: { week?: number; context?: number; tokens?: number
   let main = top && top[0] >= 0.05 ? top[1] : 'light'
   if (u.week === undefined && u.context === undefined && u.tokens === undefined) main = 'none'
   else if (light && mult < 1) main = `light:${Math.round(context * 100)}`
-  return { mult, week, context, input, light, main }
+  return { mult, week, context, input, light, main, ...(u.tokens !== undefined ? { tokens: u.tokens } : {}) }
+}
+
+/** What is shown next to the difficulty: the input tokens (what the player controls most), or what weighs most when they are not measured. */
+export function diffLabel(d: Pick<Difficulty, 'main' | 'tokens'>): string {
+  if (d.tokens === undefined) return diffMain(d)
+  const n = d.tokens < 1000 ? `${d.tokens}` : d.tokens < 10_000 ? `${dec(Math.round(d.tokens / 100) / 10)}k` : `${Math.round(d.tokens / 1000)}k`
+  return L(`${n} input tokens`, `${n} tokens en entrée`)
 }
 
 /** What weighs most in the difficulty, worded in the current language (`main` is a code). */

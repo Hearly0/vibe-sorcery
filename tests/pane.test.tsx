@@ -4,7 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
 import { langOfLocale, setLang } from '../hooks/i18n'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, heroPower, hurtHero, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, diffLabel, heroPower, hurtHero, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
@@ -861,4 +861,18 @@ test('every upgrade really changes what it says, measured in play before and aft
   }
   // the table, for a person reading the test run
   ;(globalThis as { console?: { log(s: string): void } }).console?.log(`\nAMÉLIORATION ×1 — avant → après\n${rows.join('\n')}`)
+})
+
+test('the input tokens are shown next to the difficulty, the week stays in the formula', () => {
+  setLang('fr')
+  const d = difficulty({ week: 90, context: 30, tokens: 45_300 })
+  expect(diffLabel(d)).toBe('45k tokens en entrée')
+  expect(diffLabel(difficulty({ tokens: 4_250 }))).toBe('4,3k tokens en entrée')
+  expect(diffLabel(difficulty({ tokens: 820 }))).toBe('820 tokens en entrée')
+  // the week still counts: same tokens, a fuller week, a harder prompt
+  expect(difficulty({ week: 90, context: 30, tokens: 45_300 }).mult).toBeGreaterThan(difficulty({ week: 10, context: 30, tokens: 45_300 }).mult)
+  // not measured: what weighs most, as before
+  expect(diffLabel(difficulty({}))).toBe('pas de mesure')
+  setLang('en')
+  expect(diffLabel(d)).toBe('45k input tokens')
 })

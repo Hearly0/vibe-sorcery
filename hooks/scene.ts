@@ -1,5 +1,5 @@
 import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
-import { diffMain, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
+import { diffLabel, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
@@ -1475,8 +1475,8 @@ export function sceneAlt(q: Quest): string {
   const who = cap(characterOf(q).name)
   const gold = p.gold + q.run.gold
   const head = L(
-    `Level ${p.level}, ${gold} gold, ${p.potions} potions, ${p.bag.length} items. Difficulty ×${dec(q.diff.mult)} (${diffMain(q.diff)}).`,
-    `Niveau ${p.level}, ${gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${dec(q.diff.mult)} (${diffMain(q.diff)}).`,
+    `Level ${p.level}, ${gold} gold, ${p.potions} potions, ${p.bag.length} items. Difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)}).`,
+    `Niveau ${p.level}, ${gold} or, ${p.potions} potions, ${p.bag.length} objets. Difficulté ×${dec(q.diff.mult)} (${diffLabel(q.diff)}).`,
   )
   switch (q.phase) {
     case 'event': {

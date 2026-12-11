@@ -49,7 +49,7 @@ import {
   summonBoss,
   buildEvent,
   finalize,
-  diffMain,
+  diffLabel,
   freshRun,
   addItem,
   baseById,
@@ -262,7 +262,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
-          log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(a.diff.mult)} (${diffMain(a.diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(a.diff.mult)} (${diffMain(a.diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
+          log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
           run: freshRun(q.prog.prompts + 1),
           diff: a.diff,
           heroHp: q.heroHp + rest,
@@ -520,7 +520,7 @@ export const register: Register = on => {
             `Sorts : ${pool}`,
             `Améliorations : ${perks}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}`,
             `Livre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues`,
-            `Difficulté actuelle ×${dec(q.diff.mult)} (${diffMain(q.diff)})`,
+            `Difficulté actuelle ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
             `Skin : ${skin}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
             `${langSource(ls)} · /sorcery en ou /sorcery fr pour changer, /sorcery auto pour revenir à celle de l’ordinateur.`,
           ]
@@ -530,7 +530,7 @@ export const register: Register = on => {
             `Spells: ${pool}`,
             `Upgrades: ${perks}${p.pending > 0 ? ` · ${p.pending} to choose in the pane` : ''}`,
             `Book of requests: ${bk.actions} Claude actions, ${bk.swarms} swarms, ${bk.kills} monsters defeated, ${bk.drunk} potions drunk`,
-            `Current difficulty ×${dec(q.diff.mult)} (${diffMain(q.diff)})`,
+            `Current difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
             `Skin: ${skin}, change it with the “Skin” button in the pane, next to the level.`,
             `${langSource(ls)} · /sorcery en or /sorcery fr to switch, /sorcery auto to go back to the computer’s.`,
           ]
@@ -644,8 +644,8 @@ export const register: Register = on => {
           {c !== undefined && <Text dimColor>{L(`spell (${pc(c.chance)}): ${spellById(c.spell).code}`, `sort (${pc(c.chance)}) : ${spellById(c.spell).code}`)}</Text>}
           <Text dimColor>
             {L(
-              `Difficulty ×${dec(q.diff.mult)}: ${diffMain(q.diff)} · gold and XP ×${dec(reward(q.diff.mult))}`,
-              `Difficulté ×${dec(q.diff.mult)} : ${diffMain(q.diff)} · or et XP ×${dec(reward(q.diff.mult))}`,
+              `Difficulty ×${dec(q.diff.mult)}: ${diffLabel(q.diff)} · gold and XP ×${dec(reward(q.diff.mult))}`,
+              `Difficulté ×${dec(q.diff.mult)} : ${diffLabel(q.diff)} · or et XP ×${dec(reward(q.diff.mult))}`,
             )}
           </Text>
         </Box>
@@ -1490,7 +1490,7 @@ export const register: Register = on => {
             <Text weight="bold" color={diffColor}>
               {L('Difficulty', 'Difficulté')} ×{dec(d.mult)}
             </Text>
-            <Text>{L(`: ${diffMain(d)} · gold and XP ×${dec(reward(d.mult))}`, ` : ${diffMain(d)} · or et XP ×${dec(reward(d.mult))}`)}</Text>
+            <Text>{L(`: ${diffLabel(d)} · gold and XP ×${dec(reward(d.mult))}`, ` : ${diffLabel(d)} · or et XP ×${dec(reward(d.mult))}`)}</Text>
           </Text>
           {offer.length > 0 && (
             <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">

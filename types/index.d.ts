@@ -74,6 +74,8 @@ export type Difficulty = {
   light: boolean
   /** What weighs most, as a code worded when drawn (diffMain): "context:62", "week:40", "light", "none"… */
   main: string
+  /** The input tokens of the conversation, when measured (shown next to the difficulty). */
+  tokens?: number
 }
 
 /** The merchant's stall: a new one each prompt; `roll` counts paid refreshes, `sold` the offers bought. */
