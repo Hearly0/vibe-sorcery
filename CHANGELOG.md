@@ -10,6 +10,10 @@
 - **PV et XP chacun dans sa cellule**, côte à côte quand le panneau est large.
 - **Settings tab**: pause the adventure to prompt Claude without starting a fight, and choose the language (Automatic, Français, English). Both are kept for every session; `/sorcery en|fr|auto` still works.
 - **Onglet Réglages** : mets l'aventure en pause pour écrire à Claude sans lancer de combat, et choisis la langue (Automatique, Français, English). Les deux sont gardés pour toutes les sessions ; `/sorcery fr|en|auto` marche toujours.
+- **Three more settings**: hide the scene (only the screen below stays), turn off automatic potions (the hero keeps them below 30% HP; you drink them from the Inventory), and don't open the pane at startup (`/sorcery` opens it, the game goes on either way). All kept for every session.
+- **Trois réglages de plus** : masquer la scène (seul l'écran du bas reste), couper les potions automatiques (le héros les garde sous 30 % de PV ; tu les bois depuis l'Inventaire), et ne plus ouvrir le panneau au démarrage (`/sorcery` l'ouvre, le jeu continue de toute façon). Tous gardés pour toutes les sessions.
+- **The scene speaks of the hero**, never to the player: "The mage is AFK by the fire", "The mage regens +18 HP". Hints for the player stay in the screen below.
+- **La scène parle du héros**, jamais au joueur : « Le mage se repose au coin du feu », « Le mage récupère +18 PV ». Les conseils au joueur restent dans l'écran du bas.
 - **No more terminal**: the game plays in the app (desktop, mobile, VS Code). In the terminal, the pane no longer opens and prompts leave the game untouched.
 - **Fini le terminal** : le jeu se joue dans l'app (bureau, mobile, VS Code). Dans le terminal, le panneau ne s'ouvre plus et les prompts ne touchent pas à la partie.
 

@@ -76,7 +76,7 @@ Monsters and the dragon get much stronger when the context is full, the conversa
 
 ## Under the game
 
-Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number), the Book of requests (your stats) and the Settings (pause the adventure, the language). HP and XP each have their own cell above them.
+Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number), the Book of requests (your stats) and the Settings (pause the adventure, automatic potions, hide the scene, open the pane at startup, the language). HP and XP each have their own cell above them.
 
 ## Where it shows
 

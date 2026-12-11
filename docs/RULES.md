@@ -28,7 +28,7 @@ HP no longer come back by themselves between prompts, even from one session to t
 
 - 20% of max HP by resting at the start of each prompt: once the loot is read, the hero sits by a campfire until the next message, and the fire's frame says how many HP the rest will give back;
 - 10% of max HP at each shrine and 4% at each thought crystal;
-- 50% of max HP with a potion. The mage drinks one alone when falling below 30%, and the inventory lets you drink one whenever you want.
+- 50% of max HP with a potion. The mage drinks one alone when falling below 30% (unless automatic potions are off in Settings), and the inventory lets you drink one whenever you want.
 
 These rules are also in the Encyclopedia tab, on the HP and potions page.
 
@@ -65,7 +65,7 @@ As on a two-screen console, the game is on top and the info below, with eight cl
 - **Shop**: spend the gold you won (see below).
 - **Encyclopedia**: every detail, page by page: spells (name, power, how many monsters they hit, the piece that gives them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
-- **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire) and the game's language (Automatic, Français, English). Both are kept for every session.
+- **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire) automatic potions (off, the hero keeps his potions below 30% and is knocked out at 0 HP), hide the scene (only the screen below stays), open the pane at startup or not (`/sorcery` always opens it; the game goes on with the pane closed) and the game's language (Automatic, Français, English). All are kept for every session.
 
 The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license (public domain): thanks to him. Some are recoloured to fit the game and outlined in a dark edge. On mobile, long lists leave the small icons out.
 

@@ -28,7 +28,7 @@ Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l
 
 - 20 % de ses PV max en se reposant au début de chaque prompt : une fois le butin lu, il s'assoit près d'un feu de camp jusqu'au message suivant, et le cadre du feu dit combien de PV le repos rendra ;
 - 10 % de ses PV max à chaque sanctuaire et 4 % à chaque cristal de pensée ;
-- 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 %, et l'inventaire permet d'en boire une quand on veut.
+- 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 % (sauf si les potions automatiques sont coupées dans Réglages), et l'inventaire permet d'en boire une quand on veut.
 
 Ces règles sont aussi dans l'onglet Encyclopédie, page PV et potions.
 
@@ -65,7 +65,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
-- **Réglages** : mettre l'aventure en pause (tes messages à Claude ne lancent alors aucun combat et ne changent rien à la partie ; le héros attend au feu de camp) et la langue du jeu (Automatique, Français, English). Les deux sont gardés pour toutes les sessions.
+- **Réglages** : mettre l'aventure en pause (tes messages à Claude ne lancent alors aucun combat et ne changent rien à la partie ; le héros attend au feu de camp) les potions automatiques (coupées, le héros garde ses potions sous 30 % et tombe KO à 0 PV), masquer la scène (seul l'écran du bas reste), ouvrir ou non le panneau au démarrage (`/sorcery` l'ouvre toujours ; le jeu continue panneau fermé) et la langue du jeu (Automatique, Français, English). Tout est gardé pour toutes les sessions.
 
 Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public) : merci à lui. Certaines sont recolorées pour coller au jeu et entourées d'un contour sombre. Sur mobile, les longues listes montrent un symbole à la place de chaque icône.
 
