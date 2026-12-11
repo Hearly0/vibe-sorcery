@@ -1501,7 +1501,8 @@ function camp(q: Quest): string {
   const rest = restHeal(q)
   const cx = W / 2 + 70
   const sub = rest > 0 ? L(`rest: +${rest} HP at the next prompt`, `repos : +${rest} PV au prochain prompt`) : L('HP full: ready for the next prompt', 'PV au max : prêt pour le prochain prompt')
-  s += `<g style="opacity:0;${once('stay', 1.2, 0.3)}">${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
+  // drawn still: the pane redraws while the player shops or equips, a fade-in would blink each time
+  s += `<g>${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
   s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${L('CAMPFIRE', 'FEU DE CAMP')}</text>`
   s += `<text x="${cx}" y="83" font-size="12" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
   return s

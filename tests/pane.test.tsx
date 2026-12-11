@@ -348,7 +348,7 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
   // every tab and encyclopedia page draws on desktop and on a phone
   for (const surface of ['desktop', 'mobile'] as const) {
     const m = await $.ui.mount({ ...PANE, surface })
-    for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
+    for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'reglages', 'encyclopedie']) {
       await pressStart(m, `tab-${tab}-`)
       expect(await m.find({ type: 'Text', text: /Niveau \d/ })).toBeTruthy()
     }
@@ -701,7 +701,8 @@ const FRENCH = /[àâçéèêëîïôûùœÀÂÇÉÈÊÎÔÛ]|\b(le|la|les|des|
 async function pageWords(ui: Mounted): Promise<string[]> {
   const out: string[] = []
   for (const t of await ui.findAll({ type: 'Text' })) out.push(t.text)
-  for (const b of await ui.findAll({ type: 'Button' })) out.push(allText(b))
+  // the language buttons are each written in their own language, on purpose
+  for (const b of await ui.findAll({ type: 'Button' })) out.push(allText(b).trim() === 'Français' ? '' : allText(b))
   for (const s of await ui.findAll({ type: 'Svg' })) {
     out.push(String(s.props.alt ?? ''))
     for (const m of String(s.props.source ?? '').matchAll(/<text[^>]*>([^<]*)<\/text>/g)) out.push(m[1] ?? '')
@@ -720,7 +721,7 @@ test('a computer in English plays in English: no French word anywhere the player
         await pressStart(ui, 'skin-')
         words.push(...(await pageWords(ui)))
         await pressStart(ui, 'skin-')
-        for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'encyclopedie']) {
+        for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'reglages', 'encyclopedie']) {
           await pressStart(ui, `tab-${tab}-`)
           words.push(...(await pageWords(ui)))
           if (tab === 'inventaire') {
