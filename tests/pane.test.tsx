@@ -4,7 +4,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { Quest } from '../types'
 import { sceneAlt, sceneSvg } from '../hooks/scene'
 import { langOfLocale, setLang } from '../hooks/i18n'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, diffLabel, heroPower, hurtHero, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
+import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, diffLabel, heroPower, hurtHero, setAutoPotion, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
@@ -1014,5 +1014,57 @@ test('hide the scene: only the screen below stays, the Fight tab still tells the
   await ui2.press({ key: 'scene-off' })
   expect(await scenes(ui2)).toBe(1)
   await ui2.unmount()
+  setLang('fr')
+})
+
+test('automatic potions off: the hero keeps them below 30 %, a knock-out gets him back up at 40 %, the switch holds', async ($, on) => {
+  const prog = { ...NEW_SAVE, potions: 3 }
+  const max = heroMax(prog)
+  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: Math.round(max * 0.5), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const low = Math.round(max * 0.35)
+  // on (the default): falling under 30 % drinks one
+  const auto = hurtHero(q, low)
+  expect(auto.potions).toBe(2)
+  setAutoPotion(false)
+  try {
+    const kept = hurtHero(q, low)
+    expect(kept.potions).toBe(3)
+    expect(kept.heroHp).toBe(q.heroHp - low)
+    const ko = hurtHero(q, max)
+    expect(ko).toEqual({ heroHp: Math.round(max * 0.4), potions: 3, ko: 1 })
+  } finally {
+    setAutoPotion(true)
+  }
+  // the switch in Settings is saved and read back by the next session
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  mock.clock(on, { now: 1_000_000 })
+  const store = new Map<string, unknown>([['save', NEW]])
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => {
+    store.set(e.key, e.value)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-reglages-off' })
+  await ui.press({ key: 'autopot-on' })
+  expect((store.get('settings') as { autoPotion: boolean }).autoPotion).toBe(false)
+  expect(await ui.find({ type: 'Button', key: 'autopot-off' })).toBeTruthy()
+  await ui.press({ key: 'tab-encyclopedie-off' })
+  await ui.press({ key: 'page-pv-off' })
+  expect(await ui.find({ type: 'Text', text: /Potions automatiques coupées/ })).toBeTruthy()
+  await ui.unmount()
+  // a new session reads it back from the store
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui2.find({ type: 'Text', text: /Potions automatiques coupées/ })).toBeTruthy()
+  await ui2.press({ key: 'tab-reglages-off' })
+  await ui2.press({ key: 'autopot-off' })
+  expect((store.get('settings') as { autoPotion: boolean }).autoPotion).toBe(true)
+  await ui2.unmount()
+  setAutoPotion(true)
   setLang('fr')
 })

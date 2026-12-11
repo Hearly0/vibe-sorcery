@@ -655,7 +655,13 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   }
 }
 
-/** Applies damage or healing to the hero; a knock-out drinks a potion or gets back up at 40 %. */
+/** The Settings switch: below 30 % HP the hero drinks a potion alone (on by default). Off, he keeps them for the player. */
+let autoPotion = true
+export function setAutoPotion(on: boolean): void {
+  autoPotion = on
+}
+
+/** Applies damage or healing to the hero; a knock-out gets back up at 40 %, then drinks a potion if the setting allows. */
 export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: number; ko: number } {
   const max = heroMax(q.prog)
   let heroHp = clamp(q.heroHp - hurt, 0, max)
@@ -665,7 +671,7 @@ export function hurtHero(q: Quest, hurt: number): { heroHp: number; potions: num
     ko = 1
     heroHp = Math.round(max * 0.4)
   }
-  if (heroHp < max * 0.3 && potions > 0) {
+  if (autoPotion && heroHp < max * 0.3 && potions > 0) {
     potions -= 1
     heroHp = Math.min(max, heroHp + Math.round(max * potionHeal(q.prog)))
   }

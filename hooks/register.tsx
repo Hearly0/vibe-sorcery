@@ -56,6 +56,7 @@ import {
   equip,
   heroMax,
   hurtHero,
+  setAutoPotion,
   isWorn,
   itemName,
   itemStat,
@@ -190,6 +191,7 @@ async function readSettings($: EngineInterface): Promise<Settings> {
   const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
   const flag = (k: keyof Settings) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SETTINGS[k])
   const s: Settings = { scene: flag('scene'), autoPotion: flag('autoPotion'), autoOpen: flag('autoOpen') }
+  setAutoPotion(s.autoPotion)
   const had = await read($, settingsState)
   if (had.scene !== s.scene || had.autoPotion !== s.autoPotion || had.autoOpen !== s.autoOpen) await update($, settingsState, () => s)
   return s
@@ -198,6 +200,7 @@ async function readSettings($: EngineInterface): Promise<Settings> {
 async function setSetting($: EngineInterface, patch: Partial<Settings>): Promise<void> {
   const s = { ...(await readSettings($)), ...patch }
   await $.store.set(SETTINGS_KEY, s)
+  setAutoPotion(s.autoPotion)
   await update($, settingsState, () => s)
 }
 
@@ -612,7 +615,10 @@ export const register: Register = on => {
 
   // Each prompt sends the mage into battle on the same, endless map.
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) skipTurn = offHere || (await readPause($))
+    if (e.agentId === undefined) {
+      skipTurn = offHere || (await readPause($))
+      await readSettings($)
+    }
     if (e.agentId === undefined && !skipTurn) {
       bossShown = false
       bossChars = 0
@@ -1398,7 +1404,9 @@ export const register: Register = on => {
             ])}
             {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, true), 'Potion', [
               L(`Restores ${pc(Math.round(potionHeal(p) * 100))} of max HP`, `Rend ${pc(Math.round(potionHeal(p) * 100))} des PV max`),
-              L('The mage drinks one alone below 30% HP', 'Le mage en boit une tout seul sous 30 % de ses PV'),
+              set.autoPotion
+                ? L('The mage drinks one alone below 30% HP (Settings)', 'Le mage en boit une tout seul sous 30 % de ses PV (Réglages)')
+                : L('Automatic potions are off: drink them from the Inventory', 'Potions automatiques coupées : à boire depuis l’Inventaire'),
               L(`Chests sometimes give some; the shop sells them (${PRICES.potion} gold)`, `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`),
             ])}
             {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', [
@@ -1464,6 +1472,16 @@ export const register: Register = on => {
             {paused
               ? L('Paused: your messages to Claude start no fight and change nothing in the game. The fight underway, if any, ends normally.', 'En pause : tes messages à Claude ne lancent aucun combat et ne changent rien au jeu. Un combat déjà commencé se termine normalement.')
               : L('Pause it to prompt Claude without sending the hero on an adventure. Kept for every session.', 'Mets-la en pause pour écrire à Claude sans lancer l’aventure. Gardé pour toutes les sessions.')}
+          </Text>
+          <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            <Button key={`autopot-${set.autoPotion ? 'on' : 'off'}`} variant={set.autoPotion ? 'secondary' : 'primary'} onPress={() => setSetting($, { autoPotion: !set.autoPotion })}>
+              {set.autoPotion ? L('Turn off automatic potions', 'Couper les potions automatiques') : L('Turn on automatic potions', 'Remettre les potions automatiques')}
+            </Button>
+          </Box>
+          <Text size="footnote" dimColor>
+            {set.autoPotion
+              ? L('Below 30% HP, the mage drinks a potion alone. Turn it off to keep your potions: you drink them yourself from the Inventory.', 'Sous 30 % de PV, le mage boit une potion tout seul. Coupe-les pour garder tes potions : tu les bois toi-même depuis l’Inventaire.')
+              : L('Automatic potions off: the mage keeps them. At 0 HP he is knocked out (less gold and XP, no piece from the dragon) and gets back up at 40%.', 'Potions automatiques coupées : le mage les garde. À 0 PV il est KO (moins d’or et d’XP, pas de pièce du dragon) et se relève à 40 %.')}
           </Text>
           {heading(L('DISPLAY', 'AFFICHAGE'))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
