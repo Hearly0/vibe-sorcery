@@ -74,11 +74,11 @@ Les monstres et le dragon sont bien plus forts quand le contexte est chargé, qu
 
 ## Sous le jeu
 
-Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres), le Livre des requêtes (tes statistiques) et les Réglages (la langue). Les PV et l'XP partagent une seule case au-dessus.
+Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres), le Livre des requêtes (tes statistiques) et les Réglages (mettre l'aventure en pause, la langue). Les PV et l'XP ont chacun leur cellule au-dessus.
 
 ## Où ça s'affiche
 
-Le panneau dessiné s'affiche dans l'app de bureau Claude, sur mobile et dans VS Code. Dans un terminal, le panneau montre une version texte.
+Le jeu se joue dans l'app de bureau Claude, sur mobile et dans VS Code. Il ne se joue pas dans le terminal : là, tes prompts ne touchent pas à ta partie.
 
 Les règles détaillées, avec tous les chiffres, sont dans [docs/REGLES.md](docs/REGLES.md). Ce qui change à chaque version est dans les [notes de version](CHANGELOG.md).
 

@@ -6,10 +6,12 @@
 - **Feu de camp** : une fois le panneau de victoire lu, le héros (le sorcier ou Claude) s'assoit sur une bûche près d'un feu qui crépite jusqu'à ton prochain message. La nuit tombe, le paysage s'arrête de défiler, et un cadre dit combien de PV le repos rendra.
 - **Input tokens next to the difficulty**, in place of the week: "×1.3 : 45k input tokens". The week still counts in the formula.
 - **Les tokens en entrée à côté de la difficulté**, à la place de la semaine : « ×1,3 : 45k tokens en entrée ». La semaine compte toujours dans la formule.
-- **HP and XP in one frame**, side by side when the pane is wide.
-- **PV et XP dans une seule case**, côte à côte quand le panneau est large.
-- **Settings tab**: choose the language (Automatic, Français, English), kept for every session. `/sorcery en|fr|auto` still works.
-- **Onglet Réglages** : choisis la langue (Automatique, Français, English), gardée pour toutes les sessions. `/sorcery fr|en|auto` marche toujours.
+- **HP and XP each in their own cell**, side by side when the pane is wide.
+- **PV et XP chacun dans sa cellule**, côte à côte quand le panneau est large.
+- **Settings tab**: pause the adventure to prompt Claude without starting a fight, and choose the language (Automatic, Français, English). Both are kept for every session; `/sorcery en|fr|auto` still works.
+- **Onglet Réglages** : mets l'aventure en pause pour écrire à Claude sans lancer de combat, et choisis la langue (Automatique, Français, English). Les deux sont gardés pour toutes les sessions ; `/sorcery fr|en|auto` marche toujours.
+- **No more terminal**: the game plays in the app (desktop, mobile, VS Code). In the terminal, the pane no longer opens and prompts leave the game untouched.
+- **Fini le terminal** : le jeu se joue dans l'app (bureau, mobile, VS Code). Dans le terminal, le panneau ne s'ouvre plus et les prompts ne touchent pas à la partie.
 
 ## 1.3.1
 

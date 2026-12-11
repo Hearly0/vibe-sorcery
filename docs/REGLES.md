@@ -56,7 +56,7 @@ Si plusieurs niveaux arrivent d'un coup, les choix s'empilent. Une partie commen
 
 ## L'écran du bas
 
-Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec huit onglets cliquables (les PV et l'XP partagent une seule case au-dessus) :
+Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec huit onglets cliquables (les PV et l'XP ont chacun leur cellule au-dessus) :
 
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
@@ -65,7 +65,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
-- **Réglages** : la langue du jeu (Automatique, Français, English), gardée pour toutes les sessions.
+- **Réglages** : mettre l'aventure en pause (tes messages à Claude ne lancent alors aucun combat et ne changent rien à la partie ; le héros attend au feu de camp) et la langue du jeu (Automatique, Français, English). Les deux sont gardés pour toutes les sessions.
 
 Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public) : merci à lui. Certaines sont recolorées pour coller au jeu et entourées d'un contour sombre. Sur mobile, les longues listes montrent un symbole à la place de chaque icône.
 

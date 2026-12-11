@@ -74,11 +74,11 @@ Monsters and the dragon get much stronger when the context is full, the conversa
 
 ## Under the game
 
-Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number), the Book of requests (your stats) and the Settings (the language). HP and XP share one frame above them.
+Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number), the Book of requests (your stats) and the Settings (pause the adventure, the language). HP and XP each have their own cell above them.
 
 ## Where it shows
 
-The drawn pane shows in the Claude desktop app, on mobile and in VS Code. In a terminal, the pane shows a text version.
+The game plays in the Claude desktop app, on mobile and in VS Code. It is not played in the terminal: there, prompts leave your game untouched.
 
 The detailed rules, with every number, are in [docs/RULES.md](docs/RULES.md). What changes in each version is in the [release notes](CHANGELOG.md).
 

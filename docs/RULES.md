@@ -56,7 +56,7 @@ If several levels come at once, the picks stack up. A game started before upgrad
 
 ## The bottom screen
 
-As on a two-screen console, the game is on top and the info below, with eight clickable tabs (HP and XP share one frame above them):
+As on a two-screen console, the game is on top and the info below, with eight clickable tabs (HP and XP each have their own cell above them):
 
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.
@@ -65,7 +65,7 @@ As on a two-screen console, the game is on top and the info below, with eight cl
 - **Shop**: spend the gold you won (see below).
 - **Encyclopedia**: every detail, page by page: spells (name, power, how many monsters they hit, the piece that gives them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
-- **Settings**: the game's language (Automatic, Français, English), kept for every session.
+- **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire) and the game's language (Automatic, Français, English). Both are kept for every session.
 
 The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license (public domain): thanks to him. Some are recoloured to fit the game and outlined in a dark edge. On mobile, long lists leave the small icons out.
 
