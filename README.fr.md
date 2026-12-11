@@ -4,6 +4,8 @@
 
 La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, ton héros avance sur la route : chaque action de Claude fait surgir des monstres ou des coffres, et chaque réponse se termine par un combat contre un dragon.
 
+> **Pas de jeu dans le terminal.** Vibe Sorcery se joue dans l'app de bureau Claude, sur mobile et dans VS Code. Dans le terminal, le panneau ne s'ouvre pas et tes prompts ne touchent pas à ta partie.
+
 <p align="center">
   <img src="docs/combat.svg" alt="Le mage lance un sort de code sur un bug" width="49%">
   <img src="docs/dragon.svg" alt="Le dragon de la réponse" width="49%">

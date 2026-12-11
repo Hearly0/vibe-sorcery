@@ -1500,11 +1500,13 @@ function camp(q: Quest, paused = false): string {
   // what the rest gives at the next prompt
   const rest = restHeal(q)
   const cx = W / 2 + 70
+  // the top pane only ever speaks of the hero, never to the player
+  const name = cap(characterOf(q).name)
   const sub = paused
-    ? L('your messages start nothing', 'tes messages ne lancent rien')
+    ? L(`${name} rests by the fire`, `${name} se repose au coin du feu`)
     : rest > 0
-      ? L(`rest: +${rest} HP at the next prompt`, `repos : +${rest} PV au prochain prompt`)
-      : L('HP full: ready for the next prompt', 'PV au max : prêt pour le prochain prompt')
+      ? L(`${name} recovers +${rest} HP`, `${name} récupère +${rest} PV`)
+      : L(`${name} is in top form`, `${name} est en pleine forme`)
   // drawn still: the pane redraws while the player shops or equips, a fade-in would blink each time
   s += `<g>${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
   s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${paused ? L('ADVENTURE PAUSED', 'AVENTURE EN PAUSE') : L('CAMPFIRE', 'FEU DE CAMP')}</text>`
@@ -1518,7 +1520,7 @@ function walk(q: Quest): string {
   let s = hero(q, [])
   if (q.run.prompt === 0) {
     s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">${esc(L(`${cap(characterOf(q).name)} sets out on an adventure`, `${cap(characterOf(q).name)} part à l'aventure`))}</text>`
-    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('send a message to start a fight', 'envoie un message pour lancer un combat')}</text>`
+    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('on the lookout for the first monster', 'à l’affût du premier monstre')}</text>`
   }
   return s
 }
