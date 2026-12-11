@@ -896,3 +896,42 @@ test('the input tokens are shown next to the difficulty, the week stays in the f
   setLang('en')
   expect(diffLabel(d)).toBe('45k input tokens')
 })
+
+test('the Settings tab picks the language and keeps it for the next sessions', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  mock.clock(on, { now: 1_000_000 })
+  const kept = new Map<string, unknown>([['save', NEW]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // the HP and XP bars share one frame
+  const bars = await ui.find({ type: 'Box', key: 'bars' })
+  expect(bars).toBeTruthy()
+  await ui.press({ key: 'tab-reglages-off' })
+  expect(await ui.find({ type: 'Button', key: 'lang-auto-on' })).toBeTruthy()
+  await ui.press({ key: 'lang-en-off' })
+  expect(kept.get('lang')).toBe('en')
+  expect(await ui.find({ type: 'Button', key: 'lang-en-on' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Level 3/ })).toBeTruthy()
+  await ui.unmount()
+  // a new session: the choice holds, even on a French computer
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const res = (await $.command.run({ command: 'sorcery', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } })) as { text?: string }
+  expect(res.text).toMatch(/Language: en \(Settings tab\)/)
+  // back to automatic: the computer's French again
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // the tab stays where it was left
+  expect(await ui2.find({ type: 'Button', key: 'tab-reglages-on' })).toBeTruthy()
+  await ui2.press({ key: 'lang-auto-off' })
+  expect(kept.get('lang')).toBe('auto')
+  expect(await ui2.find({ type: 'Text', text: /Niveau 3/ })).toBeTruthy()
+  await ui2.unmount()
+  setLang('fr')
+})

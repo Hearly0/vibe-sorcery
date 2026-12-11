@@ -1,7 +1,7 @@
 // What the scene is showing right now.
 export type Phase = 'walk' | 'event' | 'boss' | 'loot' | 'camp'
 /** The tab shown on the bottom screen. */
-export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 'encyclopedie' | 'livre'
+export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 'encyclopedie' | 'livre' | 'reglages'
 /** The page open in the encyclopedia. */
 export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv' | 'niveaux'
 export type EventKind = 'foe' | 'chest' | 'shrine' | 'thought'
@@ -207,7 +207,7 @@ export type Quest = {
 }
 
 /** The language the game is drawn in, and where it came from (/sorcery en|fr sets `command`). */
-export type LangState = { lang: 'en' | 'fr'; from: 'env' | 'macos' | 'default' | 'command' }
+export type LangState = { lang: 'en' | 'fr'; from: 'env' | 'macos' | 'default' | 'command' | 'settings' }
 
 declare module 'claude-code' {
   interface PluginState {

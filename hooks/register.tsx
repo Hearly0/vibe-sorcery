@@ -146,6 +146,27 @@ async function detectLang($: EngineInterface): Promise<LangState> {
   return { lang: 'en', from: 'default' }
 }
 
+/** The language chosen in the Settings tab (or with /sorcery en|fr|auto), kept for every session: 'en', 'fr' or 'auto'. */
+const LANG_KEY = 'lang'
+type LangChoice = Lang | 'auto'
+
+/** The language to play in: the one chosen, else the computer's (a choice made in an older version with /sorcery stays for its session). */
+async function startLang($: EngineInterface, had: LangState): Promise<LangState> {
+  const pref = await $.store.get(LANG_KEY)
+  if (pref === 'en' || pref === 'fr') return { lang: pref, from: 'settings' }
+  if (pref === undefined && had.from === 'command') return had
+  return detectLang($)
+}
+
+/** Sets the language now and for the next sessions. */
+async function chooseLang($: EngineInterface, choice: LangChoice): Promise<LangState> {
+  const ls: LangState = choice === 'auto' ? await detectLang($) : { lang: choice, from: 'settings' }
+  await $.store.set(LANG_KEY, choice)
+  setLang(ls.lang)
+  await update($, langState, () => ls)
+  return ls
+}
+
 /** Where the language came from, for `/sorcery`. */
 function langSource(s: LangState): string {
   const where = {
@@ -153,6 +174,7 @@ function langSource(s: LangState): string {
     macos: L('macOS setting', 'réglage macOS'),
     default: L('default', 'par défaut'),
     command: '/sorcery',
+    settings: L('Settings tab', 'onglet Réglages'),
   }[s.from]
   return `${L('Language', 'Langue')}: ${s.lang} (${where})`
 }
@@ -467,7 +489,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     // the language first: every text after this is drawn in it (a choice made with /sorcery stays)
     const had = await read($, langState)
-    const ls = had.from === 'command' ? had : await detectLang($)
+    const ls = await startLang($, had)
     setLang(ls.lang)
     if (ls.lang !== had.lang || ls.from !== had.from) await update($, langState, () => ls)
     await $.command.register({
@@ -501,11 +523,7 @@ export const register: Register = on => {
   on('command.run', { command: 'sorcery' }, async ($, e) => {
     // /sorcery en or /sorcery fr: the language for this session; /sorcery auto: the computer's again
     const arg = e.args.trim().toLowerCase()
-    if (arg === 'en' || arg === 'fr' || arg === 'auto') {
-      const ls: LangState = arg === 'auto' ? await detectLang($) : { lang: arg as Lang, from: 'command' }
-      setLang(ls.lang)
-      await update($, langState, () => ls)
-    }
+    if (arg === 'en' || arg === 'fr' || arg === 'auto') await chooseLang($, arg)
     await $.ui.open({ id: PANE, title: TITLE })
     const q = await read($, quest)
     const ls = await read($, langState)
@@ -528,7 +546,7 @@ export const register: Register = on => {
             `Livre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues`,
             `Difficulté actuelle ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
             `Skin : ${skin}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
-            `${langSource(ls)} · /sorcery en ou /sorcery fr pour changer, /sorcery auto pour revenir à celle de l’ordinateur.`,
+            `${langSource(ls)} · à changer dans l’onglet Réglages du panneau (ou /sorcery en, fr, auto).`,
           ]
         : [
             `${skin} · level ${p.level} (${p.xp} XP) · ${p.gold} gold · ${p.potions} potions · ${p.bosses} dragons defeated in ${p.prompts} prompts`,
@@ -538,7 +556,7 @@ export const register: Register = on => {
             `Book of requests: ${bk.actions} Claude actions, ${bk.swarms} swarms, ${bk.kills} monsters defeated, ${bk.drunk} potions drunk`,
             `Current difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
             `Skin: ${skin}, change it with the “Skin” button in the pane, next to the level.`,
-            `${langSource(ls)} · /sorcery en or /sorcery fr to switch, /sorcery auto to go back to the computer’s.`,
+            `${langSource(ls)} · change it in the pane’s Settings tab (or /sorcery en, fr, auto).`,
           ]
     return { text: lines.join('\n') }
   })
@@ -633,7 +651,8 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     // reading the language subscribes the pane: a change of language redraws it
-    setLang((await read($, langState)).lang)
+    const langNow = await read($, langState)
+    setLang(langNow.lang)
     const q = await read($, quest)
     if (e.surface === 'terminal') {
       const { Box, Text } = $.ui.resolve(e)
@@ -686,6 +705,7 @@ export const register: Register = on => {
       ['boutique', L('Shop', 'Boutique'), 'shop'],
       ['encyclopedie', L('Encyclopedia', 'Encyclopédie'), 'ency'],
       ['livre', L('Book of requests', 'Livre des requêtes'), 'scroll'],
+      ['reglages', L('Settings', 'Réglages'), 'gear'],
     ]
 
     // Pixel icons. Mobile draws each Svg in its own web view: there, small repeated icons are left out.
@@ -1384,6 +1404,30 @@ export const register: Register = on => {
           {page}
           <Text size="footnote" dimColor>
             {L('Icons: 1-Bit Pack by Kenney (kenney.nl), public domain CC0.', 'Icônes : 1-Bit Pack de Kenney (kenney.nl), domaine public CC0.')}
+          </Text>
+        </Box>
+      )
+    } else if (q.tab === 'reglages') {
+      // the language: each one written in itself, the current choice lit up
+      const chosen: LangChoice = langNow.from === 'settings' || langNow.from === 'command' ? langNow.lang : 'auto'
+      const pickLang = (choice: LangChoice, label: string) => (
+        <Button key={`lang-${choice}-${chosen === choice ? 'on' : 'off'}`} variant={chosen === choice ? 'primary' : 'secondary'} onPress={() => chooseLang($, choice)}>
+          {label}
+        </Button>
+      )
+      body = (
+        <Box flexDirection="column" gap="sm">
+          {heading(L('LANGUAGE', 'LANGUE'))}
+          <Box flexDirection="row" flexWrap="wrap" gap="sm">
+            {pickLang('auto', L('Automatic (the computer’s)', 'Automatique (celle de l’ordinateur)'))}
+            {pickLang('fr', 'Français')}
+            {pickLang('en', 'English')}
+          </Box>
+          <Text size="footnote" dimColor>
+            {L(
+              `Now: ${langNow.lang === 'fr' ? 'French' : 'English'}${chosen === 'auto' ? ', from the computer' : ''}. The choice is kept for every session.`,
+              `En ce moment : ${langNow.lang === 'fr' ? 'français' : 'anglais'}${chosen === 'auto' ? ', d’après l’ordinateur' : ''}. Le choix est gardé pour toutes les sessions.`,
+            )}
           </Text>
         </Box>
       )
