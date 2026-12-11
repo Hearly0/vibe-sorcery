@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Difficulty, EventKind, Foe, Item, LangState, Page, Progress, Quest, Slot, Tab } from '../types'
+import type { Difficulty, EventKind, Foe, Item, LangState, Page, Progress, Quest, Settings, Slot, Tab } from '../types'
 import {
   ARMOR_CAP,
   PERKS,
@@ -177,6 +177,28 @@ async function readPause($: EngineInterface): Promise<boolean> {
 async function setPause($: EngineInterface, paused: boolean): Promise<void> {
   await $.store.set(PAUSE_KEY, paused)
   await update($, pauseState, () => paused)
+}
+
+// ── The other settings: one object in the store, an atom to redraw the pane ──
+const SETTINGS_KEY = 'settings'
+const DEFAULT_SETTINGS: Settings = { scene: true, autoPotion: true, autoOpen: true }
+const settingsState = atom({ plugin: 'vibe-sorcery', key: 'settings' } as const, DEFAULT_SETTINGS)
+
+/** Reads the settings from the store (another session may have changed them) and updates the pane. */
+async function readSettings($: EngineInterface): Promise<Settings> {
+  const raw = await $.store.get(SETTINGS_KEY)
+  const o = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+  const flag = (k: keyof Settings) => (typeof o[k] === 'boolean' ? (o[k] as boolean) : DEFAULT_SETTINGS[k])
+  const s: Settings = { scene: flag('scene'), autoPotion: flag('autoPotion'), autoOpen: flag('autoOpen') }
+  const had = await read($, settingsState)
+  if (had.scene !== s.scene || had.autoPotion !== s.autoPotion || had.autoOpen !== s.autoOpen) await update($, settingsState, () => s)
+  return s
+}
+
+async function setSetting($: EngineInterface, patch: Partial<Settings>): Promise<void> {
+  const s = { ...(await readSettings($)), ...patch }
+  await $.store.set(SETTINGS_KEY, s)
+  await update($, settingsState, () => s)
 }
 
 /** Sets the language now and for the next sessions. */
@@ -537,6 +559,7 @@ export const register: Register = on => {
       }
     })
     await readPause($)
+    const set = await readSettings($)
     // the game is played in the app's pane only: the terminal gets none of it
     offHere = e.surface === 'terminal'
     if (!offHere) void $.ui.open({ id: PANE, title: TITLE })
@@ -682,6 +705,7 @@ export const register: Register = on => {
     setLang(langNow.lang)
     const q = await read($, quest)
     const paused = await read($, pauseState)
+    const set = await read($, settingsState)
     // the game lives in the app's pane: the terminal only says where to find it
     if (e.surface === 'terminal') {
       const { Text } = $.ui.resolve(e)
@@ -1441,6 +1465,17 @@ export const register: Register = on => {
               ? L('Paused: your messages to Claude start no fight and change nothing in the game. The fight underway, if any, ends normally.', 'En pause : tes messages à Claude ne lancent aucun combat et ne changent rien au jeu. Un combat déjà commencé se termine normalement.')
               : L('Pause it to prompt Claude without sending the hero on an adventure. Kept for every session.', 'Mets-la en pause pour écrire à Claude sans lancer l’aventure. Gardé pour toutes les sessions.')}
           </Text>
+          {heading(L('DISPLAY', 'AFFICHAGE'))}
+          <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            <Button key={`scene-${set.scene ? 'on' : 'off'}`} variant={set.scene ? 'secondary' : 'primary'} onPress={() => setSetting($, { scene: !set.scene })}>
+              {set.scene ? L('Hide the scene', 'Masquer la scène') : L('Show the scene', 'Afficher la scène')}
+            </Button>
+          </Box>
+          <Text size="footnote" dimColor>
+            {set.scene
+              ? L('Hide the pixel art scene to keep only this screen: a smaller pane, the same game.', 'Masque la scène en pixel art pour ne garder que cet écran : un panneau plus discret, le même jeu.')
+              : L('Scene hidden: the game goes on, the Fight tab tells what happens.', 'Scène masquée : le jeu continue, l’onglet Combat raconte ce qui se passe.')}
+          </Text>
           {heading(L('LANGUAGE', 'LANGUE'))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
             {pickLang('auto', L('Automatic (the computer’s)', 'Automatique (celle de l’ordinateur)'))}
@@ -1514,7 +1549,8 @@ export const register: Register = on => {
     const gear = looks(p)
     return (
       <Box flexDirection="column" gap="md">
-        <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive />
+        {/* the scene can be hidden in Settings: the screen below tells the same story in words */}
+        {set.scene ? <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive /> : null}
         <Box flexDirection="column" gap="sm" paddingX="md">
           <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
             <Box flexDirection="row" gap="sm" alignItems="center">

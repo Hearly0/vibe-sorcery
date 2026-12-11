@@ -208,9 +208,11 @@ export type Quest = {
 
 /** The language the game is drawn in, and where it came from (/sorcery en|fr sets `command`). */
 export type LangState = { lang: 'en' | 'fr'; from: 'env' | 'macos' | 'default' | 'command' | 'settings' }
+/** The player's settings, kept in the store for every session. */
+export type Settings = { scene: boolean; autoPotion: boolean; autoOpen: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState; pause: boolean }
+    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState; pause: boolean; settings: Settings }
   }
 }

@@ -980,3 +980,39 @@ test('the pause: prompts change nothing in the game, the hero waits by the fire,
   expect(h.seen[h.seen.length - 1]?.phase).not.toBe('walk')
   setLang('fr')
 })
+
+test('hide the scene: only the screen below stays, the Fight tab still tells the story, and it holds across sessions', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  mock.clock(on, { now: 1_000_000 })
+  const kept = new Map<string, unknown>([['save', NEW]])
+  on('store.get', (_, e) => ({ value: kept.get(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, e.value)
+    return { value: undefined }
+  })
+  const scenes = async (ui: { findAll(q: { type: string }): Promise<{ props: Record<string, unknown> }[]> }) => (await ui.findAll({ type: 'Svg' })).filter(n => n.props.isInteractive === true).length
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await scenes(ui)).toBe(1)
+  await ui.press({ key: 'tab-reglages-off' })
+  await ui.press({ key: 'scene-on' })
+  expect(await scenes(ui)).toBe(0)
+  expect(await ui.find({ type: 'Button', key: 'scene-off' })).toBeTruthy()
+  expect((kept.get('settings') as { scene: boolean }).scene).toBe(false)
+  // the Fight tab still says where the hero is
+  await ui.press({ key: 'tab-combat-off' })
+  expect(await ui.find({ type: 'Text', text: /premier combat|Le mage marche/ })).toBeTruthy()
+  await ui.unmount()
+  // a new session: still hidden; then shown again
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await scenes(ui2)).toBe(0)
+  await ui2.press({ key: 'tab-reglages-off' })
+  await ui2.press({ key: 'scene-off' })
+  expect(await scenes(ui2)).toBe(1)
+  await ui2.unmount()
+  setLang('fr')
+})
