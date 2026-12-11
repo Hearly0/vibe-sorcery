@@ -76,7 +76,7 @@ Les monstres et le dragon sont bien plus forts quand le contexte est chargé, qu
 
 ## Sous le jeu
 
-Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres), le Livre des requêtes (tes statistiques) et les Réglages (mettre l'aventure en pause, les potions automatiques, masquer la scène, ouvrir le panneau au démarrage, la langue). Les PV et l'XP ont chacun leur cellule au-dessus.
+Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres), le Livre des requêtes (tes statistiques) et les Réglages (mettre l'aventure en pause, les potions automatiques, masquer la scène, ouvrir le panneau au démarrage, la langue). Au-dessus, les barres de PV et d'XP, chacune dans un cadre de sa couleur.
 
 ## Où ça s'affiche
 

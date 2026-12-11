@@ -56,7 +56,7 @@ Si plusieurs niveaux arrivent d'un coup, les choix s'empilent. Une partie commen
 
 ## L'écran du bas
 
-Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec huit onglets cliquables (les PV et l'XP ont chacun leur cellule au-dessus) :
+Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec huit onglets cliquables (au-dessus, les barres de PV et d'XP, chacune dans un cadre de sa couleur) :
 
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.

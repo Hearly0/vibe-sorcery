@@ -1614,3 +1614,15 @@ export function sceneAlt(q: Quest, paused = false): string {
       return L(`${head} ${who} walks on.`, `${head} ${who} marche.`)
   }
 }
+
+/** A gauge for the screen below: a thin frame of the colour, filled up to `frac`. Wide markup, stretched to the slot. */
+export function gaugeSvg(frac: number, color: string): string {
+  const W = 4000
+  const H = 12
+  const f = Math.max(0, Math.min(1, frac))
+  const fill = Math.round((W - 6) * f)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">` +
+    `<rect x="1" y="1" width="${W - 2}" height="${H - 2}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` +
+    (fill > 0 ? `<rect x="3" y="3" width="${fill}" height="${H - 6}" fill="${color}"/>` : '') +
+    `</svg>`
+}

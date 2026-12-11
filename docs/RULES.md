@@ -56,7 +56,7 @@ If several levels come at once, the picks stack up. A game started before upgrad
 
 ## The bottom screen
 
-As on a two-screen console, the game is on top and the info below, with eight clickable tabs (HP and XP each have their own cell above them):
+As on a two-screen console, the game is on top and the info below, with eight clickable tabs (above them, the HP and XP bars, each in a frame of its colour):
 
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.

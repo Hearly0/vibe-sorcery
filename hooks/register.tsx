@@ -89,7 +89,7 @@ import {
 import type { Buy, SetId } from './game'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
-import { biomeName, eventSeconds, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
+import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
 import { dec, L, lang, langOfLocale, pc, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
 
@@ -777,6 +777,22 @@ export const register: Register = on => {
     const chips = (key: string, items: JSX.Element[]) => (
       <Box key={key} flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" alignItems="center">
         {items}
+      </Box>
+    )
+    // a bar drawn as a framed gauge: the figure above, the fill inside a thin border of its colour.
+    // A phone draws each Svg in its own web view: there, the surface's own bar.
+    const meter = (key: string, label: string, value: number, top: number, color: string) => (
+      <Box key={key} flexDirection="column" gap="xs" flexGrow={1} flexShrink={1} minWidth={0} width={150}>
+        {rich ? (
+          <>
+            <Text>
+              {label} <Text dimColor>{`${value}/${top}`}</Text>
+            </Text>
+            <Svg source={gaugeSvg(top > 0 ? value / top : 0, color)} alt={`${label} ${value}/${top}`} height={12} />
+          </>
+        ) : (
+          <Progress label={label} value={Math.min(value, top)} max={top} valueText={`${value}/${top}`} color={color} />
+        )}
       </Box>
     )
     // a Button holds only text: its icon goes beside it. Every key carries the state the press
@@ -1625,14 +1641,10 @@ export const register: Register = on => {
               })}
             </Box>
           )}
-          {/* HP and XP each in their own cell, like the inventory: side by side, one above the other when the pane is narrow */}
-          <Box key="bars" flexDirection="row" flexWrap="wrap" gap="sm">
-            <Box key="bar-hp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150} borderStyle="round" borderColor="red" paddingX="sm" paddingY="xs">
-              <Progress label={L('HP', 'PV')} value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />
-            </Box>
-            <Box key="bar-xp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150} borderStyle="round" borderColor="magenta" paddingX="sm" paddingY="xs">
-              <Progress label="XP" value={Math.min(p.xp, xpNeeded(p.level))} max={xpNeeded(p.level)} valueText={`${p.xp}/${xpNeeded(p.level)}`} color="magenta" />
-            </Box>
+          {/* HP and XP side by side (one above the other on a narrow pane): the figure, then the bar in its own frame */}
+          <Box key="bars" flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="sm">
+            {meter('bar-hp', L('HP', 'PV'), Math.max(0, q.heroHp), max, '#e0505a')}
+            {meter('bar-xp', 'XP', p.xp, xpNeeded(p.level), '#c84aa8')}
           </Box>
           <Text>
             <Text weight="bold" color={diffColor}>
