@@ -380,7 +380,7 @@ type Hooks = Parameters<TestBody>
 type Harness = { $: Hooks[0]; clock: ReturnType<typeof mock.clock>; seen: Seen[]; look: () => Promise<void>; step: (n: number, chunks: Chunk[], gapMs: number) => Promise<void>; script: (s: { chunks: Chunk[]; gap: number }) => void }
 
 /** A session in a test: the engine beneath, a clock, and what the scene shows sampled at will. */
-async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = { LANG: 'fr_FR.UTF-8' }, save: unknown = NEW): Promise<Harness> {
+async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = { LANG: 'fr_FR.UTF-8' }, save: unknown = NEW, more: Record<string, unknown> = {}): Promise<Harness> {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -389,7 +389,7 @@ async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = 
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const clock = mock.clock(on, { now: 2_000_000 })
-  mock.store(on, { save })
+  mock.store(on, { save, ...more })
   // each step streams the chunks the test hands it, `gap` ms apart
   let script: { chunks: Chunk[]; gap: number } = { chunks: [], gap: 0 }
   on('turn.step', async function* (_, e) {
@@ -1105,5 +1105,39 @@ test('open at startup off: a new session leaves the pane closed, /sorcery still 
   await ui2.unmount()
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   expect(opened).toBe(3)
+  setLang('fr')
+})
+
+/** A whole prompt of a wounded hero holding 3 potions, with the settings given; returns what /sorcery says after. */
+async function woundedPrompt($: Hooks[0], on: Hooks[1], settings: Record<string, boolean>): Promise<string> {
+  const save = { ...NEW, hp: 8, potions: 3, count: { ...NEW.count, potBase: 3 } }
+  const h = await harness($, on, { LANG: 'fr_FR.UTF-8' }, save, { settings })
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  for (let i = 0; i < 6; i++) await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await complete(h)
+  for (let t = 0; t < 60_000; t += 500) await h.clock.advance(500)
+  const res = (await $.command.run({ command: 'sorcery', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } })) as { text?: string }
+  return res.text ?? ''
+}
+
+test('in play: a wounded hero drinks his potions alone, unless automatic potions are off', { timeoutMs: 30_000 }, async ($, on) => {
+  const text = await woundedPrompt($, on, { autoPotion: true })
+  expect(text).toMatch(/en 6 prompts/)
+  expect(Number(/(\d+) potions bues/.exec(text)?.[1] ?? 0)).toBeGreaterThan(0)
+})
+
+test('in play: automatic potions off, the potions stay in the bag through a whole prompt', { timeoutMs: 30_000 }, async ($, on) => {
+  const text = await woundedPrompt($, on, { autoPotion: false })
+  expect(text).toMatch(/en 6 prompts/)
+  expect(text).toMatch(/ 0 potions bues/)
+  setLang('fr')
+})
+
+test('in play: with the scene hidden, a prompt still plays and counts', { timeoutMs: 30_000 }, async ($, on) => {
+  const text = await woundedPrompt($, on, { scene: false })
+  expect(text).toMatch(/en 6 prompts/)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await ui.findAll({ type: 'Svg' })).filter(n => n.props.isInteractive === true).length).toBe(0)
+  await ui.unmount()
   setLang('fr')
 })
