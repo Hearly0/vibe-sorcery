@@ -565,7 +565,8 @@ export const register: Register = on => {
     const set = await readSettings($)
     // the game is played in the app's pane only: the terminal gets none of it
     offHere = e.surface === 'terminal'
-    if (!offHere) void $.ui.open({ id: PANE, title: TITLE })
+    // the pane opens by itself unless turned off in Settings; /sorcery always opens it, and the game runs either way
+    if (!offHere && set.autoOpen) void $.ui.open({ id: PANE, title: TITLE })
 
     return next(e)
   })
@@ -1493,6 +1494,16 @@ export const register: Register = on => {
             {set.scene
               ? L('Hide the pixel art scene to keep only this screen: a smaller pane, the same game.', 'Masque la scène en pixel art pour ne garder que cet écran : un panneau plus discret, le même jeu.')
               : L('Scene hidden: the game goes on, the Fight tab tells what happens.', 'Scène masquée : le jeu continue, l’onglet Combat raconte ce qui se passe.')}
+          </Text>
+          <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            <Button key={`autoopen-${set.autoOpen ? 'on' : 'off'}`} variant={set.autoOpen ? 'secondary' : 'primary'} onPress={() => setSetting($, { autoOpen: !set.autoOpen })}>
+              {set.autoOpen ? L('Don’t open the pane at startup', 'Ne plus ouvrir le panneau au démarrage') : L('Open the pane at startup', 'Ouvrir le panneau au démarrage')}
+            </Button>
+          </Box>
+          <Text size="footnote" dimColor>
+            {set.autoOpen
+              ? L('The pane opens with each new session.', 'Le panneau s’ouvre à chaque nouvelle session.')
+              : L('The pane stays closed at startup: type /sorcery to open it. The game goes on even with the pane closed.', 'Le panneau reste fermé au démarrage : tape /sorcery pour l’ouvrir. Le jeu continue même panneau fermé.')}
           </Text>
           {heading(L('LANGUAGE', 'LANGUE'))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">

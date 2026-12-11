@@ -1068,3 +1068,42 @@ test('automatic potions off: the hero keeps them below 30 %, a knock-out gets hi
   setAutoPotion(true)
   setLang('fr')
 })
+
+test('open at startup off: a new session leaves the pane closed, /sorcery still opens it', async ($, on) => {
+  let opened = 0
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => {
+    opened += 1
+    return { value: { isPlaced: true } }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  mock.clock(on, { now: 1_000_000 })
+  const store = new Map<string, unknown>([['save', NEW]])
+  on('store.get', (_, e) => ({ value: store.get(e.key) }))
+  on('store.set', (_, e) => {
+    store.set(e.key, e.value)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(opened).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-reglages-off' })
+  await ui.press({ key: 'autoopen-on' })
+  expect((store.get('settings') as { autoOpen: boolean }).autoOpen).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /tape \/sorcery/ })).toBeTruthy()
+  await ui.unmount()
+  // the next session: no pane by itself
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(opened).toBe(1)
+  // the command opens it
+  await $.command.run({ command: 'sorcery', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(opened).toBe(2)
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui2.press({ key: 'autoopen-off' })
+  expect((store.get('settings') as { autoOpen: boolean }).autoOpen).toBe(true)
+  await ui2.unmount()
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(opened).toBe(3)
+  setLang('fr')
+})
