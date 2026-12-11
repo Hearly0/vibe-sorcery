@@ -211,6 +211,6 @@ export type LangState = { lang: 'en' | 'fr'; from: 'env' | 'macos' | 'default' |
 
 declare module 'claude-code' {
   interface PluginState {
-    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState }
+    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState; pause: boolean }
   }
 }

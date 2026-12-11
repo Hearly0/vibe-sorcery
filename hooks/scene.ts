@@ -1464,7 +1464,7 @@ const SIT_CELLS = 5
 /** How far above the ground the seat is: the log's top. */
 const SEAT = 7
 
-function camp(q: Quest): string {
+function camp(q: Quest, paused = false): string {
   const at0 = q.at
   const ch = characterOf(q)
   const gear = looks(q.prog)
@@ -1500,10 +1500,14 @@ function camp(q: Quest): string {
   // what the rest gives at the next prompt
   const rest = restHeal(q)
   const cx = W / 2 + 70
-  const sub = rest > 0 ? L(`rest: +${rest} HP at the next prompt`, `repos : +${rest} PV au prochain prompt`) : L('HP full: ready for the next prompt', 'PV au max : prêt pour le prochain prompt')
+  const sub = paused
+    ? L('your messages start nothing', 'tes messages ne lancent rien')
+    : rest > 0
+      ? L(`rest: +${rest} HP at the next prompt`, `repos : +${rest} PV au prochain prompt`)
+      : L('HP full: ready for the next prompt', 'PV au max : prêt pour le prochain prompt')
   // drawn still: the pane redraws while the player shops or equips, a fade-in would blink each time
   s += `<g>${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
-  s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${L('CAMPFIRE', 'FEU DE CAMP')}</text>`
+  s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${paused ? L('ADVENTURE PAUSED', 'AVENTURE EN PAUSE') : L('CAMPFIRE', 'FEU DE CAMP')}</text>`
   s += `<text x="${cx}" y="83" font-size="12" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
   return s
 }
@@ -1519,11 +1523,13 @@ function walk(q: Quest): string {
   return s
 }
 
-export function sceneSvg(q: Quest): string {
+/** `paused`: the adventure is paused in the settings, the hero waits by the fire between fights. */
+export function sceneSvg(q: Quest, paused = false): string {
   // the duel and its end share the dragon's lair: the sky never changes in between
   const isBoss = q.boss !== null && (q.phase === 'boss' || q.phase === 'loot')
-  let body = world(q, isBoss, q.phase === 'camp')
-  switch (q.phase) {
+  const resting = q.phase === 'camp' || (paused && q.phase === 'walk')
+  let body = world(q, isBoss, resting)
+  switch (resting ? 'camp' : q.phase) {
     case 'event':
       body += q.ev ? event(q, q.ev) : walk(q)
       break
@@ -1534,7 +1540,7 @@ export function sceneSvg(q: Quest): string {
       body += lootScreen(q)
       break
     case 'camp':
-      body += camp(q)
+      body += camp(q, paused)
       break
     default:
       body += walk(q)
@@ -1547,7 +1553,7 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
-export function sceneAlt(q: Quest): string {
+export function sceneAlt(q: Quest, paused = false): string {
   const p = q.prog
   const who = cap(characterOf(q).name)
   const gold = p.gold + q.run.gold
@@ -1594,6 +1600,7 @@ export function sceneAlt(q: Quest): string {
       )
     }
     case 'camp': {
+      if (paused) return L(`${head} The adventure is paused: ${who} waits by the campfire.`, `${head} L’aventure est en pause : ${who} attend au feu de camp.`)
       const rest = restHeal(q)
       return L(
         `${head} ${who} rests by a campfire${rest > 0 ? `: +${rest} HP at the next prompt` : ', HP full'}.`,
@@ -1601,6 +1608,7 @@ export function sceneAlt(q: Quest): string {
       )
     }
     default:
+      if (paused) return L(`${head} The adventure is paused: ${who} waits by the campfire.`, `${head} L’aventure est en pause : ${who} attend au feu de camp.`)
       return L(`${head} ${who} walks on.`, `${head} ${who} marche.`)
   }
 }

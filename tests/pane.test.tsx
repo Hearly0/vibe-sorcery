@@ -222,11 +222,16 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
   await clock.settle()
 
-  for (const surface of ['desktop', 'mobile', 'terminal'] as const) {
+  for (const surface of ['desktop', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: /Niv/ })).toBeTruthy()
     await ui.unmount()
   }
+  // the terminal only says where the game is
+  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await term.find({ type: 'Text', text: /se joue dans l’app Claude/ })).toBeTruthy()
+  expect(await term.find({ type: 'Text', text: /Niv/ })).toBeFalsy()
+  await term.unmount()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   // the journal shows the fight with the Edit bugs
@@ -934,5 +939,44 @@ test('the Settings tab picks the language and keeps it for the next sessions', a
   expect(kept.get('lang')).toBe('auto')
   expect(await ui2.find({ type: 'Text', text: /Niveau 3/ })).toBeTruthy()
   await ui2.unmount()
+  setLang('fr')
+})
+
+test('the pause: prompts change nothing in the game, the hero waits by the fire, and it holds across sessions', { timeoutMs: 20_000 }, async ($, on) => {
+  const h = await harness($, on)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.press({ key: 'tab-reglages-off' })
+  await ui.press({ key: 'pause-off' })
+  expect(await ui.find({ type: 'Button', key: 'pause-on' })).toBeTruthy()
+  const before = String((await ui.find({ type: 'Svg' }))?.props.alt ?? '')
+  expect(before).toMatch(/aventure est en pause/)
+  await ui.unmount()
+  // a whole prompt while paused: no monster, no dragon, no loot, no prompt counted
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await $.tool.call({ tool: 'Read', file_path: '/x' })
+  await complete(h)
+  for (let t = 0; t < 8000; t += 500) {
+    await h.clock.advance(500)
+    await h.look()
+  }
+  // nothing but the paused camp the whole time: no swarm, no dragon, no loot
+  expect(h.seen.length).toBeGreaterThan(10)
+  expect(h.seen.every(s => s.phase === 'camp' && !s.lair)).toBe(true)
+  const ui2 = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(String((await ui2.find({ type: 'Svg' }))?.props.alt ?? '')).toMatch(/aventure est en pause/)
+  const res = (await $.command.run({ command: 'sorcery', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 80 } })) as { text?: string }
+  // read back from the store: the save counts no new prompt, and the pause is kept
+  expect(res.text).toMatch(/en 5 prompts/)
+  expect(res.text).toMatch(/aventure en pause/)
+  // back on: the next prompt fights again
+  await ui2.press({ key: 'pause-on' })
+  expect(await ui2.find({ type: 'Button', key: 'pause-off' })).toBeTruthy()
+  await ui2.unmount()
+  await $.turn.start({ text: 'go', turnId: 't2' })
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await h.clock.advance(400)
+  await h.look()
+  expect(h.seen[h.seen.length - 1]?.phase).not.toBe('walk')
   setLang('fr')
 })

@@ -158,6 +158,27 @@ async function startLang($: EngineInterface, had: LangState): Promise<LangState>
   return detectLang($)
 }
 
+// ── The pause: prompt Claude without sending the hero on an adventure ───────
+// Kept in the store for every session; the atom redraws the pane when it changes.
+const PAUSE_KEY = 'paused'
+const pauseState = atom({ plugin: 'vibe-sorcery', key: 'pause' } as const, false)
+/** This session plays no game: the terminal (the pane is not drawn there). */
+let offHere = false
+/** The prompt underway started while the adventure was paused (or here in the terminal): it brings nothing on the map. */
+let skipTurn = false
+
+/** Reads the pause from the store (another session may have changed it) and updates the pane. */
+async function readPause($: EngineInterface): Promise<boolean> {
+  const paused = (await $.store.get(PAUSE_KEY)) === true
+  if ((await read($, pauseState)) !== paused) await update($, pauseState, () => paused)
+  return paused
+}
+
+async function setPause($: EngineInterface, paused: boolean): Promise<void> {
+  await $.store.set(PAUSE_KEY, paused)
+  await update($, pauseState, () => paused)
+}
+
 /** Sets the language now and for the next sessions. */
 async function chooseLang($: EngineInterface, choice: LangChoice): Promise<LangState> {
   const ls: LangState = choice === 'auto' ? await detectLang($) : { lang: choice, from: 'settings' }
@@ -515,7 +536,10 @@ export const register: Register = on => {
         at: now,
       }
     })
-    void $.ui.open({ id: PANE, title: TITLE })
+    await readPause($)
+    // the game is played in the app's pane only: the terminal gets none of it
+    offHere = e.surface === 'terminal'
+    if (!offHere) void $.ui.open({ id: PANE, title: TITLE })
 
     return next(e)
   })
@@ -524,7 +548,9 @@ export const register: Register = on => {
     // /sorcery en or /sorcery fr: the language for this session; /sorcery auto: the computer's again
     const arg = e.args.trim().toLowerCase()
     if (arg === 'en' || arg === 'fr' || arg === 'auto') await chooseLang($, arg)
+    if (offHere) return { text: L('Vibe Sorcery plays in the Claude app (desktop or mobile), not in the terminal.', 'Vibe Sorcery se joue dans l’app Claude (bureau ou mobile), pas dans le terminal.') }
     await $.ui.open({ id: PANE, title: TITLE })
+    const paused = await readPause($)
     const q = await read($, quest)
     const ls = await read($, langState)
     setLang(ls.lang)
@@ -544,7 +570,7 @@ export const register: Register = on => {
             `Sorts : ${pool}`,
             `Améliorations : ${perks}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}`,
             `Livre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues`,
-            `Difficulté actuelle ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
+            `Difficulté actuelle ×${dec(q.diff.mult)} (${diffLabel(q.diff)})${paused ? ' · aventure en pause (onglet Réglages)' : ''}`,
             `Skin : ${skin}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
             `${langSource(ls)} · à changer dans l’onglet Réglages du panneau (ou /sorcery en, fr, auto).`,
           ]
@@ -554,7 +580,7 @@ export const register: Register = on => {
             `Spells: ${pool}`,
             `Upgrades: ${perks}${p.pending > 0 ? ` · ${p.pending} to choose in the pane` : ''}`,
             `Book of requests: ${bk.actions} Claude actions, ${bk.swarms} swarms, ${bk.kills} monsters defeated, ${bk.drunk} potions drunk`,
-            `Current difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)})`,
+            `Current difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)})${paused ? ' · adventure paused (Settings tab)' : ''}`,
             `Skin: ${skin}, change it with the “Skin” button in the pane, next to the level.`,
             `${langSource(ls)} · change it in the pane’s Settings tab (or /sorcery en, fr, auto).`,
           ]
@@ -563,7 +589,8 @@ export const register: Register = on => {
 
   // Each prompt sends the mage into battle on the same, endless map.
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) {
+    if (e.agentId === undefined) skipTurn = offHere || (await readPause($))
+    if (e.agentId === undefined && !skipTurn) {
       bossShown = false
       bossChars = 0
       haste = 0
@@ -584,7 +611,7 @@ export const register: Register = on => {
 
   // Thinking brings a crystal; a long answer without tools summons the dragon.
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId !== undefined) return yield* next(e)
+    if (e.agentId !== undefined || skipTurn) return yield* next(e)
     let text = 0
     let sawTool = false
     let thought = false
@@ -628,7 +655,7 @@ export const register: Register = on => {
 
   // Each tool call is something on the road: a monster, a chest, or a plan shrine.
   on('tool.call', async ($, e, next) => {
-    if (e.agentId === undefined) {
+    if (e.agentId === undefined && !skipTurn) {
       if (/wrap_up/.test(e.tool)) enqueue($, { kind: 'boss' })
       else {
         const kind = kindFor(e.tool)
@@ -641,7 +668,7 @@ export const register: Register = on => {
 
   // The end of a prompt: the loot screen (partial loot if the turn was cut short).
   on('turn.complete', async ($, e, next) => {
-    if (e.agentId === undefined) {
+    if (e.agentId === undefined && !skipTurn) {
       if (e.reason === 'answer' && !bossShown) enqueue($, { kind: 'boss' })
       enqueue($, { kind: 'end', win: e.reason === 'answer' })
     }
@@ -654,27 +681,11 @@ export const register: Register = on => {
     const langNow = await read($, langState)
     setLang(langNow.lang)
     const q = await read($, quest)
+    const paused = await read($, pauseState)
+    // the game lives in the app's pane: the terminal only says where to find it
     if (e.surface === 'terminal') {
-      const { Box, Text } = $.ui.resolve(e)
-      const c = q.phase === 'boss' ? q.boss?.cast : q.ev?.casts[q.ev.casts.length - 1]
-      return (
-        <Box flexDirection="column">
-          <Text bold>
-            {L(
-              `Lv. ${q.prog.level} · HP ${q.heroHp}/${heroMax(q.prog)} · ${q.prog.gold + q.run.gold} gold · ${q.prog.potions} potions · ${wornItems(q.prog).length}/4 worn`,
-              `Niv. ${q.prog.level} · PV ${q.heroHp}/${heroMax(q.prog)} · ${q.prog.gold + q.run.gold} or · ${q.prog.potions} potions · ${wornItems(q.prog).length}/4 équipés`,
-            )}
-          </Text>
-          <Text>{sceneAlt(q)}</Text>
-          {c !== undefined && <Text dimColor>{L(`spell (${pc(c.chance)}): ${spellById(c.spell).code}`, `sort (${pc(c.chance)}) : ${spellById(c.spell).code}`)}</Text>}
-          <Text dimColor>
-            {L(
-              `Difficulty ×${dec(q.diff.mult)}: ${diffLabel(q.diff)} · gold and XP ×${dec(reward(q.diff.mult))}`,
-              `Difficulté ×${dec(q.diff.mult)} : ${diffLabel(q.diff)} · or et XP ×${dec(reward(q.diff.mult))}`,
-            )}
-          </Text>
-        </Box>
-      )
+      const { Text } = $.ui.resolve(e)
+      return <Text dimColor>{L('Vibe Sorcery plays in the Claude app (desktop or mobile), not in the terminal.', 'Vibe Sorcery se joue dans l’app Claude (bureau ou mobile), pas dans le terminal.')}</Text>
     }
 
     // Like a DS: the game on top, the info below, in the surface's own readable text.
@@ -796,8 +807,10 @@ export const register: Register = on => {
             ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
               ? ['chest', L('Prompt done: the loot is in the Loot tab.', 'Prompt terminé : le butin est dans l’onglet Butin.')]
-              : q.phase === 'camp'
-                ? ['fire', L('Campfire: the mage rests until your next message.', 'Feu de camp : le mage se repose jusqu’à ton prochain message.')]
+              : paused && (q.phase === 'camp' || q.phase === 'walk')
+                ? ['fire', L('Adventure paused: your messages start no fight. Resume it in Settings.', 'Aventure en pause : tes messages ne lancent aucun combat. Reprends-la dans Réglages.')]
+                : q.phase === 'camp'
+                  ? ['fire', L('Campfire: the mage rests until your next message.', 'Feu de camp : le mage se repose jusqu’à ton prochain message.')]
               : q.run.prompt === 0
                 ? ['bubble', L('Send Claude a message to start the first fight.', 'Envoie un message à Claude pour lancer le premier combat.')]
                 : ['play', L(`The mage walks on · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`, `Le mage marche · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`)]
@@ -1417,6 +1430,17 @@ export const register: Register = on => {
       )
       body = (
         <Box flexDirection="column" gap="sm">
+          {heading(L('ADVENTURE', 'AVENTURE'))}
+          <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            <Button key={`pause-${paused ? 'on' : 'off'}`} variant={paused ? 'primary' : 'secondary'} onPress={() => setPause($, !paused)}>
+              {paused ? L('Resume the adventure', 'Reprendre l’aventure') : L('Pause the adventure', 'Mettre l’aventure en pause')}
+            </Button>
+          </Box>
+          <Text size="footnote" dimColor>
+            {paused
+              ? L('Paused: your messages to Claude start no fight and change nothing in the game. The fight underway, if any, ends normally.', 'En pause : tes messages à Claude ne lancent aucun combat et ne changent rien au jeu. Un combat déjà commencé se termine normalement.')
+              : L('Pause it to prompt Claude without sending the hero on an adventure. Kept for every session.', 'Mets-la en pause pour écrire à Claude sans lancer l’aventure. Gardé pour toutes les sessions.')}
+          </Text>
           {heading(L('LANGUAGE', 'LANGUE'))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
             {pickLang('auto', L('Automatic (the computer’s)', 'Automatique (celle de l’ordinateur)'))}
@@ -1490,7 +1514,7 @@ export const register: Register = on => {
     const gear = looks(p)
     return (
       <Box flexDirection="column" gap="md">
-        <Svg source={sceneSvg(q)} alt={sceneAlt(q)} isInteractive />
+        <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive />
         <Box flexDirection="column" gap="sm" paddingX="md">
           <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
             <Box flexDirection="row" gap="sm" alignItems="center">
