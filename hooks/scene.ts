@@ -1600,7 +1600,7 @@ export function sceneAlt(q: Quest, paused = false): string {
       )
     }
     case 'camp': {
-      if (paused) return L(`${head} The adventure is paused: ${who} waits by the campfire.`, `${head} L’aventure est en pause : ${who} attend au feu de camp.`)
+      if (paused) return L(`${head} The adventure is paused: ${characterOf(q).name} waits by the campfire.`, `${head} L’aventure est en pause : ${characterOf(q).name} attend au feu de camp.`)
       const rest = restHeal(q)
       return L(
         `${head} ${who} rests by a campfire${rest > 0 ? `: +${rest} HP at the next prompt` : ', HP full'}.`,
@@ -1608,7 +1608,7 @@ export function sceneAlt(q: Quest, paused = false): string {
       )
     }
     default:
-      if (paused) return L(`${head} The adventure is paused: ${who} waits by the campfire.`, `${head} L’aventure est en pause : ${who} attend au feu de camp.`)
+      if (paused) return L(`${head} The adventure is paused: ${characterOf(q).name} waits by the campfire.`, `${head} L’aventure est en pause : ${characterOf(q).name} attend au feu de camp.`)
       return L(`${head} ${who} walks on.`, `${head} ${who} marche.`)
   }
 }
