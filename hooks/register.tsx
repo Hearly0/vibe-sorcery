@@ -1536,12 +1536,12 @@ export const register: Register = on => {
               })}
             </Box>
           )}
-          {/* HP and XP share one frame: side by side when the pane is wide, one above the other when it is narrow */}
-          <Box key="bars" flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" borderStyle="round" borderDimColor paddingX="sm" paddingY="xs">
-            <Box key="bar-hp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150}>
+          {/* HP and XP each in their own cell, like the inventory: side by side, one above the other when the pane is narrow */}
+          <Box key="bars" flexDirection="row" flexWrap="wrap" gap="sm">
+            <Box key="bar-hp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150} borderStyle="round" borderColor="red" paddingX="sm" paddingY="xs">
               <Progress label={L('HP', 'PV')} value={Math.max(0, q.heroHp)} max={max} valueText={`${Math.max(0, q.heroHp)}/${max}`} color="red" />
             </Box>
-            <Box key="bar-xp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150}>
+            <Box key="bar-xp" flexDirection="column" flexGrow={1} flexShrink={1} minWidth={150} borderStyle="round" borderColor="magenta" paddingX="sm" paddingY="xs">
               <Progress label="XP" value={Math.min(p.xp, xpNeeded(p.level))} max={xpNeeded(p.level)} valueText={`${p.xp}/${xpNeeded(p.level)}`} color="magenta" />
             </Box>
           </Box>
