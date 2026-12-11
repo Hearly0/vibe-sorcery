@@ -37,7 +37,7 @@ The pane opens by itself at the start of each session. The `/sorcery` command op
 
 The game plays in English, and in French when your computer is set to French. It reads the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`); when those are empty, as they often are in the desktop app, it asks macOS for its language with `defaults read -g AppleLanguages`. That command only reads your language setting.
 
-To switch for the current session, type `/sorcery en` or `/sorcery fr`; `/sorcery auto` goes back to your computer's language.
+To choose it yourself, open the **Settings** tab of the pane: Automatic (your computer's), Français or English. The choice is kept for every session. `/sorcery en`, `/sorcery fr` and `/sorcery auto` do the same from the prompt.
 
 ## How it works
 
@@ -64,17 +64,17 @@ Play **the sorcerer** or **Claude**, the little orange creature from the Claude 
 - **Gear**: chests and the dragon drop weapon, head, body and jewel pieces. Each one brings a new spell and changes the hero's outfit. Collect the pieces of one set for a bonus.
 - **Levels**: at each level, choose one upgrade out of three.
 - **Shop and forge**: spend your gold on gear and potions, or raise a piece's rarity.
-- **Health**: HP don't come back by themselves. The rest at the start of each prompt, shrines and potions heal the hero.
+- **Health**: HP don't come back by themselves. Shrines and potions heal the hero, and so does the campfire: once a prompt's loot is read, the hero sits by a fire until your next message, and gets HP back when it starts.
 
 Your progress is saved from one session to the next.
 
 ## The difficulty follows how you use Claude
 
-Monsters and the dragon get much stronger when the context is full, the conversation grows long or your usage limit gets close. In return, the gold and XP you earn rise even faster, and the loot is rarer. Letting Claude fight isn't enough: without better gear, new spells and good upgrades, the mage ends up knocked out.
+Monsters and the dragon get much stronger when the context is full, the conversation grows long or your usage limit gets close. In return, the gold and XP you earn rise even faster, and the loot is rarer. Next to the difficulty, the pane shows your conversation's input tokens: that is the number you control most. Letting Claude fight isn't enough: without better gear, new spells and good upgrades, the mage ends up knocked out.
 
 ## Under the game
 
-Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number) and the Book of requests (your stats).
+Tabs to follow the game: the fight underway, the last prompt's loot, the inventory, the grimoire of your spells, the shop, the Encyclopedia (every rule and number), the Book of requests (your stats) and the Settings (the language). HP and XP share one frame above them.
 
 ## Where it shows
 

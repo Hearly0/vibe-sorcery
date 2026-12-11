@@ -37,7 +37,7 @@ Le panneau s'ouvre tout seul au début de chaque session. La commande `/sorcery`
 
 Le jeu est en anglais, et en français quand ton ordinateur est réglé en français. Il lit la langue du système (`LC_ALL`, `LC_MESSAGES`, `LANG`) ; quand elles sont vides, comme souvent dans l'app de bureau, il demande sa langue à macOS avec `defaults read -g AppleLanguages`. Cette commande ne fait que lire ton réglage de langue.
 
-Pour changer le temps de la session, tape `/sorcery fr` ou `/sorcery en` ; `/sorcery auto` revient à la langue de l'ordinateur.
+Pour la choisir toi-même, ouvre l'onglet **Réglages** du panneau : Automatique (celle de l'ordinateur), Français ou English. Le choix est gardé pour toutes les sessions. `/sorcery fr`, `/sorcery en` et `/sorcery auto` font la même chose depuis le prompt.
 
 ## Comment ça marche
 
@@ -64,17 +64,17 @@ Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude 
 - **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune apporte un nouveau sort et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
 - **Niveaux** : à chaque niveau, choisis une amélioration parmi trois.
 - **Boutique et forge** : dépense ton or en équipement et en potions, ou améliore la rareté d'une pièce.
-- **Santé** : les PV ne remontent pas tout seuls. Le repos au début de chaque prompt, les sanctuaires et les potions soignent le héros.
+- **Santé** : les PV ne remontent pas tout seuls. Les sanctuaires et les potions soignent le héros, et le feu de camp aussi : une fois le butin d'un prompt lu, le héros s'assoit près d'un feu jusqu'à ton prochain message, et récupère des PV quand il commence.
 
 Ta progression est sauvegardée d'une session à l'autre.
 
 ## La difficulté suit ta façon d'utiliser Claude
 
-Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
+Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. À côté de la difficulté, le panneau affiche les tokens en entrée de ta conversation : c'est le chiffre sur lequel tu as le plus de prise. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
 
 ## Sous le jeu
 
-Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres) et le Livre des requêtes (tes statistiques).
+Des onglets pour suivre la partie : le combat en cours, le butin du dernier prompt, l'inventaire, le grimoire de tes sorts, la boutique, l'Encyclopédie (toutes les règles et les chiffres), le Livre des requêtes (tes statistiques) et les Réglages (la langue). Les PV et l'XP partagent une seule case au-dessus.
 
 ## Où ça s'affiche
 

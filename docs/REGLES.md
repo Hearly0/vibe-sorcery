@@ -26,7 +26,7 @@ Chaque objet a son propre petit dessin (chapeau, couronne, capuche, bâton, bagu
 
 Les PV ne remontent plus tout seuls entre deux prompts, même d'une session à l'autre. Le mage récupère :
 
-- 20 % de ses PV max en se reposant au début de chaque prompt ;
+- 20 % de ses PV max en se reposant au début de chaque prompt : une fois le butin lu, il s'assoit près d'un feu de camp jusqu'au message suivant, et le cadre du feu dit combien de PV le repos rendra ;
 - 10 % de ses PV max à chaque sanctuaire et 4 % à chaque cristal de pensée ;
 - 50 % de ses PV max avec une potion. Il en boit une tout seul quand il passe sous 30 %, et l'inventaire permet d'en boire une quand on veut.
 
@@ -56,7 +56,7 @@ Si plusieurs niveaux arrivent d'un coup, les choix s'empilent. Une partie commen
 
 ## L'écran du bas
 
-Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec sept onglets cliquables :
+Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, avec huit onglets cliquables (les PV et l'XP partagent une seule case au-dessus) :
 
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
@@ -65,6 +65,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
+- **Réglages** : la langue du jeu (Automatique, Français, English), gardée pour toutes les sessions.
 
 Les icônes de l'écran du bas viennent du [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) de Kenney ([kenney.nl](https://www.kenney.nl)), sous licence [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (domaine public) : merci à lui. Certaines sont recolorées pour coller au jeu et entourées d'un contour sombre. Sur mobile, les longues listes montrent un symbole à la place de chaque icône.
 
@@ -127,7 +128,7 @@ L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se d
 - entrée : tokens envoyés à chaque requête, rapportés à 200 000 (0 à 1)
 - contexte léger : moins de 25 % de la fenêtre utilisée
 
-Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque prompt. Une session fraîche tourne autour de ×1 ; une semaine à moitié consommée avec un contexte chargé approche ×2.
+Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque prompt. À côté de la difficulté, le panneau affiche les tokens en entrée de la conversation (par exemple « 45k tokens en entrée ») : c'est le chiffre sur lequel le joueur a le plus de prise. Une session fraîche tourne autour de ×1 ; une semaine à moitié consommée avec un contexte chargé approche ×2.
 
 - **Plus dur** : les PV des monstres sont multipliés par la difficulté, et leur attaque par difficulté^0,7. À ×2, une horde dure plus longtemps et frappe plus fort : elle coûte environ trois fois plus de PV qu'à ×1. Le dragon a 120 PV × difficulté, et ses trois premiers souffles retirent chacun 5 % des PV max × difficulté.
 - **Plus rentable** : l'or et l'XP de chaque rencontre et du dragon sont multipliés par difficulté^1,5 (×2 rapporte ×2,8). Au-dessus de ×1, le butin est aussi plus rare (+50 % de chance par point).
@@ -136,4 +137,4 @@ Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne 
 
 ## Langue
 
-Le jeu est en anglais, et en français quand l'ordinateur est réglé en français : il lit `LC_ALL`, `LC_MESSAGES` et `LANG`, puis, quand elles sont vides, `defaults read -g AppleLanguages` sur macOS. `/sorcery fr`, `/sorcery en` et `/sorcery auto` la changent le temps de la session. Les sauvegardes ne contiennent que des identifiants, jamais de texte : la langue n'y change rien.
+Le jeu est en anglais, et en français quand l'ordinateur est réglé en français : il lit `LC_ALL`, `LC_MESSAGES` et `LANG`, puis, quand elles sont vides, `defaults read -g AppleLanguages` sur macOS. L'onglet Réglages la choisit (Automatique, Français, English) et garde ce choix pour toutes les sessions ; `/sorcery fr`, `/sorcery en` et `/sorcery auto` font la même chose. Les sauvegardes ne contiennent que des identifiants, jamais de texte : la langue n'y change rien.

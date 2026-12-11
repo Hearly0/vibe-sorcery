@@ -26,7 +26,7 @@ Each item has its own little drawing (hat, crown, hood, staff, wand, scepter, ca
 
 HP no longer come back by themselves between prompts, even from one session to the next. The mage recovers:
 
-- 20% of max HP by resting at the start of each prompt;
+- 20% of max HP by resting at the start of each prompt: once the loot is read, the hero sits by a campfire until the next message, and the fire's frame says how many HP the rest will give back;
 - 10% of max HP at each shrine and 4% at each thought crystal;
 - 50% of max HP with a potion. The mage drinks one alone when falling below 30%, and the inventory lets you drink one whenever you want.
 
@@ -56,7 +56,7 @@ If several levels come at once, the picks stack up. A game started before upgrad
 
 ## The bottom screen
 
-As on a two-screen console, the game is on top and the info below, with seven clickable tabs:
+As on a two-screen console, the game is on top and the info below, with eight clickable tabs (HP and XP share one frame above them):
 
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.
@@ -65,6 +65,7 @@ As on a two-screen console, the game is on top and the info below, with seven cl
 - **Shop**: spend the gold you won (see below).
 - **Encyclopedia**: every detail, page by page: spells (name, power, how many monsters they hit, the piece that gives them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
+- **Settings**: the game's language (Automatic, Français, English), kept for every session.
 
 The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license (public domain): thanks to him. Some are recoloured to fit the game and outlined in a dark edge. On mobile, long lists leave the small icons out.
 
@@ -127,7 +128,7 @@ Gold won during a prompt reaches the purse at the end of the prompt, and is spen
 - input: tokens sent with each request, over 200,000 (0 to 1)
 - light context: less than 25% of the window used
 
-The result stays between ×0.8 and ×3. It is measured at the start of each prompt. A fresh session runs around ×1; a week half used with a full context gets close to ×2.
+The result stays between ×0.8 and ×3. It is measured at the start of each prompt. Next to the difficulty, the pane shows the conversation's input tokens (for example "45k input tokens"): that is the number the player controls most. A fresh session runs around ×1; a week half used with a full context gets close to ×2.
 
 - **Harder**: monsters' HP are multiplied by the difficulty, and their attack by difficulty^0.7. At ×2, a swarm lasts longer and hits harder: it costs about three times as much HP as at ×1. The dragon has 120 HP × difficulty, and its first three breaths each take 5% of max HP × difficulty.
 - **More rewarding**: the gold and XP of each encounter and of the dragon are multiplied by difficulty^1.5 (×2 pays ×2.8). Above ×1, the loot is also rarer (+50% luck per point).
@@ -136,4 +137,4 @@ Monsters grow with the mage's level faster than the level alone makes the mage s
 
 ## Language
 
-The game plays in English, and in French when the computer is set to French: it reads `LC_ALL`, `LC_MESSAGES` and `LANG`, then, when they are empty, macOS's `defaults read -g AppleLanguages`. `/sorcery en`, `/sorcery fr` and `/sorcery auto` switch it for the current session. Saves hold ids only, never text, so the language changes nothing in them.
+The game plays in English, and in French when the computer is set to French: it reads `LC_ALL`, `LC_MESSAGES` and `LANG`, then, when they are empty, macOS's `defaults read -g AppleLanguages`. The Settings tab chooses it (Automatic, Français, English) and keeps the choice for every session; `/sorcery en`, `/sorcery fr` and `/sorcery auto` do the same. Saves hold ids only, never text, so the language changes nothing in them.
