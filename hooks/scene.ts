@@ -1503,10 +1503,10 @@ function camp(q: Quest, paused = false): string {
   // the top pane only ever speaks of the hero, never to the player
   const name = cap(characterOf(q).name)
   const sub = paused
-    ? L(`${name} rests by the fire`, `${name} se repose au coin du feu`)
+    ? L(`${name} is AFK by the fire`, `${name} se repose au coin du feu`)
     : rest > 0
-      ? L(`${name} recovers +${rest} HP`, `${name} récupère +${rest} PV`)
-      : L(`${name} is in top form`, `${name} est en pleine forme`)
+      ? L(`${name} regens +${rest} HP`, `${name} récupère +${rest} PV`)
+      : L(`${name} is at full HP`, `${name} est en pleine forme`)
   // drawn still: the pane redraws while the player shops or equips, a fade-in would blink each time
   s += `<g>${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
   s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${paused ? L('ADVENTURE PAUSED', 'AVENTURE EN PAUSE') : L('CAMPFIRE', 'FEU DE CAMP')}</text>`
@@ -1520,7 +1520,7 @@ function walk(q: Quest): string {
   let s = hero(q, [])
   if (q.run.prompt === 0) {
     s += `<text x="${W / 2 + 60}" y="100" font-size="18" font-weight="700" text-anchor="middle" fill="#e8ecff" stroke="${OUTLINE}" stroke-width="4" paint-order="stroke">${esc(L(`${cap(characterOf(q).name)} sets out on an adventure`, `${cap(characterOf(q).name)} part à l'aventure`))}</text>`
-    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('on the lookout for the first monster', 'à l’affût du premier monstre')}</text>`
+    s += `<text x="${W / 2 + 60}" y="124" font-size="13" text-anchor="middle" fill="#c8d2ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('scouting for the first mob', 'à l’affût du premier monstre')}</text>`
   }
   return s
 }
