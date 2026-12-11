@@ -198,6 +198,7 @@ type Action =
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
   | { kind: 'dismiss' }
+  | { kind: 'camp' }
 
 let queue: Action[] = []
 let busyUntil = 0
@@ -259,7 +260,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
         const rest = restHeal(q)
         return {
           ...q,
-          phase: q.phase === 'loot' ? ('walk' as const) : q.phase,
+          phase: q.phase === 'loot' || q.phase === 'camp' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
           log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
@@ -399,8 +400,13 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
         }
       })
       await save($)
+      // once the victory panel is read, the hero sits by a campfire until the next prompt
+      queue.push({ kind: 'camp' })
       return LOOT_MS
     }
+    case 'camp':
+      await update($, quest, q => (q.phase === 'loot' ? { ...q, phase: 'camp' as const, boss: null, at: now } : q))
+      return 0
   }
 }
 
@@ -770,6 +776,8 @@ export const register: Register = on => {
             ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
               ? ['chest', L('Prompt done: the loot is in the Loot tab.', 'Prompt terminé : le butin est dans l’onglet Butin.')]
+              : q.phase === 'camp'
+                ? ['fire', L('Campfire: the mage rests until your next message.', 'Feu de camp : le mage se repose jusqu’à ton prochain message.')]
               : q.run.prompt === 0
                 ? ['bubble', L('Send Claude a message to start the first fight.', 'Envoie un message à Claude pour lancer le premier combat.')]
                 : ['play', L(`The mage walks on · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`, `Le mage marche · ${biomeName(q)} · ${plural(q.steps, 'encounter', 'encounters', 'rencontre', 'rencontres')}`)]

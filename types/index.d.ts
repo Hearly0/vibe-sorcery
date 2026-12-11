@@ -1,5 +1,5 @@
 // What the scene is showing right now.
-export type Phase = 'walk' | 'event' | 'boss' | 'loot'
+export type Phase = 'walk' | 'event' | 'boss' | 'loot' | 'camp'
 /** The tab shown on the bottom screen. */
 export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 'encyclopedie' | 'livre'
 /** The page open in the encyclopedia. */

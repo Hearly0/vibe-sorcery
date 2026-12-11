@@ -1,5 +1,5 @@
 import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
-import { diffLabel, heroMax, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
+import { diffLabel, heroMax, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
@@ -798,6 +798,9 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes fall{0%{transform:translateY(0);opacity:1;filter:none}10%,30%,50%{filter:brightness(4)}20%,40%{filter:none}100%{transform:translateY(80px);opacity:0}}
 @keyframes rain{from{transform:translateY(-30px)}to{transform:translateY(290px)}}
 @keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes spark{0%{opacity:0;transform:translate(0,0)}12%{opacity:1}100%{opacity:0;transform:translate(var(--sx),-52px)}}
+@keyframes breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.025)}}
+@keyframes ember{0%,100%{opacity:.75}30%{opacity:1}60%{opacity:.85}}
 `
 
 // ── Biomes: the region changes every three prompts ──────────────────────────
@@ -993,8 +996,10 @@ function range(peaks: readonly Peak[], slope: number, ramp: Ramp, cap: string | 
   return s
 }
 
-function world(q: Quest, isBoss: boolean): string {
+function world(q: Quest, isBoss: boolean, still = false): string {
   const at0 = q.at
+  // at the camp the hero sits: the land stops going by (only the clouds drift)
+  const go = (name: string, dur: number) => (still ? '' : loop(name, dur, at0))
   const b = isBoss ? BOSS_BIOME : biomeOf(q)
   let s = skyBands(isBoss ? SKY_BOSS : SKY_NIGHT)
   // stars: single pixels, a few bigger crosses that twinkle
@@ -1015,8 +1020,8 @@ function world(q: Quest, isBoss: boolean): string {
   }
 
   // two mountain ranges, 240px tiles at 12 % and 25 % of the ground speed
-  s += `<g style="${loop('scroll240', 240 / (V * 0.12), at0)}">${range(FAR_PEAKS, 1, b.far, b.cap, 80, 30)}</g>`
-  s += `<g style="${loop('scroll240', 240 / (V * 0.25), at0)}">${range(NEAR_PEAKS, 0.7, b.near, null, 999, 16)}</g>`
+  s += `<g style="${go('scroll240', 240 / (V * 0.12))}">${range(FAR_PEAKS, 1, b.far, b.cap, 80, 30)}</g>`
+  s += `<g style="${go('scroll240', 240 / (V * 0.25))}">${range(NEAR_PEAKS, 0.7, b.near, null, 999, 16)}</g>`
 
   // mid layer: trees, bushes and rocks on a 480px tile, half the ground speed
   let mid = ''
@@ -1032,7 +1037,7 @@ function world(q: Quest, isBoss: boolean): string {
       else mid += at(x, GROUND - 2 - ROCK.length * P, sprite(`rock-${b.name}`, ROCK, { R: ['#8a90a8', '#5f6680', '#3e4458'], r: '#a8aec4' }, P))
     })
   }
-  s += `<g opacity=".88" style="${loop('scroll480', W / (V * 0.5), at0)}">${mid}</g>`
+  s += `<g opacity=".88" style="${go('scroll480', W / (V * 0.5))}">${mid}</g>`
 
   // ground: plain bands stay put, the details scroll on a 48px tile
   s += `<rect x="0" y="${GROUND}" width="${W}" height="${H - GROUND}" fill="${b.dirt[1]}"/>`
@@ -1055,7 +1060,7 @@ function world(q: Quest, isBoss: boolean): string {
     box(x + 26, GROUND + 44, 10, 2, b.dirt[1])
     box(x + 16, GROUND + 50, 2, 2, b.dirt[0])
   }
-  s += `<g style="${loop('scroll48', 48 / V, at0)}">${[...det].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`
+  s += `<g style="${go('scroll48', 48 / V)}">${[...det].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`
   return s
 }
 
@@ -1434,6 +1439,74 @@ function lootScreen(q: Quest): string {
   return hero(q, flashes) + s
 }
 
+// ── The camp: after the loot, the hero sits by a fire until the next prompt ──
+
+const CAMP_FLAME = [
+  '....y.....',
+  '...yy..y..',
+  '...yoy.yy.',
+  '..yooy.yoy',
+  '..yoooyyoy',
+  '.yooWoooy.',
+  '.yoWWWooy.',
+  'yooWWWWooy',
+  'yoWWWWWWoy',
+  '.yoWWWWoy.',
+]
+const FLAME_MATS: Mats = { y: '#ff8a2a', o: '#ffd24a', W: '#fff4c0' }
+const CAMP_LOGS = ['.LLLL....LLLL.', 'LLLLLLLLLLLLLL', '..LLLLLLLLLL..']
+const CAMP_STONES = ['SS.SS....SS.SS']
+const SEAT_LOG = ['.LLLLLLLLLLLLLLLLLLLLLLLLL.', 'LLLLLLLLLLLLLLLLLLLLLLLLLLL', '.LLLLLLLLLLLLLLLLLLLLLLLLL.']
+const LOG_MATS: Mats = { L: WOOD }
+const STONE_MATS: Mats = { S: ['#a8aec4', '#6f7690', '#454b60'] }
+/** Cells cut off the bottom of the hero (his legs): what is left sits on the log. */
+const SIT_CELLS = 5
+/** How far above the ground the seat is: the log's top. */
+const SEAT = 7
+
+function camp(q: Quest): string {
+  const at0 = q.at
+  const ch = characterOf(q)
+  const gear = looks(q.prog)
+  const fx = HCX + 82
+  // night falls on the camp; the fire lights it back up
+  let s = `<rect width="${W}" height="${H}" fill="#05030c" opacity=".38"/>`
+  s += `<radialGradient id="campglow"><stop offset="0" stop-color="#ffb04a" stop-opacity=".55"/><stop offset=".45" stop-color="#ff7a2a" stop-opacity=".18"/><stop offset="1" stop-color="#ff7a2a" stop-opacity="0"/></radialGradient>`
+  s += `<ellipse cx="${fx}" cy="${GROUND - 14}" rx="120" ry="80" fill="url(#campglow)" style="${loop('ember', 1.3, at0, 'ease-in-out')}"/>`
+  // the hero, sitting on a log and breathing slowly, facing the fire
+  const sink = SIT_CELLS * P - SEAT
+  const x = heroX(ch)
+  s += `<g fill="#000" opacity=".35"><rect x="${HCX - 26}" y="${GROUND}" width="52" height="2"/></g>`
+  s += at(HCX - 27, GROUND - 6, sprite('seat-log', SEAT_LOG, LOG_MATS, P))
+  s += `<clipPath id="sit"><rect x="-8" y="-8" width="80" height="${(32 - SIT_CELLS) * P + 8}"/></clipPath>`
+  s += `<g style="transform-origin:${HCX}px ${GROUND - SEAT}px;${loop('breathe', 3.2, at0, 'ease-in-out')}">${at(x, HERO_Y + sink, `<g clip-path="url(#sit)">${heroSprite(ch, gear, 0)}</g>`)}</g>`
+  // the fire: stones, logs, two flame frames that flicker, sparks going up
+  s += at(fx - 14, GROUND - 2, sprite('camp-stones', CAMP_STONES, STONE_MATS, P))
+  s += at(fx - 14, GROUND - 6, sprite('camp-logs', CAMP_LOGS, LOG_MATS, P))
+  const fy = GROUND - 6 - CAMP_FLAME.length * P
+  s += `<g style="${loop('legA', 0.42, at0)}">${at(fx - 10, fy, sprite('camp-flame', CAMP_FLAME, FLAME_MATS, P))}</g>`
+  s += `<g style="${loop('legB', 0.42, at0)}">${at(fx - 10, fy, sprite('camp-flame', CAMP_FLAME, FLAME_MATS, P, { flip: true }))}</g>`
+  for (let i = 0; i < 7; i++) {
+    const sx = Math.round((rnd(i + 401) - 0.5) * 24)
+    const dx = Math.floor((rnd(i + 409) - 0.5) * 8) * 2
+    s += `<rect x="${fx + dx}" y="${fy + 2}" width="2" height="2" fill="${i % 3 === 0 ? '#fff4c0' : '#ffd24a'}" style="opacity:0;--sx:${sx}px;${loop('spark', +(1.4 + rnd(i + 417) * 1.2).toFixed(2), at0 + i * 380, 'ease-out')}"/>`
+  }
+  // the small life bar over the head, lowered with him
+  const max = heroMax(q.prog)
+  const top = heroRows(ch, gear, 0).findIndex(r => /[^.]/.test(r))
+  const barY = HERO_Y - 12 + Math.max(0, top - 9) * P + sink
+  s += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
+  s += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
+  // what the rest gives at the next prompt
+  const rest = restHeal(q)
+  const cx = W / 2 + 70
+  const sub = rest > 0 ? L(`rest: +${rest} HP at the next prompt`, `repos : +${rest} PV au prochain prompt`) : L('HP full: ready for the next prompt', 'PV au max : prêt pour le prochain prompt')
+  s += `<g style="opacity:0;${once('stay', 1.2, 0.3)}">${frame(cx - 130, 40, 260, 54, '#0b0f24', '#ffb04a')}`
+  s += `<text x="${cx}" y="64" font-size="18" font-weight="700" text-anchor="middle" fill="#ffd27a">${L('CAMPFIRE', 'FEU DE CAMP')}</text>`
+  s += `<text x="${cx}" y="83" font-size="12" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
+  return s
+}
+
 // ── Walking between events ───────────────────────────────────────────────────
 
 function walk(q: Quest): string {
@@ -1448,7 +1521,7 @@ function walk(q: Quest): string {
 export function sceneSvg(q: Quest): string {
   // the duel and its end share the dragon's lair: the sky never changes in between
   const isBoss = q.boss !== null && (q.phase === 'boss' || q.phase === 'loot')
-  let body = world(q, isBoss)
+  let body = world(q, isBoss, q.phase === 'camp')
   switch (q.phase) {
     case 'event':
       body += q.ev ? event(q, q.ev) : walk(q)
@@ -1458,6 +1531,9 @@ export function sceneSvg(q: Quest): string {
       break
     case 'loot':
       body += lootScreen(q)
+      break
+    case 'camp':
+      body += camp(q)
       break
     default:
       body += walk(q)
@@ -1514,6 +1590,13 @@ export function sceneAlt(q: Quest): string {
       return L(
         `${head} ${l.win ? 'Loot' : 'Retreat'} of prompt #${l.prompt}: +${l.gold} gold, +${l.xp} XP${items ? `, ${items}` : ''}.`,
         `${head} ${l.win ? 'Butin' : 'Retraite'} du prompt #${l.prompt} : +${l.gold} or, +${l.xp} XP${items ? `, ${items}` : ''}.`,
+      )
+    }
+    case 'camp': {
+      const rest = restHeal(q)
+      return L(
+        `${head} ${who} rests by a campfire${rest > 0 ? `: +${rest} HP at the next prompt` : ', HP full'}.`,
+        `${head} ${who} se repose au feu de camp${rest > 0 ? ` : +${rest} PV au prochain prompt` : ', PV au max'}.`,
       )
     }
     default:

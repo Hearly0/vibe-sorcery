@@ -404,7 +404,7 @@ async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = 
     const svg = await ui.find({ type: 'Svg' })
     await ui.unmount()
     const alt = String(svg?.props.alt ?? '')
-    const phase = /Duel contre le dragon/.test(alt) ? 'boss' : /(Butin|Retraite) du prompt/.test(alt) ? 'loot' : /Le mage marche/.test(alt) ? 'walk' : 'event'
+    const phase = /Duel contre le dragon/.test(alt) ? 'boss' : /(Butin|Retraite) du prompt/.test(alt) ? 'loot' : /feu de camp/.test(alt) ? 'camp' : /Le mage marche/.test(alt) ? 'walk' : 'event'
     const move = /le mage lance/.test(alt) ? 'hero' : /crache du feu/.test(alt) ? 'dragon' : ''
     seen.push({ phase, hp: Number(/(\d+) PV restants/.exec(alt)?.[1] ?? -1), lair: String(svg?.props.source ?? '').includes('#0e0614'), move })
   }
@@ -426,16 +426,20 @@ async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = 
 const complete = (h: Harness) => h.$.turn.complete({ reason: 'answer', answer: 'fin', durationMs: 5000, isAborted: false, turnId: 't1' })
 const text = (n: number): Chunk[] => Array.from({ length: n }, () => ({ kind: 'text', text: 'x'.repeat(300) }))
 
-/** From the dragon's entrance on: boss then loot, nothing else, in the lair, the moves alternating. */
+/** From the dragon's entrance on: boss, then loot in the lair, then the campfire, nothing else, the moves alternating. */
 function checkDuel(seen: Seen[]): Seen[] {
   const first = seen.findIndex(s => s.phase === 'boss')
   expect(first).toBeGreaterThanOrEqual(0)
   const after = seen.slice(first)
-  expect(after.every(s => s.phase === 'boss' || s.phase === 'loot')).toBe(true)
-  const lootAt = after.findIndex(s => s.phase === 'loot')
+  const campAt = after.findIndex(s => s.phase === 'camp')
+  const fight = campAt < 0 ? after : after.slice(0, campAt)
+  expect(fight.every(s => s.phase === 'boss' || s.phase === 'loot')).toBe(true)
+  const lootAt = fight.findIndex(s => s.phase === 'loot')
   expect(lootAt).toBeGreaterThan(0)
-  expect(after.slice(lootAt).every(s => s.phase === 'loot')).toBe(true)
-  expect(after.every(s => s.lair)).toBe(true)
+  expect(fight.slice(lootAt).every(s => s.phase === 'loot')).toBe(true)
+  expect(fight.every(s => s.lair)).toBe(true)
+  // once the panel is read, the hero sits by the fire, back under the night sky, until the next prompt
+  if (campAt >= 0) expect(after.slice(campAt).every(s => s.phase === 'camp' && !s.lair)).toBe(true)
   const duel = after.slice(0, lootAt)
   const hps = [...new Set(duel.map(s => s.hp))]
   expect(hps).toEqual([...hps].sort((a, b) => b - a))
@@ -459,6 +463,22 @@ test('a long answer: the hero and the dragon trade blows, then boss → loot in 
   const duel = checkDuel(h.seen)
   expect(new Set(duel.map(s => s.hp)).size).toBeGreaterThanOrEqual(3)
   expect(duel.some(s => s.move === 'dragon')).toBe(true)
+  // the loot panel stays about 4 s, then the campfire until the next message
+  const lootAt = h.seen.findIndex(s => s.phase === 'loot')
+  for (let t = 0; t < 6000; t += 200) {
+    await h.clock.advance(200)
+    await h.look()
+  }
+  const campAt = h.seen.findIndex(s => s.phase === 'camp')
+  expect(campAt - lootAt).toBeGreaterThanOrEqual(19)
+  expect(campAt - lootAt).toBeLessThanOrEqual(23)
+  checkDuel(h.seen)
+  expect(h.seen[h.seen.length - 1]?.phase).toBe('camp')
+  // the next prompt gets the hero up and walking again
+  await $.turn.start({ text: 'encore', turnId: 't2' })
+  await h.clock.advance(200)
+  await h.look()
+  expect(h.seen[h.seen.length - 1]?.phase).not.toBe('camp')
 })
 
 test('the app’s way: wrap_up brings the dragon, the duel runs all through the answer, the loot comes at once', { timeoutMs: 20_000 }, async ($, on) => {
