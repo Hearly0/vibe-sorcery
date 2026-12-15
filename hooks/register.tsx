@@ -9,7 +9,6 @@ import {
   perkById,
   perkOffer,
   potionHeal,
-  AREA,
   BAG_MAX,
   book,
   buyPrice,
@@ -87,6 +86,8 @@ import {
   xpNeeded,
 } from './game'
 import type { Buy, SetId } from './game'
+import { heroPower, takePage } from './game'
+import { areaText, damageRange, effectText, learnText, pagesOf, schoolText, unknownSpells, unlockText } from './spells'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
 import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
@@ -353,7 +354,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           const kept = got?.kept ? got.prog.bag[got.prog.bag.length - 1] : undefined
           return {
             ...q,
-            prog: got ? got.prog : { ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) },
+            prog: takePage(got ? got.prog : { ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) }, ev.page),
             heroHp: hit.heroHp,
             run: {
               ...q.run,
@@ -408,7 +409,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           ev,
           run,
           log: pushLog(q.log, logLine(ev) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : ''), logIcon(ev)),
-          prog: nextProg,
+          prog: takePage(nextProg, ev.page),
           heroHp: hit.heroHp,
           at: now,
           steps: q.steps + 1,
@@ -818,7 +819,6 @@ export const register: Register = on => {
     const card = (it: Item, key: string) => {
       const b = baseById(it.base)
       const r = rarityOf(it.rarity)
-      const sp = spellById(b?.spell ?? '')
       return (
         <Box key={key} flexDirection="row" gap="sm" alignItems="center" borderStyle="round" borderColor={r.color} paddingX="sm" paddingY="xs">
           {icon(itemIcon(it.base), itemName(it), 40)}
@@ -831,12 +831,6 @@ export const register: Register = on => {
               {itemStat(it).text}
               {isWorn(p, it.uid) ? L(' · worn', ' · porté') : ''}
             </Text>
-            <Box flexDirection="row" gap="xs" alignItems="center">
-              {icon(spellIcon(sp.id), L('spell', 'sort'), 18)}
-              <Text mono wrap="truncate-end">
-                {sp.code}
-              </Text>
-            </Box>
           </Box>
         </Box>
       )
@@ -904,6 +898,8 @@ export const register: Register = on => {
             chip('l-pot', 'potion', `+${plural(l.potions, 'potion', 'potions', 'potion', 'potions')}`),
             chip('l-kills', 'skull', plural(l.kills, 'monster', 'monsters', 'monstre', 'monstres')),
           ])}
+          {l.levelUp &&
+            SPELLS.filter(sp => sp.level === l.level).map(sp => chip(`l-sp-${sp.id}`, `spell:${sp.id}`, L(`New spell: ${sp.name} (${schoolText(sp)})`, `Nouveau sort : ${sp.name} (${schoolText(sp)})`), 'cyan', true))}
           {l.levelUp && chip('l-up', 'up', L(`Level ${l.level}! More max HP and damage.${p.pending > 0 ? ' Choose your upgrade at the top, above the tabs.' : ''}`, `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`), 'cyan', true)}
           {l.items.length > 0 && heading(L('GEAR FOUND', 'ÉQUIPEMENT TROUVÉ'))}
           {l.items.map(it => card(it, `loot-${it.uid}`))}
@@ -1206,14 +1202,21 @@ export const register: Register = on => {
     } else if (q.tab === 'grimoire') {
       const pool = spellPool(p)
       const owned = ownedSpells(p)
-      const locked = SPELLS.length - owned.length
+      const locked = unknownSpells(p.level, p.pages)
+      const power = heroPower(p)
+      const found = (p.pages ?? []).length
       body = (
         <Box flexDirection="column" gap="sm">
           <Text size="footnote" dimColor>
-            {L('Each strike draws a spell by these odds. To change them, change your gear.', 'Chaque coup tire un sort selon ces chances. Pour en changer, change d’équipement.')}
+            {L(
+              'Each strike draws a known spell by these odds. New spells come with levels, or sooner with the grimoire pages found in chests. Damage grows with the level, the weapon and the upgrades.',
+              'Chaque coup tire un sort connu selon ces chances. Les nouveaux sorts viennent avec les niveaux, ou plus tôt avec les pages de grimoire trouvées dans les coffres. Les dégâts montent avec le niveau, l’arme et les améliorations.',
+            )}
           </Text>
+          {heading(L(`KNOWN SPELLS · ${owned.length}`, `SORTS CONNUS · ${owned.length}`))}
           {owned.map(sp => {
             const chance = pool.find(x => x.spell.id === sp.id)?.chance ?? 0
+            const [lo, hi] = damageRange(power, sp)
             return (
               <Box key={`sp-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
                 {icon(spellIcon(sp.id), sp.name, 28)}
@@ -1221,21 +1224,32 @@ export const register: Register = on => {
                   <Text weight="semibold" wrap="truncate-end">
                     {sp.name}
                   </Text>
-                  <Text color="cyan">
-                    {L(`${pc(chance)} chance`, `${pc(chance)} de chance`)}
+                  <Text color="cyan">{L(`${pc(chance)} chance · ${lo}–${hi} damage`, `${pc(chance)} de chance · ${lo} à ${hi} dégâts`)}</Text>
+                  <Text size="footnote" dimColor>
+                    {schoolText(sp)}
                   </Text>
                 </Box>
               </Box>
             )
           })}
-          {locked > 0 && (
-            <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
-              {chip('locked', 'key', L(`${locked} spell${locked === 1 ? '' : 's'} still unknown: each worn piece brings one.`, `${locked} sort${locked > 1 ? 's' : ''} encore inconnu${locked > 1 ? 's' : ''} : chaque pièce portée en apporte un.`), 'gray')}
-              <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const }))}>
-                {L('Open the Encyclopedia', 'Voir l’Encyclopédie')}
-              </Button>
+          {locked.length > 0 && heading(L(`TO LEARN · ${locked.length} spell${locked.length > 1 ? 's' : ''} still unknown`, `À APPRENDRE · ${locked.length} sort${locked.length > 1 ? 's' : ''} encore inconnu${locked.length > 1 ? 's' : ''}`))}
+          {locked.map(sp => (
+            <Box key={`lk-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
+              {icon(spellIcon(sp.id), sp.name, 28, true)}
+              <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+                <Text dimColor wrap="truncate-end">
+                  {sp.name} · {schoolText(sp)}
+                </Text>
+                <Text color={pagesOf(p.pages, sp.id) > 0 ? 'yellow' : 'gray'}>{unlockText(sp, p.pages)}</Text>
+              </Box>
             </Box>
-          )}
+          ))}
+          <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            {chip('pages', 'scroll', plural(found, 'grimoire page found', 'grimoire pages found', 'page de grimoire trouvée', 'pages de grimoire trouvées'), 'gray')}
+            <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const }))}>
+              {L('Open the Encyclopedia', 'Voir l’Encyclopédie')}
+            </Button>
+          </Box>
         </Box>
       )
     } else if (q.tab === 'encyclopedie') {
@@ -1268,27 +1282,24 @@ export const register: Register = on => {
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
               {L(
-                'Power multiplies the mage’s damage; weight says how often the spell comes out of the draw (the grimoire’s odds come from it).',
-                'La puissance multiplie les dégâts du mage ; le poids dit à quelle fréquence le sort sort du tirage (les chances du grimoire en viennent).',
+                'Each school of magic casts in a real language: fire in Bash, ice in SQL, lightning in Python, time in Git. Power multiplies the mage’s damage (level × weapon × upgrades, ±15% at random); weight says how often the spell comes out of the draw (the grimoire’s odds come from it). Spells come with levels or grimoire pages, never from equipment.',
+                'Chaque école de magie lance ses sorts dans un vrai langage : le feu en Bash, la glace en SQL, la foudre en Python, le temps en Git. La puissance multiplie les dégâts du mage (niveau × arme × améliorations, ±15 % au hasard) ; le poids dit à quelle fréquence le sort sort du tirage (les chances du grimoire en viennent). Les sorts viennent des niveaux ou des pages de grimoire, jamais de l’équipement.',
               )}
             </Text>
-            {SPELLS.map(sp => {
-              const by = BASES.filter(b => b.spell === sp.id).map(b => b.name)
-              const area = AREA[sp.fx]
-              return entry(
+            {SPELLS.map(sp =>
+              entry(
                 `ency-sp-${sp.id}`,
                 icon(spellIcon(sp.id), sp.name, 28, true),
                 sp.name,
                 [
-                  L(
-                    `Power ×${dec(sp.power)} · weight ${sp.weight} · hits ${area >= 99 ? 'the whole swarm' : area > 1 ? `${area} monsters` : '1 monster (the overflow goes to the next)'}`,
-                    `Puissance ×${dec(sp.power)} · poids ${sp.weight} · touche ${area >= 99 ? 'toute la horde' : area > 1 ? `${area} monstres` : '1 monstre (le surplus passe au suivant)'}`,
-                  ),
-                  sp.starter ? L('Starting spell', 'Sort de départ') : L(`Given by: ${by.join(', ')}`, `Donné par : ${by.join(', ')}`),
+                  schoolText(sp),
+                  L(`Power ×${dec(sp.power)} · weight ${sp.weight} · hits ${areaText(sp.area)}`, `Puissance ×${dec(sp.power)} · poids ${sp.weight} · touche ${areaText(sp.area)}`),
+                  learnText(sp),
+                  ...(effectText(sp) ? [effectText(sp)] : []),
                 ],
                 sp.code,
-              )
-            })}
+              ),
+            )}
           </Box>
         )
       } else if (q.page === 'objets') {
@@ -1296,14 +1307,14 @@ export const register: Register = on => {
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
               {L(
-                `The slot gives the bonus (as a common): weapon +${SLOT_BONUS.arme}% damage, head +${SLOT_BONUS.tete}% luck (gold and loot), body +${SLOT_BONUS.corps} max HP, jewel +${SLOT_BONUS.bijou}% XP. Rarity multiplies it. Each worn piece also adds its spell: good pieces’ spells kill far faster than the starting ones.`,
-                `L’emplacement donne le bonus (en commun) : arme +${SLOT_BONUS.arme} % de dégâts, tête +${SLOT_BONUS.tete} % de chance (or et butin), corps +${SLOT_BONUS.corps} PV max, bijou +${SLOT_BONUS.bijou} % d’XP. La rareté le multiplie. Chaque pièce portée ajoute aussi son sort : les sorts des bonnes pièces tuent bien plus vite que ceux du départ.`,
+                `The slot gives the bonus (as a common): weapon +${SLOT_BONUS.arme}% damage, head +${SLOT_BONUS.tete}% luck (gold and loot), body +${SLOT_BONUS.corps} max HP, jewel +${SLOT_BONUS.bijou}% XP. Rarity multiplies it. Equipment gives no spell: only these stats and the set bonuses.`,
+                `L’emplacement donne le bonus (en commun) : arme +${SLOT_BONUS.arme} % de dégâts, tête +${SLOT_BONUS.tete} % de chance (or et butin), corps +${SLOT_BONUS.corps} PV max, bijou +${SLOT_BONUS.bijou} % d’XP. La rareté le multiplie. L’équipement ne donne aucun sort : seulement ces stats et les bonus de set.`,
               )}
             </Text>
             {SLOTS.map(sl => (
               <Box key={`ency-slot-${sl.id}`} flexDirection="column" gap="xs">
                 {heading(sl.name.toUpperCase())}
-                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [L(`Set ${SETS[b.set].name} · spell: ${spellById(b.spell).name}`, `Set ${SETS[b.set].name} · sort : ${spellById(b.spell).name}`)]))}
+                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [`Set ${SETS[b.set].name} · ${itemStat({ uid: 0, base: b.id, rarity: 'commun' }).text}`]))}
               </Box>
             ))}
           </Box>

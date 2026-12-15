@@ -239,8 +239,8 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
 
   // the grimoire: spell names and chances only; the code lines stay in the Encyclopedia
   await ui.press({ key: 'tab-grimoire-off' })
-  expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /for m in mobs/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: 'Brasier en chaîne' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /xargs kill/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /puissance/i })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
@@ -259,15 +259,19 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   expect(await ui.find({ type: 'Text', text: /PV ne remontent/ })).toBeFalsy()
   // a slot's piece opens under the slots; the pressed button is a new one (Fermer), so the pane never scrolls back to it
   await ui.press({ key: 'item-1-shut' })
-  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /de dégâts/ })).toBeTruthy()
+  // a piece gives stats only, no spell (1.5)
+  expect(await ui.find({ type: 'Text', text: /xargs kill/ })).toBeFalsy()
   expect(await ui.find({ type: 'Button', key: 'unequip-1' })).toBeTruthy()
   expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeFalsy()
   expect(await ui.find({ type: 'Button', key: 'item-1-open' })).toBeTruthy()
-  // swap the hat for the crown: its spell joins the grimoire
+  // swap the hat for the crown: gear brings no spell any more, but this old save kept for good
+  // the spells its pieces gave (the crown's Git spell is known, long before level 14)
   await ui.press({ key: 'item-3-shut' })
   await ui.press({ key: 'equip-3' })
   await ui.press({ key: 'tab-grimoire-off' })
-  expect(await ui.find({ type: 'Text', text: 'Filtrage fatal' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Retour arrière' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Coup de tonnerre' })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
   await ui.press({ key: 'tab-inventaire-off' })
   await ui.press({ key: 'item-2-shut' })
@@ -285,12 +289,13 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
 
   // the encyclopedia holds the details: names, code lines, power, area, which piece gives what
   await ui.press({ key: 'tab-encyclopedie-off' })
-  expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: 'for m in mobs: m.hp -= 3' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Brasier en chaîne' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'pgrep mob | head -2 | xargs kill -9' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Puissance ×1,5 · poids 28 · touche 2 monstres/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Donné par : Bâton runique, Manteau du vent/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Appris au niveau 2, ou avant avec 1 page de grimoire/ })).toBeTruthy()
   await ui.press({ key: 'page-objets-off' })
-  expect(await ui.find({ type: 'Text', text: /sort : Filtrage fatal/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /· sort :/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /Set Compilateur · \+25 % de dégâts/ })).toBeTruthy()
   await ui.press({ key: 'page-raretes-off' })
   expect(await ui.find({ type: 'Text', text: /Légendaire · 1,0 % · bonus ×2,6/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /2 pièces : \+20 PV max/ })).toBeTruthy()
