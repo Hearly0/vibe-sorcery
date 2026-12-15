@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Difficulty, EventKind, Foe, Item, LangState, Page, Progress, Quest, Settings, Slot, Tab } from '../types'
+import type { Difficulty, Effort, EventKind, Foe, Item, LangState, Page, Progress, Quest, Settings, Slot, Tab } from '../types'
 import {
   ARMOR_CAP,
   PERKS,
@@ -70,6 +70,7 @@ import {
   splitLog,
   rarityOdds,
   rarityOf,
+  rnd,
   pctText,
   restHeal,
   REST,
@@ -88,6 +89,8 @@ import {
 import type { Buy, SetId } from './game'
 import { heroPower, takePage } from './game'
 import { areaText, damageRange, effectText, learnText, pagesOf, schoolText, unknownSpells, unlockText } from './spells'
+import { beatEnd, beatReset, beatSpawn, beatStart, CALM, hordeMark, MAX_HORDES, payEvent, payText, readEffort, respawnDue, RESPAWN_MS, withEffort } from './rhythm'
+import type { Beat } from './rhythm'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
 import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
@@ -263,7 +266,7 @@ async function save($: EngineInterface): Promise<void> {
 
 type Action =
   | { kind: 'start'; diff: Difficulty }
-  | { kind: 'event'; ev: EventKind; tool: string; label: string; vote?: ReturnType<typeof biomeVote> }
+  | { kind: 'event'; ev: EventKind; tool: string; label: string; vote?: ReturnType<typeof biomeVote>; horde?: number }
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
@@ -328,14 +331,16 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       // HP do not refill: a short rest gives back 20 % of the max, potions do the rest.
       await update($, quest, q => {
         const rest = restHeal(q)
+        // the effort of the last step known counts from the start (rhythm.ts)
+        const diff = withEffort(a.diff, effortNow)
         return {
           ...q,
           phase: q.phase === 'loot' || q.phase === 'camp' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
-          log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(a.diff.mult)} (${diffLabel(a.diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
+          log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(diff.mult)} (${diffLabel(diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(diff.mult)} (${diffLabel(diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
           run: freshRun(q.prog.prompts + 1),
-          diff: a.diff,
+          diff,
           heroHp: q.heroHp + rest,
           at: now,
           nonce: q.nonce + 1,
@@ -349,7 +354,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       if ((await read($, quest)).boss) {
         await update($, quest, q => {
           if (!q.boss) return q
-          const ev = buildEvent(q, a.ev, a.tool, a.label, now, 1)
+          const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, 1), a.horde ?? 1, q.diff, rnd(q.nonce * 3 + 11))
           const hit = hurtHero(q, ev.hurt)
           const got = ev.item ? addItem({ ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) }, ev.item) : undefined
           const kept = got?.kept ? got.prog.bag[got.prog.bag.length - 1] : undefined
@@ -366,7 +371,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
               shrines: q.run.shrines + (ev.kind === 'shrine' ? 1 : 0),
               thoughts: q.run.thoughts + (ev.kind === 'thought' ? 1 : 0),
               potions: q.run.potions + (ev.potion ? 1 : 0),
-              events: q.run.events + 1,
+              events: q.run.events + ((a.horde ?? 1) > 1 ? 0 : 1),
               ko: q.run.ko + hit.ko,
               found: kept ? [...q.run.found, kept] : q.run.found,
               sold: q.run.sold + (got?.gold ?? 0),
@@ -382,7 +387,9 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       const speed = backlog >= 3 ? 0.5 : backlog >= 1 ? 0.75 : 1
       let ms = 0
       await update($, quest, q => {
-        const ev = buildEvent(q, a.ev, a.tool, a.label, now, speed)
+        // a swarm that came back while the tool lasts pays less (rhythm.ts)
+        const horde = a.horde ?? 1
+        const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, speed), horde, q.diff, rnd(q.nonce * 3 + 11))
         ms = Math.round(eventSeconds(ev) * 1000)
         const hit = hurtHero(q, ev.hurt)
         const potions = hit.potions + (ev.potion ? 1 : 0)
@@ -399,7 +406,8 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           shrines: q.run.shrines + (ev.kind === 'shrine' ? 1 : 0),
           thoughts: q.run.thoughts + (ev.kind === 'thought' ? 1 : 0),
           potions: q.run.potions + (ev.potion ? 1 : 0),
-          events: q.run.events + 1,
+          // a swarm that came back is not another action of Claude's
+          events: q.run.events + (horde > 1 ? 0 : 1),
           ko: q.run.ko + hit.ko,
           found: kept ? [...q.run.found, kept] : q.run.found,
           sold: q.run.sold + (got?.gold ?? 0),
@@ -409,7 +417,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'event' as const,
           ev,
           run,
-          log: pushLog(q.log, logLine(ev) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : ''), logIcon(ev)),
+          log: pushLog(q.log, logLine(ev) + hordeMark(horde) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : ''), logIcon(ev)),
           prog: takePage(nextProg, ev.page),
           heroHp: hit.heroHp,
           at: now,
@@ -520,6 +528,39 @@ async function duelTick($: EngineInterface, gen: number): Promise<void> {
   $.clock.after(fast ? HASTE_MS : MOVE_MS, () => void duelTick($, gen))
 }
 
+// ── The rhythm: a tool that lasts brings its swarm back (rhythm.ts) ──────────
+
+/** What Claude is doing right now, as far as the swarms go. */
+let beat: Beat = CALM
+/** Claude's effort on the last step, a level (undefined: none given). */
+let effortNow: Effort | undefined
+
+/** A tool call starts: a new state, and a clock that brings its swarm back while it lasts. */
+function beatOn($: EngineInterface, tool: string, label: string, kind: EventKind): void {
+  beat = beatStart(beat, tool, label, kind)
+  const gen = beat.gen
+  if (beat.on) $.clock.after(RESPAWN_MS, () => void respawnTick($, gen))
+}
+
+/** Every 4 s while the same state lasts: one more swarm, unless something stands in the way. */
+async function respawnTick($: EngineInterface, gen: number): Promise<void> {
+  if (gen !== beat.gen) return
+  const q = await read($, quest)
+  const paused = await read($, pauseState)
+  const due = respawnDue(beat, {
+    boss: bossShown || q.boss !== null,
+    paused,
+    skip: skipTurn,
+    queued: queue.some(x => x.kind === 'event' || x.kind === 'boss'),
+  })
+  if (gen !== beat.gen) return
+  if (due) {
+    beat = beatSpawn(beat)
+    enqueue($, { kind: 'event', ev: 'foe', tool: beat.tool, label: beat.label, horde: beat.hordes })
+  }
+  if (beat.live > 0 && beat.hordes < MAX_HORDES) $.clock.after(RESPAWN_MS, () => void respawnTick($, gen))
+}
+
 /** The plan step in progress, from an update_plan / TodoWrite call's arguments. */
 function planLabel(e: unknown): string {
   const o = (typeof e === 'object' && e !== null ? e : {}) as Record<string, unknown>
@@ -624,6 +665,7 @@ export const register: Register = on => {
       skipTurn = offHere || (await readPause($))
       await readSettings($)
     }
+    if (e.agentId === undefined) beat = beatReset(beat)
     if (e.agentId === undefined && !skipTurn) {
       bossShown = false
       bossChars = 0
@@ -646,6 +688,13 @@ export const register: Register = on => {
   // Thinking brings a crystal; a long answer without tools summons the dragon.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined || skipTurn) return yield* next(e)
+    // Claude's effort on this step weighs on the difficulty (rhythm.ts), rebuilt from the measured one;
+    // a prompt's start still waiting in the queue reads effortNow when it plays
+    const effort = readEffort(e.effort)
+    if (effort !== effortNow) {
+      effortNow = effort
+      await update($, quest, q => ({ ...q, diff: withEffort(q.diff, effort) }))
+    }
     let text = 0
     let sawTool = false
     let thought = false
@@ -689,19 +738,27 @@ export const register: Register = on => {
 
   // Each tool call is something on the road: a monster, a chest, or a plan shrine.
   on('tool.call', async ($, e, next) => {
-    if (e.agentId === undefined && !skipTurn) {
+    const main = e.agentId === undefined && !skipTurn
+    if (main) {
       if (/wrap_up/.test(e.tool)) enqueue($, { kind: 'boss' })
       else {
         const kind = kindFor(e.tool)
-        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label: kind === 'shrine' ? planLabel(e) : e.tool, vote: biomeVote(e.tool, e) })
+        const label = kind === 'shrine' ? planLabel(e) : e.tool
+        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label, vote: biomeVote(e.tool, e) })
+        // while it runs, its swarm comes back every 4 s (rhythm.ts)
+        beatOn($, e.tool, label, kind)
       }
     }
-
-    return next(e)
+    try {
+      return await next(e)
+    } finally {
+      if (main && !/wrap_up/.test(e.tool)) beat = beatEnd(beat)
+    }
   })
 
   // The end of a prompt: the loot screen (partial loot if the turn was cut short).
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) beat = beatReset(beat)
     if (e.agentId === undefined && !skipTurn) {
       if (e.reason === 'answer' && !bossShown) enqueue($, { kind: 'boss' })
       enqueue($, { kind: 'end', win: e.reason === 'answer' })
@@ -1663,7 +1720,7 @@ export const register: Register = on => {
             <Text weight="bold" color={diffColor}>
               {L('Difficulty', 'Difficulté')} ×{dec(d.mult)}
             </Text>
-            <Text>{L(`: ${diffLabel(d)} · gold and XP ×${dec(reward(d.mult))}`, ` : ${diffLabel(d)} · or et XP ×${dec(reward(d.mult))}`)}</Text>
+            <Text>{L(`: ${diffLabel(d)} · ${payText(d, reward(d.mult))}`, ` : ${diffLabel(d)} · ${payText(d, reward(d.mult))}`)}</Text>
           </Text>
           {offer.length > 0 && (
             <Box flexDirection="column" gap="sm" borderStyle="round" borderColor="cyan" paddingX="md" paddingY="sm">

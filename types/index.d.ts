@@ -87,7 +87,14 @@ export type Difficulty = {
   main: string
   /** The input tokens of the conversation, when measured (shown next to the difficulty). */
   tokens?: number
+  /** Claude's effort on the last step (1.6), already counted in `mult` (rhythm.ts); absent when not given. */
+  effort?: Effort
+  /** The measured difficulty before the effort: `mult` is always rebuilt from it. */
+  base?: number
 }
+
+/** How hard Claude thinks on a step, as the engine gives it (turn.step's `effort`). */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** The merchant's stall: a new one each prompt; `roll` counts paid refreshes, `sold` the offers bought. */
 export type Shop = { prompt: number; roll: number; sold: number[] }
