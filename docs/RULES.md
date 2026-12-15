@@ -135,6 +135,28 @@ The result stays between ×0.8 and ×3. It is measured at the start of each prom
 
 Monsters grow with the mage's level faster than the level alone makes the mage strong: +40% HP and +55% attack per level. A swarm takes 2 to 4 spells. To move on without a KO, you need better pieces (forge, shop, the dragon's loot), their more powerful spells and good upgrades. With the starting gear, a ×1.5 difficulty leads to a KO almost every prompt.
 
+## Fight rhythm and Claude's effort
+
+**Swarms come back while a tool lasts.** As long as Claude stays in the same state (a long Bash command, a subagent at work…), a new swarm of the same tool comes every 4 seconds. At most 5 swarms per state, the first one included: after the 5th, the mage walks on until Claude's next action. Each swarm that comes back pays less gold and XP:
+
+| Swarm | 1 (the tool's own) | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Gold and XP | 100% | 50% | 35% | 20% | 10% |
+
+So a 2-minute command pays at most 2.15 swarms, not 30. Swarms that come back bite as hard as the first: staying long in one place wears the HP down. They do not count as Claude's actions in the Book of requests (the log marks them "wave 2/5"…). Nothing comes back for a read (chest), a plan step (shrine), a question to the person (`AskUserQuestion`, a plan to approve), during the duel with the wyrm, or while the adventure is paused (even when paused in the middle of a command). Hiding the scene changes nothing: the swarms fight and count, only the drawing is hidden.
+
+**Claude's effort weighs on the difficulty.** The game reads the effort of each of Claude's steps and shows it small next to the difficulty ("high effort"). It always counts from the difficulty measured at the start of the prompt, never on top of the last one:
+
+| Effort | Difficulty | Rewards |
+| --- | --- | --- |
+| `low` | −10% | gold and XP follow the difficulty: about −15% |
+| `medium` | unchanged | −5% gold |
+| `high` | unchanged | unchanged |
+| `xhigh` (very high) | +10% | about +15% gold and XP, rarer loot above ×1 |
+| `max` | +20% | about +31% gold and XP, rarer loot above ×1 |
+
+Effort weighs on swarms, chests, the wyrm and the victory bonus, like the rest of the difficulty. It is not bounded again: max effort at the cap can go past ×3. With no effort given (a model without effort), the difficulty stays as measured and nothing is shown.
+
 ## Language
 
 The game plays in English, and in French when the computer is set to French: it reads `LC_ALL`, `LC_MESSAGES` and `LANG`, then, when they are empty, macOS's `defaults read -g AppleLanguages`. The Settings tab chooses it (Automatic, Français, English) and keeps the choice for every session; `/sorcery en`, `/sorcery fr` and `/sorcery auto` do the same. Saves hold ids only, never text, so the language changes nothing in them.

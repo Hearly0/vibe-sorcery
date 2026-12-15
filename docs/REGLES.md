@@ -135,6 +135,28 @@ Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque p
 
 Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne le rend fort : +40 % de PV et +55 % d'attaque par niveau. Une horde demande 2 à 4 sorts. Pour avancer sans KO, il faut de meilleures pièces (forge, boutique, butin du dragon), leurs sorts plus puissants et de bonnes améliorations. Avec l'équipement de départ, une difficulté ×1,5 mène au KO presque à chaque prompt.
 
+## Rythme des combats et effort de Claude
+
+**Les hordes reviennent pendant un outil qui dure.** Tant que Claude reste dans le même état (une longue commande Bash, un sous-agent qui travaille…), une nouvelle horde du même outil arrive toutes les 4 secondes. Au plus 5 hordes par état, la première comprise : après la 5e, le mage marche jusqu'à la prochaine action de Claude. Chaque horde qui revient rapporte moins d'or et d'XP :
+
+| Horde | 1 (celle de l'outil) | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Or et XP | 100 % | 50 % | 35 % | 20 % | 10 % |
+
+Une commande de 2 minutes rapporte donc au plus 2,15 hordes, pas 30. Les hordes qui reviennent mordent aussi fort que la première : rester longtemps au même endroit use les PV. Elles ne comptent pas comme des actions de Claude dans le Livre des requêtes (le journal les marque « vague 2/5 »…). Rien ne revient pour une lecture (coffre), une étape du plan (sanctuaire), une question posée à la personne (`AskUserQuestion`, plan à valider), pendant le duel contre le wyrm, ni quand l'aventure est en pause (même mise en pause au milieu d'une commande). Masquer la scène n'y change rien : les hordes se battent et comptent, seul le dessin est caché.
+
+**L'effort de Claude compte dans la difficulté.** Le jeu lit l'effort de chaque étape de Claude et l'affiche en petit à côté de la difficulté (« effort élevé »). Il se compte toujours à partir de la difficulté mesurée au début du prompt, jamais en plus du précédent :
+
+| Effort | Difficulté | Récompenses |
+| --- | --- | --- |
+| bas (`low`) | −10 % | or et XP suivent la difficulté : environ −15 % |
+| moyen (`medium`) | inchangée | −5 % d'or |
+| élevé (`high`) | inchangée | inchangées |
+| très élevé (`xhigh`) | +10 % | environ +15 % d'or et d'XP, butin plus rare au-dessus de ×1 |
+| max (`max`) | +20 % | environ +31 % d'or et d'XP, butin plus rare au-dessus de ×1 |
+
+L'effort joue sur les hordes, les coffres, le wyrm et le bonus de victoire, comme le reste de la difficulté. Il n'est pas re-borné : un effort max au plafond peut dépasser ×3. Sans effort donné (modèle sans effort), la difficulté reste celle mesurée et rien ne s'affiche.
+
 ## Langue
 
 Le jeu est en anglais, et en français quand l'ordinateur est réglé en français : il lit `LC_ALL`, `LC_MESSAGES` et `LANG`, puis, quand elles sont vides, `defaults read -g AppleLanguages` sur macOS. L'onglet Réglages la choisit (Automatique, Français, English) et garde ce choix pour toutes les sessions ; `/sorcery fr`, `/sorcery en` et `/sorcery auto` font la même chose. Les sauvegardes ne contiennent que des identifiants, jamais de texte : la langue n'y change rien.
