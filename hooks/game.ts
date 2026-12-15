@@ -1,4 +1,5 @@
 import { dec, L, pc } from './i18n'
+import { effortName, effortPay } from './rhythm'
 import type { Boss, Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
@@ -468,10 +469,12 @@ export function difficulty(u: { week?: number; context?: number; tokens?: number
 }
 
 /** What is shown next to the difficulty: the input tokens (what the player controls most), or what weighs most when they are not measured. */
-export function diffLabel(d: Pick<Difficulty, 'main' | 'tokens'>): string {
-  if (d.tokens === undefined) return diffMain(d)
+export function diffLabel(d: Pick<Difficulty, 'main' | 'tokens' | 'effort'>): string {
+  // Claude's effort, when known, rides along in small (rhythm.ts)
+  const effort = d.effort ? ` · ${effortName(d.effort)}` : ''
+  if (d.tokens === undefined) return diffMain(d) + effort
   const n = d.tokens < 1000 ? `${d.tokens}` : d.tokens < 10_000 ? `${dec(Math.round(d.tokens / 100) / 10)}k` : `${Math.round(d.tokens / 1000)}k`
-  return L(`${n} input tokens`, `${n} tokens en entrée`)
+  return L(`${n} input tokens`, `${n} tokens en entrée`) + effort
 }
 
 /** What weighs most in the difficulty, worded in the current language (`main` is a code). */
@@ -695,8 +698,8 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
   const { run, diff } = q
   const mult = diff.mult
   const st = stats(q.prog)
-  let gold = run.gold + (win ? Math.round(15 * reward(mult) * (1 + st.gold)) : 0)
-  let xp = run.xp + (win ? Math.round(25 * reward(mult) * (1 + st.xp)) : 0)
+  let gold = run.gold + (win ? Math.round(15 * reward(mult) * (1 + st.gold) * effortPay(diff).gold) : 0)
+  let xp = run.xp + (win ? Math.round(25 * reward(mult) * (1 + st.xp) * effortPay(diff).xp) : 0)
   if (run.ko > 0) {
     gold = Math.round(gold * (1 - KO_GOLD))
     xp = Math.round(xp * (1 - KO_XP))
