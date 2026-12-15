@@ -89,7 +89,9 @@ import {
 import type { Buy, SetId } from './game'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
-import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
+import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg, townAlt, townSvg } from './scene'
+import { claudeMoves, endRoad, enterTown, innHeal, innPrice, inTown, isQuestionTool, leaveTown, NO_TOWN, startRoad, townNote, townRest, townRestNote, tradeLock, TOWN_REST } from './town'
+import type { Town } from './town'
 import { dec, L, lang, langOfLocale, pc, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
 
@@ -204,6 +206,57 @@ async function setSetting($: EngineInterface, patch: Partial<Settings>): Promise
   await update($, settingsState, () => s)
 }
 
+// ── The town (1.6): while Claude waits on the player, the hero stops in town ──
+// The rules are in town.ts; here, the atom that redraws the pane and what the engine's signals do.
+const townState = atom({ plugin: 'vibe-sorcery', key: 'town' } as const, NO_TOWN)
+/** The hero is in town: the animation queue and the duel hold still until he leaves. */
+let townHold = false
+/** Bumped when the hero enters or leaves town: a rest tick from an older stay does nothing. */
+let restGen = 0
+
+/** Moves the hero to or from town; leaving, the adventure goes on where it stopped. Never throws: Claude is never held up. */
+async function moveTown($: EngineInterface, fn: (t: Town, now: number) => Town): Promise<void> {
+  try {
+    const now = await $.clock.now()
+    const before = await read($, townState)
+    const after = fn(before, now)
+    if (after === before) return
+    await update($, townState, () => after)
+    const was = inTown(before)
+    townHold = inTown(after)
+    if (townHold && !was) {
+      restGen += 1
+      restLater($, restGen)
+      await update($, quest, q => ({ ...q, log: pushLog(q.log, after.kind === 'permission' ? L('In town: Claude waits for your permission', 'En ville : Claude attend ton autorisation') : L('In town: Claude waits for your answer', 'En ville : Claude attend ta réponse'), 'shop') }))
+    } else if (was && !townHold) {
+      restGen += 1
+      // the action that was playing gets back the time it had left, then the queue plays on
+      busyUntil = now + Math.max(0, busyUntil - before.since)
+      await update($, quest, q => ({ ...q, log: pushLog(q.log, L('Back on the road', 'De retour sur la route'), 'play') }))
+      void pump($)
+    }
+  } catch {
+    // the town is a bonus: whatever fails here, Claude goes on
+  }
+}
+
+/** The free rest: a few HP every so often while the hero stays in town. */
+function restLater($: EngineInterface, gen: number): void {
+  $.clock.after(TOWN_REST.everyMs, async () => {
+    if (gen !== restGen) return
+    await sync($)
+    const now = await $.clock.now()
+    const q = await read($, quest)
+    const r = townRest(await read($, townState), q.prog, q.heroHp, now)
+    if (r.gain > 0) {
+      await update($, townState, () => r.town)
+      await update($, quest, x => ({ ...x, heroHp: Math.min(heroMax(x.prog), x.heroHp + r.gain) }))
+      await save($)
+    }
+    if (gen === restGen) restLater($, gen)
+  })
+}
+
 /** Sets the language now and for the next sessions. */
 async function chooseLang($: EngineInterface, choice: LangChoice): Promise<LangState> {
   const ls: LangState = choice === 'auto' ? await detectLang($) : { lang: choice, from: 'settings' }
@@ -290,7 +343,7 @@ function enqueue($: EngineInterface, a: Action): void {
 
 async function pump($: EngineInterface): Promise<void> {
   // One action at a time: a second call while one is applying waits for its timer.
-  if (timerArmed || pumping) return
+  if (timerArmed || pumping || townHold) return
   pumping = true
   try {
     const now = await $.clock.now()
@@ -498,6 +551,8 @@ function startDuel($: EngineInterface): void {
 /** One move: the hero casts after the entrance and after each breath, the dragon after each spell. */
 async function duelTick($: EngineInterface, gen: number): Promise<void> {
   if (gen !== duelGen) return
+  // in town the duel waits, move for move, for the hero to come back
+  if (townHold) return void $.clock.after(MOVE_MS, () => void duelTick($, gen))
   const now = await $.clock.now()
   let up = false
   let breathed = false
@@ -562,6 +617,9 @@ export const register: Register = on => {
       }
     })
     await readPause($)
+    // a new session (or a reload) never starts in town
+    townHold = false
+    await update($, townState, () => NO_TOWN)
     const set = await readSettings($)
     // the game is played in the app's pane only: the terminal gets none of it
     offHere = e.surface === 'terminal'
@@ -619,6 +677,8 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       skipTurn = offHere || (await readPause($))
       await readSettings($)
+      // on the road for this prompt, unless the adventure is paused (the camp, never the town)
+      await moveTown($, () => (skipTurn ? endRoad() : startRoad()))
     }
     if (e.agentId === undefined && !skipTurn) {
       bossShown = false
@@ -642,6 +702,7 @@ export const register: Register = on => {
   // Thinking brings a crystal; a long answer without tools summons the dragon.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined || skipTurn) return yield* next(e)
+    await moveTown($, claudeMoves)
     let text = 0
     let sawTool = false
     let thought = false
@@ -685,7 +746,17 @@ export const register: Register = on => {
 
   // Each tool call is something on the road: a monster, a chest, or a plan shrine.
   on('tool.call', async ($, e, next) => {
+    // a question to the player: the hero waits in town until it is answered (no monster for it)
+    if (e.agentId === undefined && !skipTurn && isQuestionTool(e.tool)) {
+      await moveTown($, (t, now) => enterTown(t, 'ask', 'question', now))
+      try {
+        return await next(e)
+      } finally {
+        await moveTown($, t => leaveTown(t, 'ask'))
+      }
+    }
     if (e.agentId === undefined && !skipTurn) {
+      await moveTown($, claudeMoves)
       if (/wrap_up/.test(e.tool)) enqueue($, { kind: 'boss' })
       else {
         const kind = kindFor(e.tool)
@@ -698,11 +769,24 @@ export const register: Register = on => {
 
   // The end of a prompt: the loot screen (partial loot if the turn was cut short).
   on('turn.complete', async ($, e, next) => {
+    // the prompt is over: out of town, off the road
+    if (e.agentId === undefined) await moveTown($, () => endRoad())
     if (e.agentId === undefined && !skipTurn) {
       if (e.reason === 'answer' && !bossShown) enqueue($, { kind: 'boss' })
       enqueue($, { kind: 'end', win: e.reason === 'answer' })
     }
 
+    return next(e)
+  })
+
+  // The town's other signals: a permission dialog opens; a tool allowed to run means Claude goes on.
+  // (The engine's `session.state` would say it too, but the Claude Code of the tests, 2.1.327, does not know it yet.)
+  on('classic.PermissionRequest', async ($, e, next) => {
+    await moveTown($, (t, now) => enterTown(t, 'permission', 'permission', now))
+    return next(e)
+  })
+  on('tool.run', async ($, e, next) => {
+    await moveTown($, claudeMoves)
     return next(e)
   })
 
@@ -713,6 +797,9 @@ export const register: Register = on => {
     const q = await read($, quest)
     const paused = await read($, pauseState)
     const set = await read($, settingsState)
+    const town = await read($, townState)
+    // on the road during a prompt: no buying, selling, forging nor change of gear (town.ts)
+    const lock = tradeLock(town)
     // the game lives in the app's pane: the terminal only says where to find it
     if (e.surface === 'terminal') {
       const { Text } = $.ui.resolve(e)
@@ -731,9 +818,13 @@ export const register: Register = on => {
       await update($, quest, fn)
       await save($)
     }
+    // buying, selling and changing gear: refused if the hero set out on the road meanwhile
+    const trade = async (fn: (x: Quest) => Quest) => {
+      if (!tradeLock(await read($, townState))) await keep(fn)
+    }
     // a purchase: pay, log it, show what was bought (max HP may change with a forged piece)
     const shop = (fn: (pr: Progress) => Buy, line: (b: Buy) => string, icon: Misc) =>
-      keep(x => {
+      trade(x => {
         const b = fn(x.prog)
         if (!b.ok) return { ...x, log: pushLog(x.log, L(`Not possible: ${b.why}`, `Pas possible : ${b.why}`), 'nope') }
         return { ...x, prog: b.prog, pick: b.item?.uid ?? x.pick, heroHp: Math.min(x.heroHp, heroMax(b.prog)), log: pushLog(x.log, line(b), icon) }
@@ -936,7 +1027,7 @@ export const register: Register = on => {
       const pick = (id: number) => () => update($, quest, x => ({ ...x, pick: x.pick === id ? 0 : id }))
       // changing equipment changes max HP: the hero keeps what he has, up to the new max
       const wear = (fn: (pr: Progress) => Progress, text: string, icon: Misc) =>
-        keep(x => {
+        trade(x => {
           const prog = fn(x.prog)
           return { ...x, prog, heroHp: Math.min(x.heroHp, heroMax(prog)), log: pushLog(x.log, text, icon) }
         })
@@ -954,7 +1045,7 @@ export const register: Register = on => {
                 {L('Instead of', 'À la place de')} : {itemName(was)} ({rarityOf(was.rarity).name}) · {itemStat(was).text}
               </Text>
             )}
-            <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+            {lock ? chip(`locked-${it.uid}`, 'key', L('On the road: change gear in town or between prompts.', 'En route : change d’équipement en ville ou entre deux prompts.'), 'gray') : <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
               {!worn && (
                 <Button key={`equip-${it.uid}`} variant="primary" onPress={() => wear(pr => equip(pr, it.uid), L(`${itemName(it)} equipped`, `${itemName(it)} équipé`), 'shield')}>
                   {L('Equip', 'Équiper')}
@@ -967,7 +1058,7 @@ export const register: Register = on => {
               )}
               {!worn &&
                 iconButton(`sell-${it.uid}`, 'coin', L(`Sell (+${rarityOf(it.rarity).price} gold)`, `Vendre (+${rarityOf(it.rarity).price} or)`), () =>
-                  keep(x => {
+                  trade(x => {
                     const r = sell(x.prog, [it.uid])
                     return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, L(`${itemName(it)} sold · +${r.gold} gold`, `${itemName(it)} vendu · +${r.gold} or`), 'coin') }
                   }),
@@ -978,7 +1069,7 @@ export const register: Register = on => {
                       shop(pr => forge(pr, it.uid), b => L(`${itemName(it)} forged to ${rarityOf(b.item?.rarity ?? 'rare').name}`, `${itemName(it)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`), 'hammer'),
                     )
                   : chip(`forge-${it.uid}`, 'hammer', L(`Forge to ${rarityOf(c.to).name}: ${c.price} gold`, `Forge en ${rarityOf(c.to).name} : ${c.price} or`), undefined))}
-            </Box>
+            </Box>}
           </Box>
         )
       }
@@ -1085,7 +1176,7 @@ export const register: Register = on => {
               )
             })
           )}
-          {commons.length > 1 && (
+          {commons.length > 1 && !lock && (
             // a short button, the explanation beside it wraps: nothing overflows a narrow pane
             <Box key="sell-commons-row" flexDirection="row" flexWrap="wrap" columnGap="sm" rowGap="xs" alignItems="center">
               {ic('coin')}
@@ -1098,7 +1189,7 @@ export const register: Register = on => {
                 key={`sell-commons-${commons.length}`}
                 dimColor
                 onPress={() =>
-                  keep(x => {
+                  trade(x => {
                     const r = sell(
                       x.prog,
                       x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
@@ -1120,7 +1211,7 @@ export const register: Register = on => {
       const full = p.bag.length >= BAG_MAX
       // a button when it can be paid, otherwise what is missing
       const buy = (key: string, id: string, price: number, label: string, onPress: () => unknown, blocked = '') =>
-        blocked || p.gold < price ? chip(key, id, `${label} · ${blocked || L(`${price - p.gold} gold short`, `il manque ${price - p.gold} or`)}`, 'gray') : iconButton(key, id, label, onPress)
+        lock || blocked || p.gold < price ? chip(key, id, `${label} · ${lock ? L('closed on the road', 'fermé en route') : blocked || L(`${price - p.gold} gold short`, `il manque ${price - p.gold} or`)}`, 'gray') : iconButton(key, id, label, onPress)
       body = (
         <Box flexDirection="column" gap="sm">
           {chip('purse', 'coin', L(`${p.gold} gold to spend${q.run.gold > 0 ? ` (+${q.run.gold} gold from the fight underway, paid at the end of the prompt)` : ''}`, `${p.gold} or à dépenser${q.run.gold > 0 ? ` (+${q.run.gold} or du combat en cours, versés à la fin du prompt)` : ''}`), undefined, true)}
@@ -1590,12 +1681,52 @@ export const register: Register = on => {
       )
     }
 
+    // in town: the inn and the way to the merchant, above the fight's log
+    if (inTown(town) && q.tab === 'combat') {
+      const price = innPrice(p, q.heroHp)
+      body = (
+        <Box flexDirection="column" gap="sm">
+          <Box key="town" flexDirection="column" gap="sm" borderStyle="round" borderColor="yellow" paddingX="sm" paddingY="xs">
+            {chip('town-note', 'shop', townNote(town), 'yellow', true)}
+            <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
+              {price === 0
+                ? chip('inn-full', 'heart', L('HP full: nothing to heal at the inn', 'PV au max : rien à soigner à l’auberge'), 'gray')
+                : p.gold < price
+                  ? chip('inn-poor', 'heart', L(`Inn: ${price} gold to heal fully · ${price - p.gold} gold short`, `Auberge : ${price} or pour tout soigner · il manque ${price - p.gold} or`), 'gray')
+                  : iconButton(`inn-${q.heroHp}-${p.gold}`, 'heart', L(`Heal at the inn (${price} gold)`, `Se soigner à l’auberge (${price} or)`), () =>
+                      keep(x => {
+                        const r = innHeal(town, x.prog, x.heroHp)
+                        if (!r.ok) return { ...x, log: pushLog(x.log, L(`Not possible: ${r.why}`, `Pas possible : ${r.why}`), 'nope') }
+                        return { ...x, prog: r.prog, heroHp: r.heroHp, log: pushLog(x.log, L(`Night at the inn: HP full · −${r.price} gold`, `Nuit à l’auberge : PV au max · −${r.price} or`), 'heart') }
+                      }),
+                    )}
+              {iconButton('town-shop', 'shop', L('Merchant', 'Marchand'), setTab('boutique'))}
+              {iconButton('town-inv', 'bag', L('Armory', 'Armurerie'), setTab('inventaire'))}
+            </Box>
+            <Text size="footnote" dimColor>
+              {townRestNote(town)}
+            </Text>
+          </Box>
+          {body}
+        </Box>
+      )
+    }
+    // on the road: the shop and the inventory say why their buttons are shut
+    if (lock && (q.tab === 'boutique' || q.tab === 'inventaire')) {
+      body = (
+        <Box flexDirection="column" gap="sm">
+          {chip('trade-lock', 'key', lock, 'yellow')}
+          {body}
+        </Box>
+      )
+    }
+
     const skin = SKINS.find(x => x.id === p.hero) ?? SKINS[0]
     const gear = looks(p)
     return (
       <Box flexDirection="column" gap="md">
         {/* the scene can be hidden in Settings: the screen below tells the same story in words */}
-        {set.scene ? <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive /> : null}
+        {set.scene ? inTown(town) ? <Svg source={townSvg(q, town)} alt={townAlt(q, town)} isInteractive /> : <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive /> : null}
         <Box flexDirection="column" gap="sm" paddingX="md">
           <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
             <Box flexDirection="row" gap="sm" alignItems="center">

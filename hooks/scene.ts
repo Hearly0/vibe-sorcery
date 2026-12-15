@@ -1,6 +1,8 @@
 import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
 import { diffLabel, heroMax, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
+import type { Town } from './town'
+import { townAltLine, townLayer } from './town-art'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
 //
@@ -1553,6 +1555,35 @@ export function sceneSvg(q: Quest, paused = false): string {
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+// ── The town (1.6): Claude waits on the player, the hero stops in town (drawn in town-art.ts) ──
+
+/** The town scene: the biome's night, the town over it, the hero standing at its edge. */
+export function townSvg(q: Quest, t: Town): string {
+  const ch = characterOf(q)
+  const gear = looks(q.prog)
+  const at0 = q.at
+  // the hero stands still, breathing, his life bar over his head
+  let me = `<g fill="#000" opacity=".35"><rect x="${HCX - 16}" y="${GROUND}" width="32" height="2"/><rect x="${HCX - 12}" y="${GROUND + 2}" width="24" height="2"/></g>`
+  me += `<g style="transform-origin:${HCX}px ${GROUND}px;${loop('breathe', 3.2, at0, 'ease-in-out')}">${at(heroX(ch), HERO_Y, heroSprite(ch, gear, 0))}</g>`
+  const max = heroMax(q.prog)
+  const top = heroRows(ch, gear, 0).findIndex(r => /[^.]/.test(r))
+  const barY = HERO_Y - 12 + Math.max(0, top - 9) * P
+  me += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
+  me += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
+  const body = world({ ...q, phase: 'walk' }, false, true) + townLayer(t, { sprite, at, frame, esc, loop, W, GROUND, P, hero: me, name: cap(ch.name), at0 })
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
+}
+
+/** The town scene in words. */
+export function townAlt(q: Quest, t: Town): string {
+  const p = q.prog
+  const gold = p.gold + q.run.gold
+  return L(
+    `Level ${p.level}, ${gold} gold, ${p.potions} potions, ${p.bag.length} items. In town. ${townAltLine(t, cap(characterOf(q).name))}`,
+    `Niveau ${p.level}, ${gold} or, ${p.potions} potions, ${p.bag.length} objets. En ville. ${townAltLine(t, cap(characterOf(q).name))}`,
+  )
 }
 
 export function sceneAlt(q: Quest, paused = false): string {

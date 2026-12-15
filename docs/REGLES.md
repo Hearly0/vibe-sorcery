@@ -119,6 +119,18 @@ L'or gagné pendant un prompt arrive dans la bourse à la fin du prompt, et se d
 - **Potion** (25 or).
 - **La forge**, dans l'inventaire : choisir une pièce et la monter d'une rareté, ce qui augmente son bonus (45 or vers rare, 120 vers épique, 300 vers légendaire).
 
+## La ville
+
+Quand Claude attend une réponse de ta part, le héros fait étape en ville : l'aventure se fige (plus de monstre, le duel contre le wyrm attend), et la scène montre une rue de nuit avec ses maisons, ses lanternes, l'étal du marchand et l'auberge. Dès que tu réponds, il reprend la route là où il l'avait laissée.
+
+- **Ce qui l'envoie en ville** : une question de Claude (l'outil AskUserQuestion, ou un plan à approuver avec ExitPlanMode) et une demande d'autorisation (la fenêtre de permission d'un outil). Il en sort quand la question a sa réponse, quand l'outil autorisé se lance, ou quand Claude repart (nouvelle étape, autre outil, fin du prompt). Une question ou une autorisation qui ne passe pas par ces signaux (par exemple une simple question écrite dans la réponse finale) ne l'envoie pas en ville : Claude a fini, le héros va au feu de camp.
+- **L'auberge** (onglet Combat, en ville seulement) : une nuit remet les PV au max. Le prix suit les PV qui manquent : 40 or depuis 0 PV, 5 or au minimum.
+- **Le repos gratuit** : en ville, le héros récupère 5 % de ses PV max toutes les 15 secondes, jusqu'à 50 % de plus par séjour.
+- **Le marchand et l'armurerie** : pendant un prompt, sur la route, on ne peut ni acheter, ni vendre, ni forger, ni changer d'équipement (l'onglet Boutique et l'inventaire disent pourquoi). Ils ouvrent en ville et entre deux prompts (au feu de camp). Boire une potion reste possible partout.
+- **La pause des Réglages passe avant** : aventure en pause, le héros reste au feu de camp même si Claude pose une question, et la boutique reste ouverte.
+
+La ville ne touche pas à la sauvegarde : elle dure le temps de l'attente, et une ancienne partie se charge comme avant.
+
 ## Difficulté
 
     Difficulté = 1 + 1 × semaine + 0,8 × contexte + 0,5 × entrée − 0,1 si contexte léger
