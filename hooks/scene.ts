@@ -1,6 +1,8 @@
 import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
 import { diffLabel, heroMax, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
+import { BIOME_CSS, BIOME_FOE_ART, biomeBackdrop, fadeIn } from './biome-art'
+import { biomeView, biomeWhere, themedName, trackOf } from './biomes'
 
 // ── Pixel sprites: drawn from letter grids, shaded and outlined automatically ──
 //
@@ -636,6 +638,8 @@ const FOES: Record<Foe, FoeArt> = {
     mats: { K: ['#c8cede', '#9aa3b5', '#5f6880'], k: '#5f6880', g: ['#8ad06a', '#4f9a3a', '#2f6a24'], e: '#ff7a59', m: '#3a3f52', v: '#7df9ff' },
     p: 3,
   },
+  // the monsters of the Code Flux, the jungle and the castle (biome-art.ts)
+  ...BIOME_FOE_ART,
 }
 
 // ── Objects ─────────────────────────────────────────────────────────────────
@@ -818,6 +822,8 @@ const BOSS_BIOME: Biome = { name: 'Antre', far: ['#4a2a4a', '#2e1a34', '#201226'
 /** The biome's name as shown (its `name` is also a sprite key, so it stays as is). */
 const BIOME_EN: Record<string, string> = { Plaine: 'Plains', Forêt: 'Forest', Désert: 'Desert', Toundra: 'Tundra', Antre: 'Lair' }
 export function biomeName(q: Quest): string {
+  const themed = themedName(trackOf(q.biome).id)
+  if (themed) return themed
   const n = biomeOf(q).name
   return L(BIOME_EN[n] ?? n, n)
 }
@@ -1062,6 +1068,19 @@ function world(q: Quest, isBoss: boolean, still = false): string {
   }
   s += `<g style="${go('scroll48', 48 / V)}">${[...det].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`
   return s
+}
+
+// ── Biomes that follow Claude (biomes.ts, biome-art.ts): the world, or a themed one ──
+
+/** The scene's pixel tools, lent to biome-art.ts. */
+const KIT = { sprite, at, loop }
+
+/** The road's backdrop: the biome the track is in, the one it left fading out under it. */
+function backdrop(q: Quest, isBoss: boolean, still: boolean): string {
+  const v = biomeView(q.biome, q.at, isBoss)
+  const layer = (id: typeof v.id, boss: boolean) => (id === 'default' ? world(q, boss, still) : biomeBackdrop(KIT, id, { at: q.at, still, boss }))
+  const now = layer(v.id, isBoss)
+  return `<style>${BIOME_CSS}</style>` + (v.from ? layer(v.from, false) + fadeIn(now, v.el) : now)
 }
 
 // ── The hero: always walking, feet on the grass, a squash at every step ─────
@@ -1530,7 +1549,7 @@ export function sceneSvg(q: Quest, paused = false): string {
   // the duel and its end share the dragon's lair: the sky never changes in between
   const isBoss = q.boss !== null && (q.phase === 'boss' || q.phase === 'loot')
   const resting = q.phase === 'camp' || (paused && q.phase === 'walk')
-  let body = world(q, isBoss, resting)
+  let body = backdrop(q, isBoss, resting)
   switch (resting ? 'camp' : q.phase) {
     case 'event':
       body += q.ev ? event(q, q.ev) : walk(q)
@@ -1611,7 +1630,7 @@ export function sceneAlt(q: Quest, paused = false): string {
     }
     default:
       if (paused) return L(`${head} The adventure is paused: ${characterOf(q).name} waits by the campfire.`, `${head} L’aventure est en pause : ${characterOf(q).name} attend au feu de camp.`)
-      return L(`${head} ${who} walks on.`, `${head} ${who} marche.`)
+      return L(`${head} ${who} walks on${biomeWhere(trackOf(q.biome).id)}.`, `${head} ${who} marche${biomeWhere(trackOf(q.biome).id)}.`)
   }
 }
 

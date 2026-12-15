@@ -1,4 +1,5 @@
 import { dec, L, pc } from './i18n'
+import { BIOME_FOE_NAMES, BIOME_FOE_STATS, BIOME_SWARM, biomeFoe } from './biomes'
 import type { Boss, Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
@@ -504,10 +505,11 @@ export const FOE_STATS: Record<Foe, { hp: number; atk: number; gold: number }> =
   bug: { hp: 26, atk: 5, gold: 3 },
   ghost: { hp: 32, atk: 6, gold: 4 },
   golem: { hp: 46, atk: 8, gold: 6 },
+  ...BIOME_FOE_STATS,
 }
 
 /** How many monsters a swarm of each kind holds (they share one monster's HP). */
-export const SWARM: Record<Foe, [number, number]> = { bat: [3, 5], slime: [2, 4], bug: [2, 3], ghost: [1, 3], golem: [1, 2] }
+export const SWARM: Record<Foe, [number, number]> = { bat: [3, 5], slime: [2, 4], bug: [2, 3], ghost: [1, 3], golem: [1, 2], ...BIOME_SWARM }
 
 export function foeFor(tool: string): Foe {
   if (tool === 'Bash' || /terminal/.test(tool)) return 'slime'
@@ -582,7 +584,8 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   }
 
   // A swarm: several small monsters that share one monster's HP.
-  const foe = foeFor(tool)
+  // in a themed biome, two swarms in three are its own monsters (biomes.ts)
+  const foe = biomeFoe(q.biome, rnd(seed + 30), rnd(seed + 31)) ?? foeFor(tool)
   const fs = FOE_STATS[foe]
   // monsters grow with the hero faster than his level alone makes him stronger: gear, spells and upgrades make up the gap
   const grow = 1 + GROW_HP * (p.level - 1)
@@ -886,6 +889,7 @@ const FOE_NAMES: Record<Foe, [string, string, string, string]> = {
   bug: ['Bug', 'Bugs', 'Bug', 'Bugs'],
   ghost: ['Ghost', 'Ghosts', 'Fantôme', 'Fantômes'],
   golem: ['Golem', 'Golems', 'Golem', 'Golems'],
+  ...BIOME_FOE_NAMES,
 }
 
 export function foeName(foe: Foe, n = 1): string {
