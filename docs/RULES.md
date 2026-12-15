@@ -16,6 +16,37 @@ The game's rules and numbers in detail, for the curious and for development. In 
 
 Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Chain Blaze and Avalanche hit two, Frost Query and Firestorm three, Hard Reset and Forbidden Purge the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
 
+## Biomes
+
+The scenery follows what Claude does (since 1.6):
+
+| What Claude does | Biome |
+| --- | --- |
+| it edits files (Edit, Write, MultiEdit, NotebookEdit, apply_patch…) | **Code Flux**: a black void, code going by, digits and braces flying up |
+| it searches or reads the web (WebSearch, WebFetch, a browser, web search tools such as firecrawl) | **Jungle**: a night canopy, lianas, fireflies |
+| it lays out a plan (plan mode, or a plan set with `update_plan` / `TodoWrite` with no step done yet) | **Castle**: towers, ramparts, torches and banners |
+| the duel with the End-Turn Wyrm | the **Castle**, under the lair's red sky |
+| everything else (Bash, reads, Grep, Glob…) | the default scenery: plains, forest, desert or tundra, turning every three prompts |
+
+The scenery does not change at every small tool. From the default scenery, the first action of a themed biome takes the road there at once. A themed biome then holds at least 3 actions and 6 seconds; after that, an action of another themed biome takes the road there at once. Going back to the default scenery takes 3 ordinary actions in a row (or 30 seconds without an action of the biome's own): an "Edit, Bash, Edit" loop stays in the Code Flux. Moving a plan along, thinking and `wrap_up` do not count. Biomes crossfade into each other (1.2 s). The duel cuts straight to the castle, as the lair always did; if the dragon goes back (its text was not the answer), the road picks up in the biome it was in. At the campfire, the hero is back in the default scenery, without a fade.
+
+In a themed biome, 2 swarms out of 3 are its own monsters; the third is the tool's usual monster. The swarm is rolled in the biome the hero is in before the switch: the first Edit still brings bugs, and the Code Flux's monsters come from the next swarm on. The smallest come out most often (50%, 33%, 17%).
+
+| Biome | Monster | HP | Attack | Gold | Swarm |
+| --- | --- | --- | --- | --- | --- |
+| Code Flux | Glitch (flying) | 15 | 3 | 1 | 3 to 5 |
+| Code Flux | Merge Conflict | 26 | 5 | 3 | 2 to 3 |
+| Code Flux | Infinite Loop | 40 | 7 | 5 | 1 to 2 |
+| Jungle | Pop-up (flying) | 14 | 3 | 1 | 3 to 5 |
+| Jungle | 404 Vine | 22 | 4 | 2 | 2 to 4 |
+| Jungle | Web Crawler | 32 | 6 | 4 | 1 to 3 |
+| Castle | Gargoyle (flying) | 30 | 6 | 4 | 1 to 3 |
+| Castle | Deprecated Knight | 46 | 8 | 6 | 1 to 2 |
+
+Their numbers stay in the range of the five usual monsters (from the bat to the golem) and grow the same way with the level and the difficulty. They have their icon in the journal and their entry in the Encyclopedia (Monsters page).
+
+With the scene hidden (Settings), the biome still changes: the monsters depend on it, and the Fight tab says where the hero walks.
+
 ## Heroes and items
 
 To change hero, click **Skin** next to the level in the pane, then pick a skin; the worn gear follows. The choice is kept in the save.

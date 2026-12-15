@@ -16,6 +16,37 @@ Le détail des règles et des chiffres du jeu, pour les curieux et pour le déve
 
 Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : le Brasier en chaîne et l'Avalanche en touchent deux, la Requête de givre et la Tempête de feu trois, le Retour arrière et la Purge interdite toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
 
+## Biomes
+
+Le décor suit ce que fait Claude (depuis la 1.6) :
+
+| Ce que fait Claude | Biome |
+| --- | --- |
+| il modifie des fichiers (Edit, Write, MultiEdit, NotebookEdit, apply_patch…) | **Flux de code** : fond noir, bouts de code qui défilent, chiffres et accolades qui s'envolent |
+| il cherche ou lit sur le web (WebSearch, WebFetch, navigateur, outils de recherche web comme firecrawl) | **Jungle** : canopée de nuit, lianes, lucioles |
+| il établit un plan (mode plan, ou un plan posé avec `update_plan` / `TodoWrite` dont aucune étape n'est encore faite) | **Château** : tours, remparts, torches et bannières |
+| le duel contre le wyrm de fin de tour | le **Château**, sous le ciel rouge de l'antre |
+| tout le reste (Bash, lectures, Grep, Glob…) | le décor par défaut : plaine, forêt, désert ou toundra, qui changent tous les trois prompts |
+
+Le décor ne change pas à chaque petit outil. Depuis le décor par défaut, la première action d'un biome thématique y emmène tout de suite. Un biome thématique tient ensuite au moins 3 actions et 6 secondes ; passé ce délai, une action d'un autre biome thématique y emmène tout de suite. Pour revenir au décor par défaut, il faut 3 actions ordinaires d'affilée (ou 30 secondes sans action du biome) : une boucle « Edit, Bash, Edit » reste dans le Flux de code. Faire avancer un plan déjà posé, réfléchir et `wrap_up` ne comptent pas. Le passage d'un biome à l'autre se fait en fondu (1,2 s). Le duel arrive au château d'un coup, comme l'antre avant lui ; si le dragon repart (son texte n'était pas la réponse), la route reprend dans le biome où elle était. Au feu de camp, le héros retrouve le décor par défaut, sans fondu.
+
+Dans un biome thématique, 2 hordes sur 3 sont ses propres monstres ; la troisième est le monstre habituel de l'outil. La horde est tirée dans le biome où se trouve le héros avant le changement : le premier Edit amène encore des bugs, les monstres du Flux de code arrivent à partir de la horde suivante. Les plus petits sortent le plus souvent (50 %, 33 %, 17 %).
+
+| Biome | Monstre | PV | Attaque | Or | Horde |
+| --- | --- | --- | --- | --- | --- |
+| Flux de code | Glitch (volant) | 15 | 3 | 1 | 3 à 5 |
+| Flux de code | Conflit de fusion | 26 | 5 | 3 | 2 à 3 |
+| Flux de code | Boucle infinie | 40 | 7 | 5 | 1 à 2 |
+| Jungle | Pop-up (volant) | 14 | 3 | 1 | 3 à 5 |
+| Jungle | Liane 404 | 22 | 4 | 2 | 2 à 4 |
+| Jungle | Araignée d'indexation | 32 | 6 | 4 | 1 à 3 |
+| Château | Gargouille (volante) | 30 | 6 | 4 | 1 à 3 |
+| Château | Chevalier obsolète | 46 | 8 | 6 | 1 à 2 |
+
+Leurs chiffres restent dans la gamme des cinq monstres habituels (de la chauve-souris au golem) et grandissent de la même façon avec le niveau et la difficulté. Ils ont leur icône dans le journal et leur fiche dans l'Encyclopédie (page Monstres).
+
+Si la scène est masquée (Réglages), le biome change quand même : les monstres en dépendent, et l'onglet Combat dit où marche le héros.
+
 ## Personnages et objets
 
 Pour changer de héros, cliquer sur **Skin** à côté du niveau, dans le panneau, puis choisir son skin ; l'équipement porté le suit. Le choix est gardé dans la sauvegarde.

@@ -9,6 +9,8 @@
 // `icon()` returns a whole <svg> document for the Svg element.
 
 import type { Foe, Slot } from '../types'
+import { BIOME_FOE_ICONS } from './biome-art'
+import { ALL_BIOME_FOES } from './biomes'
 
 type Tile = { tile: number; color: string; rows: readonly string[] }
 
@@ -144,7 +146,7 @@ export function spellIcon(id: string): string {
 }
 
 export function foeIcon(foe: Foe): string {
-  return svg(`foe:${foe}`, K[foe])
+  return svg(`foe:${foe}`, K[foe] ?? BIOME_FOE_ICONS[foe as keyof typeof BIOME_FOE_ICONS])
 }
 
 export type Misc =
@@ -156,7 +158,7 @@ export function miscIcon(id: Misc): string {
   return svg(`misc:${id}`, K[id === 'book' ? 'grimoire' : id])
 }
 
-const FOES: readonly Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem']
+const FOES: readonly Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...ALL_BIOME_FOES]
 
 /** Any icon by its id: a misc one (`coin`), a monster (`foe:bat`), a spell (`spell:pew`), a piece (`item:cape`); '' when unknown. */
 export function iconById(id: string): string {

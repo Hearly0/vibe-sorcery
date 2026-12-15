@@ -93,6 +93,7 @@ import type { Misc } from './icons'
 import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg } from './scene'
 import { dec, L, lang, langOfLocale, pc, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
+import { ALL_BIOME_FOES, biomeFoeSources, biomeVote, enterBiome, stepBiome } from './biomes'
 
 const PANE = 'vibe-sorcery'
 const TITLE = 'Vibe Sorcery'
@@ -262,7 +263,7 @@ async function save($: EngineInterface): Promise<void> {
 
 type Action =
   | { kind: 'start'; diff: Difficulty }
-  | { kind: 'event'; ev: EventKind; tool: string; label: string }
+  | { kind: 'event'; ev: EventKind; tool: string; label: string; vote?: ReturnType<typeof biomeVote> }
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
@@ -414,6 +415,8 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           at: now,
           steps: q.steps + 1,
           nonce: q.nonce + 1,
+          // the road follows what Claude does (biomes.ts); this swarm came from the biome it leaves
+          biome: stepBiome(q.biome, a.vote, now),
         }
       })
       await save($)
@@ -474,7 +477,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       return LOOT_MS
     }
     case 'camp':
-      await update($, quest, q => (q.phase === 'loot' ? { ...q, phase: 'camp' as const, boss: null, at: now } : q))
+      await update($, quest, q => (q.phase === 'loot' ? { ...q, phase: 'camp' as const, boss: null, at: now, biome: enterBiome(q.biome, 'default', now, false) } : q))
       return 0
   }
 }
@@ -690,7 +693,7 @@ export const register: Register = on => {
       if (/wrap_up/.test(e.tool)) enqueue($, { kind: 'boss' })
       else {
         const kind = kindFor(e.tool)
-        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label: kind === 'shrine' ? planLabel(e) : e.tool })
+        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label: kind === 'shrine' ? planLabel(e) : e.tool, vote: biomeVote(e.tool, e) })
       }
     }
 
@@ -1383,8 +1386,9 @@ export const register: Register = on => {
           bug: L('file edits (Edit, Write)', 'les modifications de fichiers (Edit, Write)'),
           ghost: L('the web and the browser', 'le web et le navigateur'),
           golem: L('every other tool', 'tous les autres outils'),
+          ...biomeFoeSources(),
         }
-        const FOES: Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem']
+        const FOES: Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...ALL_BIOME_FOES]
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>

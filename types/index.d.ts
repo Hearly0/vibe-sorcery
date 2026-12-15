@@ -5,7 +5,16 @@ export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 
 /** The page open in the encyclopedia. */
 export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv' | 'niveaux'
 export type EventKind = 'foe' | 'chest' | 'shrine' | 'thought'
-export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem'
+export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem' | BiomeFoe
+/** The monsters of the three themed biomes (see hooks/biomes.ts). */
+export type BiomeFoe = 'glitch' | 'conflict' | 'infloop' | 'popup' | 'vine' | 'crawler' | 'gargoyle' | 'knight'
+/** Where the road runs: the default scenery, or a biome that follows what Claude does. */
+export type BiomeId = 'default' | 'code' | 'jungle' | 'castle'
+/**
+ * The biome the road is in: `from` the one it left at clock time `at` (for the crossfade),
+ * `n` the votes since, `quiet` the votes in a row for another biome, `lastAt` the last vote of its own.
+ */
+export type BiomeTrack = { id: BiomeId; from: BiomeId; at: number; n: number; quiet: number; lastAt: number }
 export type Fx = 'orb' | 'fire' | 'bolt' | 'ice' | 'beam' | 'meteor' | 'void'
 
 /** Where a piece of equipment is worn. */
@@ -208,6 +217,8 @@ export type Quest = {
   page: Page
   /** Whether the skin chooser is open under the header. */
   skins: boolean
+  /** The biome the road is in (absent in a state from before 1.6: the default scenery). */
+  biome?: BiomeTrack
 }
 
 /** The language the game is drawn in, and where it came from (/sorcery en|fr sets `command`). */
