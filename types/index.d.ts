@@ -235,6 +235,6 @@ export type Settings = { scene: boolean; autoPotion: boolean; autoOpen: boolean 
 
 declare module 'claude-code' {
   interface PluginState {
-    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState; pause: boolean; settings: Settings }
+    'vibe-sorcery': { quest: Shaped<Quest>; lang: LangState; pause: boolean; settings: Settings; town: import('../hooks/town').Town }
   }
 }

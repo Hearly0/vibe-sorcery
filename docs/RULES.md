@@ -163,6 +163,18 @@ Gold won during a prompt reaches the purse at the end of the prompt, and is spen
 - **Potion** (25 gold).
 - **The forge**, in the inventory: pick a piece and raise it one rarity, which raises its bonus (45 gold to rare, 120 to epic, 300 to legendary).
 
+## The town
+
+When Claude waits for your answer, the hero stops in town: the adventure holds still (no more monsters, the duel with the wyrm waits), and the scene shows a street at night with its houses, its lanterns, the merchant's stall and the inn. As soon as you answer, he takes the road again where he left it.
+
+- **What sends him to town**: a question from Claude (the AskUserQuestion tool, or a plan to approve with ExitPlanMode) and a permission request (a tool's permission dialog). He leaves when the question is answered, when the allowed tool starts, or when Claude moves on (a new step, another tool, the end of the prompt). A question or a permission that does not go through these signals (say, a plain question written in the final answer) does not send him to town: Claude is done, the hero goes to the campfire.
+- **The inn** (Fight tab, in town only): a night brings HP back to full. The price follows the HP missing: 40 gold from 0 HP, 5 gold at least.
+- **The free rest**: in town, the hero gets back 5% of his max HP every 15 seconds, up to 50% more per stay.
+- **The merchant and the armory**: during a prompt, on the road, there is no buying, selling, forging or change of gear (the Shop tab and the inventory say why). They open in town and between prompts (by the campfire). Drinking a potion works anywhere.
+- **The pause in Settings comes first**: with the adventure paused, the hero stays by the campfire even when Claude asks a question, and the shop stays open.
+
+The town never touches the save: it lasts as long as the wait, and an old game loads as before.
+
 ## Difficulty
 
     Difficulty = 1 + 1 × week + 0.8 × context + 0.5 × input − 0.1 if the context is light
