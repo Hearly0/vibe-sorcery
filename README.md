@@ -63,7 +63,8 @@ Play **the sorcerer** or **Claude**, the little orange creature from the Claude 
 
 ## Getting stronger
 
-- **Gear**: chests and the dragon drop weapon, head, body and jewel pieces. Each one brings a new spell and changes the hero's outfit. Collect the pieces of one set for a bonus.
+- **Gear**: chests and the dragon drop weapon, head, body and jewel pieces. Each one gives stats and changes the hero's outfit. Collect the pieces of one set for a bonus.
+- **Spells**: each school of magic casts in a real language (fire in Bash, ice in SQL, lightning in Python, time in Git). The hero learns new ones with levels, or sooner with the grimoire pages found in chests.
 - **Levels**: at each level, choose one upgrade out of three.
 - **Shop and forge**: spend your gold on gear and potions, or raise a piece's rarity.
 - **Health**: HP don't come back by themselves. Shrines and potions heal the hero, and so does the campfire: once a prompt's loot is read, the hero sits by a fire until your next message, and gets HP back when it starts.

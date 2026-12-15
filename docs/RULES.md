@@ -9,12 +9,12 @@ The game's rules and numbers in detail, for the curious and for development. In 
 | Claude's action | On the map |
 | --- | --- |
 | a tool (Bash, Edit, search, web…) | a swarm of monsters (slimes, bugs, bats, ghosts, golems) |
-| a file or page read | a chest (gold, sometimes a potion or a piece of gear) |
+| a file or page read | a chest (gold, sometimes a potion, a piece of gear or a grimoire page) |
 | a plan step (`update_plan`, `TodoWrite`) | a shrine that heals (+10% of max HP) |
 | thinking | a thought crystal (+4% of max HP, a little XP) |
 | the answer being written | the End-Turn Wyrm (the boss) |
 
-Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Burning Loop burns two, Frozen List and Async Rain three, Fatal Match and Ouroboros the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
+Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Chain Blaze and Avalanche hit two, Frost Query and Firestorm three, Hard Reset and Forbidden Purge the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
 
 ## Heroes and items
 
@@ -61,9 +61,9 @@ As on a two-screen console, the game is on top and the info below, with eight cl
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.
 - **Inventory**: the four worn slots (head, jewel, body, weapon), the bonuses from gear and sets just below, then all the gear as a list (worn pieces are marked "worn"). "View" opens a piece's card right below it, to equip, remove, sell or forge it. You can also drink a potion there.
-- **Grimoire**: the unlocked spells, each with its icon, its name and its chance to be drawn (the code line is in the Encyclopedia). Every unlocked spell is in the draw: to change spells, you change gear.
+- **Grimoire**: the known spells, each with its icon, its name, its school, its chance to be drawn and its damage (from the weakest to the strongest hit); then the spells to learn, with the level that brings them and the pages already found, and how many grimoire pages were found. The code line is in the Encyclopedia. Every known spell is in the draw.
 - **Shop**: spend the gold you won (see below).
-- **Encyclopedia**: every detail, page by page: spells (name, power, how many monsters they hit, the piece that gives them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
+- **Encyclopedia**: every detail, page by page: spells (name, school and language, code line, power, how many monsters they hit, how to learn them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
 - **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire) automatic potions (off, the hero keeps his potions below 30% and is knocked out at 0 HP), hide the scene (only the screen below stays), open the pane at startup or not (`/sorcery` always opens it; the game goes on with the pane closed) and the game's language (Automatic, Français, English). All are kept for every session.
 
@@ -82,7 +82,7 @@ Each piece has a rarity that multiplies its bonus. The chance says how often a p
 | Epic | 8% | ×1.9 | 40 gold |
 | Legendary | 1% | ×2.6 | 100 gold |
 
-The bonus depends on the slot: the weapon gives damage (+25% as a common), the head luck for gold and loot (+10%), the body max HP (+30), the jewel XP (+10%). Each worn piece also brings a spell:
+The bonus depends on the slot: the weapon gives damage (+25% as a common), the head luck for gold and loot (+10%), the body max HP (+30), the jewel XP (+10%). Since version 1.5, gear no longer gives spells: only these stats and the set bonuses.
 
 | Set | Weapon | Head | Body | Jewel |
 | --- | --- | --- | --- | --- |
@@ -96,18 +96,31 @@ The bonus depends on the slot: the weapon gives damage (+25% as a common), the h
 | Arcana | +15% damage | rare spells come out twice as often |
 | Async | +25% gold | each spell hits one more monster |
 
-| Spell | Code | Comes from |
-| --- | --- | --- |
-| Spark, Echo Shot | `hp -= 1`, `print("pew")` | (starting) |
-| Burning Loop | `for m in mobs: m.hp -= 3` | Staff, Coat |
-| Conditional Bolt | `if foe.hp > 0: foe.hp = 0` | Hood, Hat |
-| Frozen List | `[m.freeze() for m in mobs if m.hot]` | Cape, Robe |
-| Unity Beam | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Wand |
-| Async Rain | `await gather(*map(meteor, mobs))` | Scepter, Amulet |
-| Fatal Match | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Crown |
-| Ouroboros | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orb |
+The mage's outfit changes on screen with what they wear. Progress (level, HP, gold, potions, bag, worn gear, grimoire pages, Book of requests counters) is saved from one session to the next; a version 1 save carries over as is, its pieces becoming rare.
 
-The more powerful a spell, the rarer it is. The mage's outfit changes on screen with what they wear. Progress (level, HP, gold, potions, bag, worn gear, Book of requests counters) is saved from one session to the next; a version 1 save carries over as is, its pieces becoming rare.
+## Spells
+
+Each school of magic casts in a real programming language: fire in Bash, ice in SQL, lightning in Python, time in Git. The forbidden spell is a shell command no developer runs lightly.
+
+| Spell | School | Code | Power | Weight | Hits | Learned |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fire Signal | Fire · Bash | `kill -9 $(pgrep slime)` | ×1 | 50 | 1 | level 1 |
+| Stop Bolt | Lightning · Python | `raise StopIteration` | ×0.8 | 30 | 1 | level 1 |
+| Chain Blaze | Fire · Bash | `pgrep mob \| head -2 \| xargs kill -9` | ×1.5 | 28 | 2 | level 2, or 1 page |
+| Thunderclap | Lightning · Python | `del mobs[0]` | ×1.9 | 24 | 1 | level 4, or 2 pages |
+| Frost Query | Ice · SQL | `UPDATE mobs SET speed = 0;` | ×2.2 | 20 | 3 | level 6, or 2 pages |
+| Avalanche | Ice · SQL | `DELETE FROM mobs LIMIT 2;` | ×2.7 | 15 | 2 | level 8, or 3 pages |
+| Firestorm | Fire · Bash | `killall -9 slime bat bug` | ×3.2 | 11 | 3 | level 11, or 3 pages |
+| Hard Reset | Time · Git | `git reset --hard HEAD~1` | ×3.8 | 8 | the whole swarm | level 14, or 4 pages |
+| Forbidden Purge | Forbidden · shell | `rm -rf ./horde/*` | ×5 | 5 | the whole swarm | 5 pages only |
+
+- **The draw**: each strike draws a known spell at random, by its weight. The more powerful a spell, the rarer it is. A single-target spell passes its overflow damage to the next monster.
+- **Levels**: a spell is learned as soon as the mage reaches its level. The mage knows 2 spells at level 1, 6 at level 8 and 8 at level 14.
+- **Grimoire pages**: about one chest in five (20%) holds a page, as long as a spell is left to learn by pages. Each page goes to one of those spells, drawn at random. Once all of its pages are found, the spell is learned, even long before its level. Forbidden Purge can only be learned that way. The log notes each page ("grimoire page: Avalanche 2/3").
+- **Hard Reset** (Git): undoes the monsters' last attack, as if it never happened. Cast first, it undoes the bite of their arrival. Against the dragon, it heals the HP of its last breath.
+- **Forbidden Purge**: hits the whole swarm, but costs the mage 4% of their max HP each time (against the dragon too).
+- **Damage**: (8 + 2 × level) × (1 + damage bonus) × the spell's power, then ±15% at random. Damage bonuses come from the weapon, the Arcana set and the Power upgrade. The grimoire shows each spell's weakest and strongest possible hit. At level 1 with no weapon, Fire Signal deals 9 to 11 damage.
+- **Older games**: a save from before version 1.5 keeps the spells its pieces gave (every piece in the bag, worn or not): it gets all of their pages. Its level does not change.
 
 ## Shop and forge
 
@@ -133,7 +146,7 @@ The result stays between ×0.8 and ×3. It is measured at the start of each prom
 - **Harder**: monsters' HP are multiplied by the difficulty, and their attack by difficulty^0.7. At ×2, a swarm lasts longer and hits harder: it costs about three times as much HP as at ×1. The dragon has 120 HP × difficulty, and its first three breaths each take 5% of max HP × difficulty.
 - **More rewarding**: the gold and XP of each encounter and of the dragon are multiplied by difficulty^1.5 (×2 pays ×2.8). Above ×1, the loot is also rarer (+50% luck per point).
 
-Monsters grow with the mage's level faster than the level alone makes the mage strong: +40% HP and +55% attack per level. A swarm takes 2 to 4 spells. To move on without a KO, you need better pieces (forge, shop, the dragon's loot), their more powerful spells and good upgrades. With the starting gear, a ×1.5 difficulty leads to a KO almost every prompt.
+Monsters grow with the mage's level faster than the level alone makes the mage strong: +40% HP and +55% attack per level. A swarm takes 2 to 4 spells. To move on without a KO, you need better pieces (forge, shop, the dragon's loot), more powerful spells (levels and grimoire pages) and good upgrades. With the starting gear, a ×1.5 difficulty leads to a KO almost every prompt.
 
 ## Language
 
