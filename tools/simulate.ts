@@ -20,7 +20,9 @@ const HELP = `Simulateur d'équilibrage de Vibe Sorcery
   --seeds 1,2,3    graines (défaut ${DEFAULT_SIM.seeds.join(',')}) ; --seeds 10 = graines 1 à 10
   --player LISTE   sense, passif, ou sense,passif pour les comparer (défaut sense,passif)
   --week N         prompts par semaine d'usage (défaut ${DEFAULT_PROFILE.promptsPerWeek})
+  --weekfill N     jauge hebdo atteinte en fin de semaine, en % (défaut ${DEFAULT_PROFILE.weekFill}) : 30 = usage léger
   --interrupt P    part des prompts coupés avant la réponse (défaut ${DEFAULT_PROFILE.interruptRate})
+  --crystals P     part des réflexions qui donnent un cristal de pensée (défaut ${DEFAULT_PROFILE.crystalRate})
   --no-autopotion  le héros ne boit pas ses potions seul (réglage du panneau)
   --out DOSSIER    où écrire rapport.html et resultats.json (défaut tools/out)
 `
@@ -55,7 +57,7 @@ function parse(argv: string[]): { sim: SimOptions; players: Player[]; out: strin
     prompts,
     horizon: Math.max(prompts, int('horizon', DEFAULT_SIM.horizon)),
     seeds,
-    profile: { ...DEFAULT_PROFILE, promptsPerWeek: int('week', DEFAULT_PROFILE.promptsPerWeek), interruptRate: args.has('interrupt') ? Number(args.get('interrupt')) : DEFAULT_PROFILE.interruptRate },
+    profile: { ...DEFAULT_PROFILE, promptsPerWeek: int('week', DEFAULT_PROFILE.promptsPerWeek), weekFill: int('weekfill', DEFAULT_PROFILE.weekFill), interruptRate: args.has('interrupt') ? Number(args.get('interrupt')) : DEFAULT_PROFILE.interruptRate, crystalRate: args.has('crystals') ? Number(args.get('crystals')) : DEFAULT_PROFILE.crystalRate },
     play: { ...DEFAULT_SIM.play, autoPotion: !args.has('no-autopotion') },
   }
   return { sim, players, out: args.get('out') ?? join('tools', 'out') }
@@ -81,7 +83,8 @@ function main(): void {
     `Le boss ne se perd pas au combat : il est gagné quand Claude répond, perdu quand le prompt est coupé (${Math.round(pr.interruptRate * 100)} % des prompts ici). Son taux est donc une hypothèse du profil, pas un résultat d'équilibrage.`,
     `Le duel dure le temps d'afficher la réponse (${o.sim.play.cps} caractères/s), avec l'horloge du mod : un coup toutes les 1,3 s, 0,75 s quand la réponse presse. Seuls les 3 premiers souffles blessent.`,
     `Potions automatiques : ${o.sim.play.autoPotion ? 'oui' : 'non'}. L'effort (bas, moyen, élevé) est tiré pour chaque prompt mais pas encore lu par le moteur.`,
-    'Approximations : le moment exact des cristaux de pensée (le mod n’en donne que quand la route est libre) et le renvoi du dragon quand un long texte précède des outils ne sont pas simulés.',
+    `Cristaux de pensée : ${Math.round(pr.crystalRate * 100)} % des réflexions en donnent un (le mod n’en donne que quand la route est libre ; estimation). Avec un cristal à chaque réflexion, les KO sont environ 3 fois moins nombreux.`,
+    'Approximation : le renvoi du dragon quand un long texte précède des outils n’est pas simulé.',
   ]
   const command = `node tools/simulate.mjs ${argv.join(' ')}`.trim()
   const outDir = resolve(o.out)

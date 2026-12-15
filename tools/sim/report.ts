@@ -111,6 +111,7 @@ ${row('PV en début de prompt', s => pc(s.hpStartPct))}
 ${row('PV au plus bas du prompt', s => pc(s.hpLowPct))}
 ${row('Potions bues par prompt', s => fmt(s.potionsDrunkPerPrompt, 2))}
 ${row('Pièces gagnées par prompt', s => fmt(s.itemsPerPrompt, 2))}
+${(s0?.koByLevel ?? []).map((b, i) => row(`KO, niveaux ${b.from} à ${b.to > 100 ? '…' : b.to - 1} (sur ${s0?.horizon ?? 0} prompts)`, s => { const x = s.koByLevel[i]; return x && x.prompts > 0 ? `${pc(x.koRate)} (${x.prompts} prompts)` : '—' })).join('\n')}
 </tbody></table>`
 }
 

@@ -25,7 +25,9 @@ node tools/simulate.mjs --prompts 500 --seeds 10 --player sense
 | `--seeds 1,2,3` ou `--seeds 10` | graines (1 à 5) ; même graine, même résultat |
 | `--player sense,passif` | joueur(s) : `sense`, `passif`, ou les deux |
 | `--week N` | prompts par semaine d'usage (150) |
+| `--weekfill N` | jauge hebdo atteinte en fin de semaine, en % (85) ; 30 = usage léger |
 | `--interrupt P` | part des prompts coupés avant la réponse (0,04) |
+| `--crystals P` | part des réflexions qui donnent un cristal de pensée (0,35) |
 | `--no-autopotion` | le héros ne boit pas ses potions seul |
 | `--out DOSSIER` | où écrire le rapport (`tools/out`) |
 
@@ -48,7 +50,8 @@ Tests : `tests/simulate.test.ts` (lancés avec les autres par `claude plugin tes
 
 - **Les boss perdus** : le wyrm ne se perd pas au combat. Il est gagné quand Claude répond, perdu quand le prompt est coupé. Le taux vient donc de `--interrupt`, pas des règles.
 - **Les choix du joueur** pèsent beaucoup (KO, vitesse des niveaux) : chaque résultat dit avec quel joueur il a été obtenu.
-- Approximations : le moment exact des cristaux de pensée (le mod n'en donne que quand la route est libre) et le renvoi du dragon quand un long texte précède des outils ne sont pas simulés.
+- **Les cristaux de pensée** soignent 4 % des PV max, mais le mod n'en donne que quand aucune animation n'attend. Le simulateur en donne pour 35 % des réflexions (`--crystals`), une estimation : avec 1 (à chaque réflexion), les KO sont environ 3 fois moins nombreux. À mesurer en vrai.
+- Approximation : le renvoi du dragon quand un long texte précède des outils n'est pas simulé.
 
 ## Points d'extension (chantiers 1.5 et 1.6)
 

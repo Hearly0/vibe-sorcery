@@ -11,8 +11,11 @@ import type { Rng } from './rng'
 export type Effort = 'low' | 'medium' | 'high'
 export type PromptKind = 'question' | 'tache' | 'chantier'
 
-/** Une étape de Claude : peut-être une réflexion, puis zéro, un ou plusieurs appels d'outils. */
-export type Step = { thinking: boolean; tools: string[] }
+/**
+ * Une étape de Claude : peut-être une réflexion, puis zéro, un ou plusieurs appels d'outils.
+ * `crystal` : cette réflexion donne un cristal de pensée (le mod n'en donne que quand la route est libre).
+ */
+export type Step = { thinking: boolean; crystal: boolean; tools: string[] }
 
 export type PromptProfile = {
   /** Numéro du prompt dans la simulation, à partir de 1. */
@@ -58,6 +61,12 @@ export type ProfileOptions = {
   interruptRate: number
   /** Chance qu'une tâche à plusieurs étapes finisse par wrap_up (l'app de bureau). */
   wrapUpRate: number
+  /**
+   * Part des réflexions qui donnent un cristal (+4 % des PV max). Le mod n'en donne que si aucune
+   * animation n'attend : souvent, celles des outils de l'étape d'avant jouent encore. Estimation,
+   * à mesurer en vrai : avec 1 (un cristal par réflexion) les KO sont environ 3 fois moins nombreux.
+   */
+  crystalRate: number
 }
 
 export const DEFAULT_PROFILE: ProfileOptions = {
@@ -72,6 +81,7 @@ export const DEFAULT_PROFILE: ProfileOptions = {
   newSessionRate: 0.12,
   interruptRate: 0.04,
   wrapUpRate: 0.6,
+  crystalRate: 0.35,
 }
 
 /** Ce que fait chaque sorte de prompt : étapes, outils par étape, réponse, effort. */
@@ -128,7 +138,8 @@ export function makeProfiles(n: number, rng: Rng, o: ProfileOptions = DEFAULT_PR
       if (plan && (s === 0 || rng.chance(0.1))) tools.push('mcp__ccd_turn__update_plan')
       const k = rng.int(sh.tools[0], sh.tools[1])
       for (let t = 0; t < k; t++) tools.push(rng.pick(TOOLS))
-      steps.push({ thinking: rng.chance(THINKING[effort]), tools })
+      const thinking = rng.chance(THINKING[effort])
+      steps.push({ thinking, crystal: thinking && rng.chance(o.crystalRate), tools })
     }
     const interrupted = rng.chance(o.interruptRate)
     // un prompt coupé l'est quelque part au milieu de son travail

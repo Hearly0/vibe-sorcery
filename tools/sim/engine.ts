@@ -164,8 +164,8 @@ export function playPrompt(q0: Quest, p: PromptProfile, clock: number, o: PlayOp
     hpLow = Math.min(hpLow, q.heroHp)
   }
   for (const step of p.steps) {
-    // un cristal à la première réflexion d'une étape, tant que le wyrm n'est pas là
-    if (step.thinking && !q.boss) {
+    // un cristal à la première réflexion d'une étape, si la route est libre et le wyrm pas là
+    if (step.crystal && !q.boss) {
       q = takeEvent(q, 'thought', '', (now += 1000))
       low()
     }

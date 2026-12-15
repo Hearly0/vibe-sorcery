@@ -69,7 +69,12 @@ export type Summary = {
   hpLowPct: number
   potionsDrunkPerPrompt: number
   itemsPerPrompt: number
+  /** Sur tout l'horizon, par tranche de niveau : part des prompts avec un KO, et combien de prompts y tombent. */
+  koByLevel: { from: number; to: number; koRate: number; prompts: number }[]
 }
+
+/** Les tranches de niveau du KO : les moyennes sur 200 prompts mêlent le niveau 1 et le niveau 30. */
+export const LEVEL_BANDS: [number, number][] = [[1, 10], [10, 20], [20, 30], [30, 40], [40, 50], [50, 999]]
 
 export function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b)
@@ -110,6 +115,14 @@ export function summarize(runs: SeedRun[], o: Pick<SimOptions, 'prompts' | 'hori
     hpLowPct: mean(head.map(x => x.hpLow / x.hpMax)),
     potionsDrunkPerPrompt: mean(head.map(x => x.potionsDrunk)),
     itemsPerPrompt: mean(head.map(x => x.items)),
+    koByLevel: LEVEL_BANDS.map(([from, to]) => {
+      // le niveau au début du prompt : celui de la fin du prompt précédent
+      const xs = runs.flatMap(r => r.records.filter((x, i) => {
+        const lv = i === 0 ? 1 : (r.records[i - 1] as PromptRecord).level
+        return lv >= from && lv < to
+      }))
+      return { from, to, koRate: mean(xs.map(x => (x.ko > 0 ? 1 : 0))), prompts: xs.length }
+    }),
   }
 }
 
@@ -133,5 +146,6 @@ export function summaryText(s: Summary): string[] {
     `Boss : ${s.bossWon} gagnés, ${s.bossLost} perdus (${pct(s.bossWinRate)} gagnés ; perdu = prompt coupé)`,
     `Difficulté moyenne ×${num(s.meanMult, 2)} · PV en début de prompt ${pct(s.hpStartPct)} du max · PV au plus bas ${pct(s.hpLowPct)}`,
     `Potions bues par prompt : ${num(s.potionsDrunkPerPrompt, 2)} · pièces gagnées par prompt : ${num(s.itemsPerPrompt, 2)}`,
+    `KO par tranche de niveau (sur ${s.horizon} prompts) : ${s.koByLevel.filter(b => b.prompts > 0).map(b => `${b.from}-${b.to > 100 ? '+' : b.to - 1} ${pct(b.koRate)}`).join(' · ')}`,
   ]
 }
