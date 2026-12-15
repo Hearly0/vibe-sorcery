@@ -63,7 +63,8 @@ Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude 
 
 ## Progresser
 
-- **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune apporte un nouveau sort et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
+- **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune donne des stats et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
+- **Sorts** : chaque école de magie lance ses sorts dans un vrai langage (le feu en Bash, la glace en SQL, la foudre en Python, le temps en Git). Le héros en apprend de nouveaux avec les niveaux, ou plus tôt grâce aux pages de grimoire trouvées dans les coffres.
 - **Niveaux** : à chaque niveau, choisis une amélioration parmi trois.
 - **Boutique et forge** : dépense ton or en équipement et en potions, ou améliore la rareté d'une pièce.
 - **Santé** : les PV ne remontent pas tout seuls. Les sanctuaires et les potions soignent le héros, et le feu de camp aussi : une fois le butin d'un prompt lu, le héros s'assoit près d'un feu jusqu'à ton prochain message, et récupère des PV quand il commence.

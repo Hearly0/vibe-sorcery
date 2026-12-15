@@ -1,4 +1,6 @@
 import { dec, L, pc } from './i18n'
+import { addPage, basePower, drawFrom, knownSpells, poolOf, readPages, rollPage, spellById, spellDamage } from './spells'
+import type { Spell } from './spells'
 import type { Boss, Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
 // ── Random numbers: seeded, so a redraw never re-rolls ───────────────────────
@@ -12,35 +14,19 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
 }
 
-// ── Spells ───────────────────────────────────────────────────────────────────
+// ── Spells: the tables and rules are in spells.ts ───────────────────────────
 
-export type Spell = { id: string; name: string; code: string; fx: Fx; weight: number; power: number; starter?: true }
+export { SPELLS, SCHOOLS, spellById } from './spells'
+export type { School, Spell } from './spells'
 
-/** weight = how often it comes out of the draw; power = damage multiplier. */
-export const SPELLS: Spell[] = [
-  { id: 'etincelle', get name() { return L('Spark', 'Étincelle') }, code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, starter: true },
-  { id: 'pew', get name() { return L('Echo Shot', 'Trait d’écho') }, code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
-  { id: 'boucle', get name() { return L('Burning Loop', 'Boucle ardente') }, code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5 },
-  { id: 'condition', get name() { return L('Conditional Bolt', 'Foudre conditionnelle') }, code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9 },
-  { id: 'liste', get name() { return L('Frozen List', 'Liste glaciale') }, code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2 },
-  { id: 'reduce', get name() { return L('Unity Beam', 'Faisceau d’unité') }, code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
-  { id: 'async', get name() { return L('Async Rain', 'Pluie asynchrone') }, code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2 },
-  { id: 'match', get name() { return L('Fatal Match', 'Filtrage fatal') }, code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8 },
-  { id: 'ycomb', get name() { return L('Ouroboros', 'Ouroboros') }, code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
-]
-
-/** How many monsters of a swarm each kind of spell hits at once. */
+/** How many monsters each kind of effect used to hit (1.4); each spell now has its own `area`. */
 export const AREA: Record<Fx, number> = { orb: 1, bolt: 1, fire: 2, beam: 2, ice: 3, meteor: 3, void: 99 }
-
-export function spellById(id: string): Spell {
-  return SPELLS.find(s => s.id === id) ?? (SPELLS[0] as Spell)
-}
 
 // ── Equipment: four slots, four rarities, three sets ─────────────────────────
 
 export type SetId = 'compilateur' | 'lambda' | 'async'
 /** A kind of equipment. `look` names its sprite in scene.ts (ITEM_ART): each piece has its own. */
-export type Base = { id: string; name: string; slot: Slot; set: SetId; spell: string; look: string[] }
+export type Base = { id: string; name: string; slot: Slot; set: SetId; look: string[] }
 
 export const SLOTS: { id: Slot; name: string }[] = [
   { id: 'arme', get name() { return L('Weapon', 'Arme') } },
@@ -67,20 +53,20 @@ export const SETS: Record<SetId, { name: string; two: string; four: string }> = 
   },
 }
 
-/** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
+/** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. Since 1.5 they give stats only, no spell. */
 export const BASES: Base[] = [
-  { id: 'baton', get name() { return L('Runic Staff', 'Bâton runique') }, slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
-  { id: 'capuche', get name() { return L('Watcher\'s Hood', 'Capuche du guetteur') }, slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
-  { id: 'cape', get name() { return L('Warden\'s Cloak', 'Cape du gardien') }, slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
-  { id: 'grimoire', get name() { return L('Typed Grimoire', 'Grimoire typé') }, slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
-  { id: 'baguette', get name() { return L('Nameless Wand', 'Baguette sans nom') }, slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
-  { id: 'chapeau', get name() { return L('Starry Hat', 'Chapeau étoilé') }, slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
-  { id: 'robe', get name() { return L('Curried Robe', 'Robe currifiée') }, slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
-  { id: 'orbe', get name() { return L('Eternal Orb', 'Orbe éternel') }, slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
-  { id: 'sceptre', get name() { return L('Async Scepter', 'Sceptre async') }, slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
-  { id: 'couronne', get name() { return L('Crown of Judgement', 'Couronne du jugement') }, slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
-  { id: 'manteau', get name() { return L('Windwalker Coat', 'Manteau du vent') }, slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
-  { id: 'amulette', get name() { return L('Oath Amulet', 'Amulette du serment') }, slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
+  { id: 'baton', get name() { return L('Runic Staff', 'Bâton runique') }, slot: 'arme', set: 'compilateur', look: ['baton'] },
+  { id: 'capuche', get name() { return L('Watcher\'s Hood', 'Capuche du guetteur') }, slot: 'tete', set: 'compilateur', look: ['capuche'] },
+  { id: 'cape', get name() { return L('Warden\'s Cloak', 'Cape du gardien') }, slot: 'corps', set: 'compilateur', look: ['cape'] },
+  { id: 'grimoire', get name() { return L('Typed Grimoire', 'Grimoire typé') }, slot: 'bijou', set: 'compilateur', look: ['grimoire'] },
+  { id: 'baguette', get name() { return L('Nameless Wand', 'Baguette sans nom') }, slot: 'arme', set: 'lambda', look: ['baguette'] },
+  { id: 'chapeau', get name() { return L('Starry Hat', 'Chapeau étoilé') }, slot: 'tete', set: 'lambda', look: ['chapeau'] },
+  { id: 'robe', get name() { return L('Curried Robe', 'Robe currifiée') }, slot: 'corps', set: 'lambda', look: ['robe'] },
+  { id: 'orbe', get name() { return L('Eternal Orb', 'Orbe éternel') }, slot: 'bijou', set: 'lambda', look: ['orbe'] },
+  { id: 'sceptre', get name() { return L('Async Scepter', 'Sceptre async') }, slot: 'arme', set: 'async', look: ['sceptre'] },
+  { id: 'couronne', get name() { return L('Crown of Judgement', 'Couronne du jugement') }, slot: 'tete', set: 'async', look: ['couronne'] },
+  { id: 'manteau', get name() { return L('Windwalker Coat', 'Manteau du vent') }, slot: 'corps', set: 'async', look: ['manteau'] },
+  { id: 'amulette', get name() { return L('Oath Amulet', 'Amulette du serment') }, slot: 'bijou', set: 'async', look: ['amulette'] },
 ]
 
 export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; color: string }[] = [
@@ -234,39 +220,34 @@ export function looks(p: Pick<Progress, 'bag' | 'worn'>): string[] {
   return wornItems(p).flatMap(it => baseById(it.base)?.look ?? [])
 }
 
-// ── Spells from equipment ────────────────────────────────────────────────────
+// ── Spells the hero knows: by level and grimoire pages (never from equipment) ─
 
-type Gear = Pick<Progress, 'bag' | 'worn'>
+/** What the spells need of the save: the level, the pages found, and the gear for the set bonuses. */
+type Caster = Pick<Progress, 'level' | 'bag' | 'worn'> & { pages?: string[]; perks?: Perks }
 
-/** The spells the hero can cast: the two starters and one per worn piece. */
-export function ownedSpells(p: Pick<Progress, 'bag' | 'worn'>): Spell[] {
-  const ids = new Set(wornItems(p).map(it => baseById(it.base)?.spell ?? ''))
-  return SPELLS.filter(s => s.starter || ids.has(s.id))
+/** The spells the hero can cast: learned by level, or with all of their grimoire pages. */
+export function ownedSpells(p: Pick<Progress, 'level'> & { pages?: string[] }): Spell[] {
+  return knownSpells(p.level, p.pages)
 }
 
-/** The spells in the draw, each with its % chance: every spell owned. */
-export function spellPool(p: Gear): { spell: Spell; chance: number }[] {
-  const pool = ownedSpells(p)
-  const twice = stats(p).rareTwice
-  const w = (s: Spell) => (twice && s.weight <= 15 ? s.weight * 2 : s.weight)
-  const total = pool.reduce((n, s) => n + w(s), 0)
-  return pool.map(spell => ({ spell, chance: Math.round((w(spell) / total) * 100) }))
+/** The spells in the draw, each with its % chance: every spell known. */
+export function spellPool(p: Caster): { spell: Spell; chance: number }[] {
+  return poolOf(ownedSpells(p), stats(p).rareTwice)
 }
 
 /** Weighted draw: r in [0, 1). Uses the same weights as the shown chances. */
-export function drawSpell(p: Gear, r: number): { spell: Spell; chance: number } {
-  const pool = spellPool(p)
-  const total = pool.reduce((n, x) => n + x.chance, 0)
-  let pick = r * total
-  for (const x of pool) {
-    pick -= x.chance
-    if (pick < 0) return x
-  }
-  return pool[pool.length - 1] ?? { spell: SPELLS[0] as Spell, chance: 100 }
+export function drawSpell(p: Caster, r: number): { spell: Spell; chance: number } {
+  return drawFrom(spellPool(p), r)
 }
 
+/** A chest's grimoire page goes into the save (at once, like a piece of equipment). */
+export function takePage(p: Progress, page: MapEvent['page']): Progress {
+  return page ? { ...p, pages: addPage(p.pages, page.spell) } : p
+}
+
+/** The hero's base damage: level, then weapon, Arcana set and Power upgrade (spells.ts, basePower). */
 export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
-  return (8 + p.level * 2) * (1 + stats(p).dmg)
+  return basePower(p.level, stats(p).dmg)
 }
 export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
   return 50 + p.level * 10 + stats(p).pv
@@ -578,7 +559,9 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     const d = drawSpell(p, rnd(seed))
     const cast: Cast = { spell: d.spell.id, chance: d.chance, damage: 0 }
     const item = rnd(seed + 5) < 0.15 * (1 + st.luck) ? rollItem(p, seed + 6, luck - st.luck) : null
-    return { ...base, casts: [cast], gold: Math.floor((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold) * reward(mult) + rnd(seed + 98)), xp: Math.round(3 * reward(mult)), potion: rnd(seed + 2) < 0.2, item }
+    // a grimoire page, for a spell not learned yet (new seeds: the rest of the chest rolls as before)
+    const page = rollPage(p.level, p.pages, rnd(seed + 7), rnd(seed + 8))
+    return { ...base, ...(page ? { page } : {}), casts: [cast], gold: Math.floor((4 + Math.floor(rnd(seed + 1) * 6)) * (1 + st.gold) * reward(mult) + rnd(seed + 98)), xp: Math.round(3 * reward(mult)), potion: rnd(seed + 2) < 0.2, item }
   }
 
   // A swarm: several small monsters that share one monster's HP.
@@ -597,15 +580,19 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   const casts: Cast[] = []
   let hurt = 0
   let raw = 0
+  // what the monsters' last attack added (a Git spell cancels it)
+  let last = 0
   const roundAt = rnd(seed + 99)
   const alive = () => left.flatMap((h, i) => (h > 0 ? [i] : []))
   for (let i = 0; i < MAX_CASTS && alive().length > 0; i++) {
     const d = drawSpell(p, rnd(seed + 10 + i))
-    const damage = Math.max(1, Math.round(heroPower(p) * d.spell.power * (0.85 + 0.3 * rnd(seed + 20 + i))))
-    const area = AREA[d.spell.fx] + st.area
+    const sp = d.spell
+    const damage = spellDamage(heroPower(p), sp, rnd(seed + 20 + i))
+    const area = sp.area + st.area
     const targets: number[] = []
     const hits: number[] = []
-    if (AREA[d.spell.fx] <= 1) {
+    if (sp.undo) raw -= last
+    if (sp.area <= 1) {
       // a single-target spell goes through: what one monster does not need hits the next
       let rest = damage
       for (const j of alive()) {
@@ -630,13 +617,16 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     // the survivors strike back, as hard as their share of the swarm (a bit more: they bite from all sides);
     // and the swarm always lands a first bite as it rushes in, however fast it falls
     const standing = alive().length
-    const bite = i === 0 ? AMBUSH * fs.atk * m * bites : 0
+    // a Git spell cast first cancels the bite of the arrival itself
+    const bite = i === 0 && !sp.undo ? AMBUSH * fs.atk * m * bites : 0
     // rounded on the running total with a random threshold: fair on average, so a few % of armor still
     // count on bites of a few HP (−8 % of 9 would round back to 9 every time)
-    raw += (bite + (standing > 0 ? fs.atk * m * bites * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor)
+    last = (bite + (standing > 0 ? fs.atk * m * bites * Math.min(1, (1.25 * standing) / n) : 0)) * (1 - st.armor)
+    // a forbidden spell burns the hero too
+    raw += last + (sp.backlash ?? 0) * max
     const h = Math.floor(raw + roundAt) - hurt
     hurt += h
-    casts.push({ spell: d.spell.id, chance: d.chance, damage, targets, hits, hurt: h })
+    casts.push({ spell: sp.id, chance: d.chance, damage, targets, hits, hurt: h })
   }
   const kills = foes.filter(f => f.dies >= 0).length
   const share = kills / n
@@ -777,7 +767,7 @@ export function book(q: Pick<Quest, 'prog' | 'run'>): Book {
 
 const NO_WORN: Worn = { arme: 0, tete: 0, corps: 0, bijou: 0 }
 const NO_COUNT: Counters = { since: 0, actions: 0, swarms: 0, chests: 0, shrines: 0, thoughts: 0, gold: 0, spent: 0, ko: 0, retreats: 0, items: 0, sold: 0, forged: 0, potBase: 0, potFound: 0, potBought: 0 }
-export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 }, perks: {}, pending: 0 }
+export const NEW_SAVE: Progress = { level: 1, xp: 0, gold: 0, potions: 1, bag: [], worn: NO_WORN, uid: 1, prompts: 0, kills: 0, bosses: 0, pity: 0, shop: { prompt: 0, roll: 0, sold: [] }, hp: -1, hero: 'sorcier', count: { ...NO_COUNT, potBase: 1 }, perks: {}, pending: 0, pages: [] }
 
 /**
  * $.store hands back unknown JSON: keep only fields of the right type.
@@ -842,6 +832,8 @@ export function readSave(v: unknown): Progress | undefined {
     hero: o.hero === 'claude' ? 'claude' : 'sorcier',
     count: readCount(o.count, prompts, potions),
     ...readPerks(o.perks, o.pending, level),
+    // grimoire pages; a save from before 1.5 gets those of the spells its pieces gave
+    pages: readPages(o.pages, bag.map(x => x.base)),
   }
 }
 
@@ -906,7 +898,7 @@ export function logLine(ev: MapEvent): string {
   if (ev.kind === 'thought') return L(`Thought crystal · +${-ev.hurt} HP, +${ev.xp} XP`, `Cristal de pensée · +${-ev.hurt} PV, +${ev.xp} XP`)
   if (ev.kind === 'chest') {
     const it = ev.item ? L(` · found: ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`, ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`) : ''
-    return L(`Chest (${tool}) · +${ev.gold} gold${ev.potion ? ', +1 potion' : ''}${it}`, `Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`)
+    return L(`Chest (${tool}) · +${ev.gold} gold${ev.potion ? ', +1 potion' : ''}${it}`, `Coffre (${tool}) · +${ev.gold} or${ev.potion ? ', +1 potion' : ''}${it}`) + pageLine(ev.page)
   }
   const n = ev.foes.length
   const c = ev.casts.length
@@ -917,6 +909,15 @@ export function logLine(ev: MapEvent): string {
       : L('flees', "s'enfuit")
   const casts = L(`${c} spell${c === 1 ? '' : 's'}`, `${c} sort${c > 1 ? 's' : ''}`)
   return `${swarmName(ev)} (${tool}) · ${casts} · ${end}${ev.hurt > 0 ? L(` · −${ev.hurt} HP`, ` · −${ev.hurt} PV`) : ''}`
+}
+
+/** A grimoire page found in a chest: " · grimoire page: Avalanche 2/3", and when it completes the spell, learned. */
+export function pageLine(page: MapEvent['page']): string {
+  if (!page) return ''
+  const sp = spellById(page.spell)
+  return page.n >= sp.pages
+    ? L(` · grimoire page: ${sp.name} ${page.n}/${sp.pages}, spell learned!`, ` · page de grimoire : ${sp.name} ${page.n}/${sp.pages}, sort appris !`)
+    : L(` · grimoire page: ${sp.name} ${page.n}/${sp.pages}`, ` · page de grimoire : ${sp.name} ${page.n}/${sp.pages}`)
 }
 
 /** The icon of an event's journal line: a monster's own, or the chest's, shrine's, crystal's. */
@@ -945,7 +946,7 @@ export function dragonMax(q: Pick<Quest, 'diff'>): number {
 /** The hero's spell at the dragon: drawn from the grimoire, seeded by the nonce. */
 function strike(q: Quest, n: number): Cast {
   const d = drawSpell(q.prog, rnd(q.nonce * 5 + n))
-  const damage = Math.max(1, Math.round(heroPower(q.prog) * d.spell.power * (0.85 + 0.3 * rnd(q.nonce + n))))
+  const damage = spellDamage(heroPower(q.prog), d.spell, rnd(q.nonce + n))
   return { spell: d.spell.id, chance: d.chance, damage }
 }
 
@@ -975,7 +976,17 @@ export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest 
     const room = b.hp - Math.round(b.max * 0.05)
     const damage = Math.max(1, Math.min(cast.damage, Math.round(room * 0.25)))
     const hp = Math.max(Math.round(b.max * 0.05), b.hp - damage)
-    return { ...q, boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 }, at: now, nonce: q.nonce + 1 }
+    // a Git spell takes back the last breath; a forbidden one burns the hero too
+    const sp = spellById(cast.spell)
+    const self = Math.round((sp.backlash ?? 0) * heroMax(q.prog)) - (sp.undo ? b.breath : 0)
+    const hit = self !== 0 ? hurtHero(q, self) : undefined
+    return {
+      ...q,
+      boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 },
+      ...(hit ? { heroHp: hit.heroHp, prog: { ...q.prog, potions: hit.potions }, run: { ...q.run, ko: q.run.ko + hit.ko } } : {}),
+      at: now,
+      nonce: q.nonce + 1,
+    }
   }
   const breaths = b.breaths + 1
   const breath = breaths <= BREATHS_THAT_HURT ? Math.max(1, Math.round(heroMax(q.prog) * BREATH * q.diff.mult * (1 - stats(q.prog).armor))) : 0

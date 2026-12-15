@@ -19,7 +19,7 @@ export type Worn = { arme: number; tete: number; corps: number; bijou: number }
 /**
  * One spell cast: which spell, its chance in the weighted draw, the damage done.
  * In a swarm fight, `targets` are the monsters it hit, `hits` the damage each took,
- * and `hurt` what the survivors struck back with.
+ * and `hurt` what the survivors struck back with (below 0 when a Git spell undid more than that).
  */
 export type Cast = { spell: string; chance: number; damage: number; targets?: number[]; hits?: number[]; hurt?: number }
 
@@ -47,6 +47,8 @@ export type MapEvent = {
   potion: boolean
   /** Equipment found in a chest. */
   item: Item | null
+  /** A grimoire page found in a chest: the spell it belongs to, and that spell's pages with it. */
+  page?: { spell: string; n: number }
   /** Clock time the event started, in ms. */
   at: number
   /** Animation speed factor (lower = faster when events pile up). */
@@ -142,6 +144,8 @@ export type Progress = {
   perks: Record<string, number>
   /** Level-up choices still waiting (one per level gained). */
   pending: number
+  /** Grimoire pages found in chests, one entry per page: the id of its spell (1.5; older saves: read as []). */
+  pages?: string[]
 }
 
 /** What this prompt has gathered so far. */

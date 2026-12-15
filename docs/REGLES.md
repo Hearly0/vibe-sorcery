@@ -9,12 +9,12 @@ Le détail des règles et des chiffres du jeu, pour les curieux et pour le déve
 | Action de Claude | Sur la carte |
 | --- | --- |
 | un outil (Bash, Edit, recherche, web…) | une horde de monstres (slimes, bugs, chauves-souris, fantômes, golems) |
-| une lecture de fichier ou de page | un coffre (or, parfois une potion ou un équipement) |
+| une lecture de fichier ou de page | un coffre (or, parfois une potion, un équipement ou une page de grimoire) |
 | une étape du plan (`update_plan`, `TodoWrite`) | un sanctuaire qui soigne (+10 % des PV max) |
 | une réflexion | un cristal de pensée (+4 % des PV max, un peu d'XP) |
 | la réponse qui s'écrit | le wyrm de fin de tour (le boss) |
 
-Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Ouroboros toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
+Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : le Brasier en chaîne et l'Avalanche en touchent deux, la Requête de givre et la Tempête de feu trois, le Retour arrière et la Purge interdite toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
 
 ## Personnages et objets
 
@@ -61,9 +61,9 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
 - **Inventaire** : les quatre emplacements portés (tête, bijou, corps, arme), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en liste (les pièces portées sont marquées « porté »). « Voir » ouvre la fiche d'une pièce juste en dessous, pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
-- **Grimoire** : les sorts débloqués, chacun avec son icône, son nom et sa chance d'être tiré (la ligne de code est dans l'Encyclopédie). Tous les sorts débloqués sont dans le tirage : pour changer de sorts, on change d'équipement.
+- **Grimoire** : les sorts connus, chacun avec son icône, son nom, son école, sa chance d'être tiré et ses dégâts (du plus faible au plus fort coup) ; puis les sorts à apprendre, avec le niveau qui les donne et les pages déjà trouvées, et le nombre de pages de grimoire trouvées. La ligne de code est dans l'Encyclopédie. Tous les sorts connus sont dans le tirage.
 - **Boutique** : dépenser l'or gagné (voir plus bas).
-- **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
+- **Encyclopédie** : tous les détails, page par page : les sorts (nom, école et langage, ligne de code, puissance, nombre de monstres touchés, comment l'apprendre), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
 - **Réglages** : mettre l'aventure en pause (tes messages à Claude ne lancent alors aucun combat et ne changent rien à la partie ; le héros attend au feu de camp) les potions automatiques (coupées, le héros garde ses potions sous 30 % et tombe KO à 0 PV), masquer la scène (seul l'écran du bas reste), ouvrir ou non le panneau au démarrage (`/sorcery` l'ouvre toujours ; le jeu continue panneau fermé) et la langue du jeu (Automatique, Français, English). Tout est gardé pour toutes les sessions.
 
@@ -82,7 +82,7 @@ Chaque pièce a une rareté qui multiplie son bonus. La chance indique à quelle
 | Épique | 8 % | ×1,9 | 40 or |
 | Légendaire | 1 % | ×2,6 | 100 or |
 
-Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+30), le bijou de l'XP (+10 %). Chaque pièce portée apporte aussi un sort :
+Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun), la tête de la chance pour l'or et le butin (+10 %), le corps des PV max (+30), le bijou de l'XP (+10 %). Depuis la version 1.5, l'équipement ne donne plus de sorts : seulement ces stats et les bonus de set.
 
 | Set | Arme | Tête | Corps | Bijou |
 | --- | --- | --- | --- | --- |
@@ -96,18 +96,31 @@ Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun),
 | Arcanes | +15 % de dégâts | les sorts rares sortent deux fois plus souvent |
 | Async | +25 % d'or | chaque sort touche un monstre de plus |
 
-| Sort | Code | Vient de |
-| --- | --- | --- |
-| Étincelle, Trait d'écho | `hp -= 1`, `print("pew")` | (de départ) |
-| Boucle ardente | `for m in mobs: m.hp -= 3` | Bâton, Manteau |
-| Foudre conditionnelle | `if foe.hp > 0: foe.hp = 0` | Capuche, Chapeau |
-| Liste glaciale | `[m.freeze() for m in mobs if m.hot]` | Cape, Robe |
-| Faisceau d'unité | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Baguette |
-| Pluie asynchrone | `await gather(*map(meteor, mobs))` | Sceptre, Amulette |
-| Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
-| Ouroboros | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
+La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, pages de grimoire, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
 
-Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
+## Sorts
+
+Chaque école de magie lance ses sorts dans un vrai langage de code : le feu en Bash, la glace en SQL, la foudre en Python, le temps en Git. Le sort interdit est une commande shell qu'aucun développeur ne lance de bon cœur.
+
+| Sort | École | Code | Puissance | Poids | Touche | S'apprend |
+| --- | --- | --- | --- | --- | --- | --- |
+| Signal de feu | Feu · Bash | `kill -9 $(pgrep slime)` | ×1 | 50 | 1 | niveau 1 |
+| Éclair d'arrêt | Foudre · Python | `raise StopIteration` | ×0,8 | 30 | 1 | niveau 1 |
+| Brasier en chaîne | Feu · Bash | `pgrep mob \| head -2 \| xargs kill -9` | ×1,5 | 28 | 2 | niveau 2, ou 1 page |
+| Coup de tonnerre | Foudre · Python | `del mobs[0]` | ×1,9 | 24 | 1 | niveau 4, ou 2 pages |
+| Requête de givre | Glace · SQL | `UPDATE mobs SET speed = 0;` | ×2,2 | 20 | 3 | niveau 6, ou 2 pages |
+| Avalanche | Glace · SQL | `DELETE FROM mobs LIMIT 2;` | ×2,7 | 15 | 2 | niveau 8, ou 3 pages |
+| Tempête de feu | Feu · Bash | `killall -9 slime bat bug` | ×3,2 | 11 | 3 | niveau 11, ou 3 pages |
+| Retour arrière | Temps · Git | `git reset --hard HEAD~1` | ×3,8 | 8 | toute la horde | niveau 14, ou 4 pages |
+| Purge interdite | Interdit · shell | `rm -rf ./horde/*` | ×5 | 5 | toute la horde | 5 pages seulement |
+
+- **Tirage** : chaque coup tire un sort connu, au hasard, selon son poids. Plus un sort est puissant, plus il est rare. Un sort à une cible passe le surplus de dégâts au monstre suivant.
+- **Niveaux** : un sort s'apprend dès que le mage atteint son niveau. Le mage connaît 2 sorts au niveau 1, 6 au niveau 8 et 8 au niveau 14.
+- **Pages de grimoire** : un coffre sur cinq environ (20 %) contient une page, tant qu'il reste un sort à apprendre par les pages. Chaque page va à un de ces sorts, tiré au hasard. Quand toutes ses pages sont trouvées, le sort est appris, même bien avant son niveau. La Purge interdite ne s'apprend qu'ainsi. Le journal note chaque page (« page de grimoire : Avalanche 2/3 »).
+- **Retour arrière** (Git) : annule la dernière attaque des monstres, comme si elle n'avait jamais eu lieu. Lancé en premier, il annule la morsure de l'arrivée. Contre le dragon, il soigne les PV de son dernier souffle.
+- **Purge interdite** : touche toute la horde, mais coûte au mage 4 % de ses PV max à chaque fois (contre le dragon aussi).
+- **Dégâts** : (8 + 2 × niveau) × (1 + bonus de dégâts) × puissance du sort, puis ±15 % au hasard. Les bonus de dégâts viennent de l'arme, du set Arcanes et de l'amélioration Puissance. Le grimoire montre le plus faible et le plus fort coup possible de chaque sort. Au niveau 1, sans arme, le Signal de feu fait 9 à 11 dégâts.
+- **Anciennes parties** : une sauvegarde d'avant la version 1.5 garde les sorts que ses pièces donnaient (toutes celles du sac, portées ou non) : elle reçoit toutes leurs pages. Son niveau ne change pas.
 
 ## Boutique et forge
 
@@ -133,7 +146,7 @@ Le résultat est borné entre ×0,8 et ×3. Il est mesuré au début de chaque p
 - **Plus dur** : les PV des monstres sont multipliés par la difficulté, et leur attaque par difficulté^0,7. À ×2, une horde dure plus longtemps et frappe plus fort : elle coûte environ trois fois plus de PV qu'à ×1. Le dragon a 120 PV × difficulté, et ses trois premiers souffles retirent chacun 5 % des PV max × difficulté.
 - **Plus rentable** : l'or et l'XP de chaque rencontre et du dragon sont multipliés par difficulté^1,5 (×2 rapporte ×2,8). Au-dessus de ×1, le butin est aussi plus rare (+50 % de chance par point).
 
-Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne le rend fort : +40 % de PV et +55 % d'attaque par niveau. Une horde demande 2 à 4 sorts. Pour avancer sans KO, il faut de meilleures pièces (forge, boutique, butin du dragon), leurs sorts plus puissants et de bonnes améliorations. Avec l'équipement de départ, une difficulté ×1,5 mène au KO presque à chaque prompt.
+Les monstres grandissent avec le niveau du mage plus vite que le niveau seul ne le rend fort : +40 % de PV et +55 % d'attaque par niveau. Une horde demande 2 à 4 sorts. Pour avancer sans KO, il faut de meilleures pièces (forge, boutique, butin du dragon), des sorts plus puissants (niveaux et pages de grimoire) et de bonnes améliorations. Avec l'équipement de départ, une difficulté ×1,5 mène au KO presque à chaque prompt.
 
 ## Langue
 
