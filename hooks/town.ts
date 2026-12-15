@@ -16,8 +16,9 @@ import { L, pc } from './i18n'
 
 /**
  * What sent the hero to town, one per signal the engine gives (each leaves on its own):
- * `ask` a question tool underway, `permission` a permission dialog, `wait` the session
- * waiting on the person (`session.state`).
+ * `ask` a question tool underway, `permission` a permission dialog. `wait` is kept ready
+ * for the engine's `session.state` (the session waiting on the person): the Claude Code
+ * the tests run on (2.1.327) does not know that event yet, so nothing sends it today.
  */
 export type TownWhy = 'ask' | 'permission' | 'wait'
 
@@ -48,7 +49,7 @@ export function isQuestionTool(tool: string): boolean {
   return tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
 }
 
-/** What a `session.state` wait is about: a permission (or sandbox) request, else a question. */
+/** What a `session.state` wait is about: a permission (or sandbox) request, else a question. Ready for later (see TownWhy). */
 export function kindOfWait(waitingFor: string | undefined): TownKind {
   return waitingFor === 'permission prompt' || waitingFor === 'sandbox request' ? 'permission' : 'question'
 }

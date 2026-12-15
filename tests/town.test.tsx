@@ -123,9 +123,16 @@ async function session($: Hooks[0], on: Hooks[1], save: unknown = SAVE) {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  // the question waits for the answer wherever the engine runs it (its call, its run)
   let answer = () => {}
+  let gate = Promise.resolve()
+  const ask = () => void (gate = new Promise<void>(r => (answer = r)))
   on('tool.call', async (_, e) => {
-    if (e.tool === 'AskUserQuestion') await new Promise<void>(r => (answer = r))
+    if (e.tool === 'AskUserQuestion') await gate
+    return { result: {} }
+  })
+  on('tool.run', async (_, e) => {
+    if (e.tool === 'AskUserQuestion') await gate
     return { result: {} }
   })
   on('classic.PermissionRequest', () => ({}))
@@ -140,7 +147,7 @@ async function session($: Hooks[0], on: Hooks[1], save: unknown = SAVE) {
     await ui.unmount()
     return a
   }
-  return { clock, alt, answer: () => answer() }
+  return { clock, alt, ask, answer: () => answer() }
 }
 
 const QUESTION = { tool: 'AskUserQuestion' as const, questions: [{ question: 'Lequel ?', header: 'Choix', multiSelect: false, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] }
@@ -163,6 +170,7 @@ test('in play: a question sends the hero to town, he heals and shops there, the 
   await ui.unmount()
 
   // Claude asks a question: the hero walks into town
+  s.ask()
   const asking = $.tool.call(QUESTION)
   await s.clock.advance(100)
   expect(await s.alt()).toMatch(/En ville\. Le mage attend des nouvelles/)
@@ -217,17 +225,56 @@ test('in play: a question sends the hero to town, he heals and shops there, the 
   expect(res3.text).toMatch(/en 6 prompts/)
 })
 
-test('in play: a permission request sends the hero to town, the tool allowed to run brings him back', { timeoutMs: 20_000 }, async ($, on) => {
+test('in play: a permission request sends the hero to town, the fight waits, the tool allowed to run brings him back to it', { timeoutMs: 20_000 }, async ($, on) => {
   const s = await session($, on)
   await $.turn.start({ text: 'go', turnId: 't1' })
+  // the engine's order: the call (its fight is queued), its permission dialog, then the run once allowed
+  await s.clock.advance(50)
+  await $.tool.call({ tool: 'Read', file_path: '/a' })
+  await $.tool.call({ tool: 'Bash', command: 'rm -r build' })
   await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'rm -r build' } })
   await s.clock.advance(100)
   expect(await s.alt()).toMatch(/attend un laissez-passer/)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /Claude attend ton autorisation/ })).toBeTruthy()
   await ui.unmount()
-  await $.tool.call({ tool: 'Bash', command: 'rm -r build' })
-  await s.clock.advance(300)
+  // a long wait: the hero stays in town, the queued fight does not play meanwhile
+  for (let t = 0; t < 20_000; t += 1000) {
+    await s.clock.advance(1000)
+    expect(await s.alt()).toMatch(/En ville/)
+  }
+  await $.tool.run({ tool: 'Bash', command: 'rm -r build', tool_use_id: 'tu-rm' })
+  await s.clock.advance(100)
+  expect(await s.alt()).not.toMatch(/En ville/)
+  // the fight that waited plays now
+  let fought = false
+  for (let t = 0; t < 8000 && !fought; t += 200) {
+    await s.clock.advance(200)
+    fought = /affronte/.test(await s.alt())
+  }
+  expect(fought).toBe(true)
+})
+
+test('in play: a question whose dialog also asks permission is still a question', { timeoutMs: 20_000 }, async ($, on) => {
+  const s = await session($, on)
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  s.ask()
+  const asking = $.tool.call(QUESTION)
+  await s.clock.advance(50)
+  await $.classic.PermissionRequest({ tool_name: 'AskUserQuestion', tool_input: {} })
+  await s.clock.advance(50)
+  expect(await s.alt()).toMatch(/attend des nouvelles/)
+  // its run starts the dialog: the question still waits for its answer
+  const running = $.tool.run({ tool: 'AskUserQuestion', questions: QUESTION.questions, tool_use_id: 'tu-ask' })
+  await s.clock.advance(50)
+  expect(await s.alt()).toMatch(/En ville/)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Claude attend ta réponse/ })).toBeTruthy()
+  await ui.unmount()
+  s.answer()
+  await asking
+  await running
+  await s.clock.advance(50)
   expect(await s.alt()).not.toMatch(/En ville/)
 })
 
@@ -238,6 +285,7 @@ test('the pause of 1.4 wins: a question while the adventure is paused leaves the
   await ui.press({ key: 'pause-off' })
   await ui.unmount()
   await $.turn.start({ text: 'go', turnId: 't1' })
+  s.ask()
   const asking = $.tool.call(QUESTION)
   await s.clock.advance(100)
   expect(await s.alt()).toMatch(/aventure est en pause/)

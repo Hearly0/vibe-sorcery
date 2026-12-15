@@ -782,7 +782,8 @@ export const register: Register = on => {
   // The town's other signals: a permission dialog opens; a tool allowed to run means Claude goes on.
   // (The engine's `session.state` would say it too, but the Claude Code of the tests, 2.1.327, does not know it yet.)
   on('classic.PermissionRequest', async ($, e, next) => {
-    await moveTown($, (t, now) => enterTown(t, 'permission', 'permission', now))
+    // a question tool's own dialog may come this way too: it stays a question
+    await moveTown($, (t, now) => enterTown(t, 'permission', isQuestionTool(e.tool_name) ? 'question' : 'permission', now))
     return next(e)
   })
   on('tool.run', async ($, e, next) => {
