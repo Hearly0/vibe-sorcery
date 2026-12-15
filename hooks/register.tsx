@@ -898,8 +898,6 @@ export const register: Register = on => {
             chip('l-pot', 'potion', `+${plural(l.potions, 'potion', 'potions', 'potion', 'potions')}`),
             chip('l-kills', 'skull', plural(l.kills, 'monster', 'monsters', 'monstre', 'monstres')),
           ])}
-          {l.levelUp &&
-            SPELLS.filter(sp => sp.level === l.level).map(sp => chip(`l-sp-${sp.id}`, `spell:${sp.id}`, L(`New spell: ${sp.name} (${schoolText(sp)})`, `Nouveau sort : ${sp.name} (${schoolText(sp)})`), 'cyan', true))}
           {l.levelUp && chip('l-up', 'up', L(`Level ${l.level}! More max HP and damage.${p.pending > 0 ? ' Choose your upgrade at the top, above the tabs.' : ''}`, `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`), 'cyan', true)}
           {l.items.length > 0 && heading(L('GEAR FOUND', 'ÉQUIPEMENT TROUVÉ'))}
           {l.items.map(it => card(it, `loot-${it.uid}`))}

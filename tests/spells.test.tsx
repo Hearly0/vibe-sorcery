@@ -1,5 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 
+import type { TestBody } from 'claude-code/testing'
+
 import type { Progress, Quest } from '../types'
 import { setLang } from '../hooks/i18n'
 import { iconById } from '../hooks/icons'
@@ -236,5 +238,46 @@ test('the grimoire shows the spells known, the pages found and what is left to l
   expect(await ui.find({ type: 'Text', text: 'rm -rf ./horde/*' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /S’apprend seulement avec 5 pages de grimoire/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Annule la dernière attaque/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+/** A store in memory, as every open session shares it (JSON in, JSON out). */
+function memStore(on: Parameters<TestBody>[1], save: unknown) {
+  const kept = new Map<string, string>([['save', JSON.stringify(save)]])
+  const out = (key: string) => {
+    const s = kept.get(key)
+    return s === undefined ? undefined : (JSON.parse(s) as unknown)
+  }
+  on('store.get', (_, e) => ({ value: out(e.key) }))
+  on('store.set', (_, e) => {
+    kept.set(e.key, JSON.stringify(e.value))
+    return { value: undefined }
+  })
+  return { get: out }
+}
+
+test('in play: the page of a chest goes into the save at once, and the journal says so', { timeoutMs: 20_000 }, async ($, on) => {
+  on('command.register', () => ({ value: { command: 'sorcery' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  mock.env(on, { LANG: 'fr_FR.UTF-8' })
+  on('tool.call', () => ({ result: {} }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const kept = memStore(on, NEW_SAVE)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  let pages: string[] = []
+  for (let i = 0; i < 40 && pages.length === 0; i++) {
+    await $.tool.call({ tool: 'Read', file_path: `/f${i}` })
+    for (let k = 0; k < 3; k++) await clock.advance(3000)
+    pages = readSave(kept.get('save'))?.pages ?? []
+  }
+  // one chest in five holds a page: in 40 chests, at least one
+  expect(pages.length).toBe(1)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /page de grimoire : .+ 1\/\d/ })).toBeTruthy()
+  await ui.press({ key: 'tab-grimoire-off' })
+  expect(await ui.find({ type: 'Text', text: /1 page de grimoire trouvée/ })).toBeTruthy()
   await ui.unmount()
 })
