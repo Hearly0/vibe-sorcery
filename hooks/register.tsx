@@ -441,7 +441,6 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'boss' as const,
           ev: null,
           boss,
-          biome: enterBiome(q.biome, 'castle', now),
           log: pushLog(q.log, L(`The End-Turn Wyrm appears (${boss.max} HP)`, `Le wyrm de fin de tour apparaît (${boss.max} PV)`), 'dragon'),
           at: now,
           nonce: q.nonce + 1,

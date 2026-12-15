@@ -72,16 +72,17 @@ export function enterBiome(t: BiomeTrack | undefined, id: BiomeId, now: number, 
 }
 
 /**
- * One vote, when an event is shown. A biome holds MIN_STEPS votes and MIN_MS at least;
- * then a themed vote moves there at once, while the default one takes LEAVE_AFTER votes
- * in a row (or IDLE_MS without a vote of the biome's own): an Edit, Bash, Edit loop stays
- * in the Code Flux.
+ * One vote, when an event is shown. From the default scenery, a themed vote moves there at
+ * once. A themed biome holds MIN_STEPS votes and MIN_MS at least; then another themed vote
+ * moves there at once, while the default one takes LEAVE_AFTER votes in a row (or IDLE_MS
+ * without a vote of the biome's own): an Edit, Bash, Edit loop stays in the Code Flux.
  */
 export function stepBiome(t: BiomeTrack | undefined, vote: BiomeId | null | undefined, now: number): BiomeTrack {
   const cur = trackOf(t)
   if (!vote) return cur
   if (vote === cur.id) return { ...cur, n: cur.n + 1, quiet: 0, lastAt: now }
-  const settled = cur.at === 0 || (cur.n >= MIN_STEPS && now - cur.at >= MIN_MS)
+  // the default scenery never holds the road back: the first edit of a prompt brings the Code Flux
+  const settled = cur.id === 'default' || (cur.n >= MIN_STEPS && now - cur.at >= MIN_MS)
   const quiet = cur.quiet + 1
   if (settled && vote !== 'default') return { ...enterBiome(cur, vote, now), n: 1 }
   if (settled && vote === 'default' && (quiet >= LEAVE_AFTER || now - cur.lastAt >= IDLE_MS)) return { ...enterBiome(cur, 'default', now), n: 1 }
@@ -91,10 +92,11 @@ export function stepBiome(t: BiomeTrack | undefined, vote: BiomeId | null | unde
 /** The biome to draw, and the one fading out under it (null once the crossfade is over). */
 export function biomeView(t: BiomeTrack | undefined, nowMs: number, boss: boolean): { id: BiomeId; from: BiomeId | null; el: number } {
   const cur = trackOf(t)
-  // the duel is always fought in the castle, whatever the track says
+  // the duel is always fought in the castle, whatever the track says (it cuts in, as the lair always did);
+  // the track keeps the road's biome, so a dragon sent back leaves the hero where he was
   const id = boss ? 'castle' : cur.id
   const el = Math.max(0, (nowMs - cur.at) / 1000)
-  const from = cur.from !== id && cur.at > 0 && el < FADE_S ? cur.from : null
+  const from = !boss && cur.from !== id && cur.at > 0 && el < FADE_S ? cur.from : null
   return { id, from, el }
 }
 

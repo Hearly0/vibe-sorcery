@@ -204,8 +204,8 @@ export const BIOME_FOE_ART: Record<BiomeFoe, FoeArt> = {
   },
 }
 
-/** The letters left as holes in a monster's journal icon (eyes, mouths, marks). */
-const HOLES = 'eEmTw=sgrvc'
+/** The letters left as holes in a monster's journal icon: eyes, mouths, teeth, the conflict's seam, the knight's visor. */
+const HOLES = 'eEmT='
 
 /** One-colour icons for the journal and the encyclopedia, cut from the sprites themselves. */
 export const BIOME_FOE_ICONS: Record<BiomeFoe, { tile: number; color: string; rows: string[] }> = Object.fromEntries(
@@ -214,7 +214,8 @@ export const BIOME_FOE_ICONS: Record<BiomeFoe, { tile: number; color: string; ro
     const main = Object.values(a.mats).find(m => typeof m !== 'string')
     const color = main && typeof main !== 'string' ? main[1] : '#ffffff'
     const w = Math.max(...a.rows.map(r => r.length))
-    const rows = a.rows.map(r => r.padEnd(w, '.').replace(/./g, c => (c === '.' || HOLES.includes(c) ? '.' : '#')))
+    const holes = HOLES + (f === 'knight' ? 'v' : '')
+    const rows = a.rows.map(r => r.padEnd(w, '.').replace(/./g, c => (c === '.' || holes.includes(c) ? '.' : '#')))
     return [f, { tile: 0, color, rows }]
   }),
 ) as Record<BiomeFoe, { tile: number; color: string; rows: string[] }>

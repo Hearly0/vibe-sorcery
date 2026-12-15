@@ -98,7 +98,11 @@ test('a biome holds a while: no switch at every small tool, an edit loop stays i
   expect(t.id).toBe('default')
   // no vote changes nothing
   expect(stepBiome(t, null, 999_999)).toEqual(t)
-  // forced entries (the duel, the camp) ignore the hold
+  // the default scenery never holds: just back to it (the camp), the first edit still brings the Code Flux
+  const camp = enterBiome({ ...START, id: 'castle', at: 1, n: 9 }, 'default', 100_000, false)
+  expect(camp).toEqual({ id: 'default', from: 'default', at: 100_000, n: 0, quiet: 0, lastAt: 100_000 })
+  expect(stepBiome(camp, 'code', 100_001).id).toBe('code')
+  // forced entries ignore the hold
   expect(enterBiome(stepBiome(undefined, 'code', 5), 'castle', 6).id).toBe('castle')
 })
 
@@ -218,6 +222,18 @@ async function session($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], 
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   const clock = mock.clock(on, { now: 3_000_000 })
+  // each step streams what the test scripts, `gap` ms apart
+  let script: { chunks: ({ kind: 'text'; text: string } | { kind: 'tool'; name: string })[]; gap: number } = { chunks: [], gap: 0 }
+  on('turn.step', async function* (_, e) {
+    let n = 0
+    for (const c of script.chunks) {
+      await clock.sleep(script.gap)
+      if (c.kind === 'tool') yield { kind: 'tool', index: 9 + n, id: `tu${n++}`, name: c.name }
+      else yield { kind: 'text', index: 0, text: c.text }
+    }
+    yield { kind: 'stop', stopReason: n > 0 ? 'tool_use' : 'end_turn', usage: null }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: n > 0 ? 'tool_use' : 'end_turn', usage: null }
+  })
   mock.store(on, { save: { ...NEW_SAVE, level: 3, prompts: 2 }, ...(settings ? { settings } : {}) })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const look = async () => {
@@ -234,7 +250,16 @@ async function session($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], 
       for (let i = 0; i < 14; i++) await clock.advance(500)
     }
   }
-  return { clock, look, tools }
+  /** Streams one step of the turn while the clock runs. */
+  const step = async (chunks: typeof script.chunks, gap: number) => {
+    script = { chunks, gap }
+    const run = (async () => {
+      for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 3 })) void _
+    })()
+    for (let t = 0; t <= chunks.length * gap + 400; t += 200) await clock.advance(200)
+    await run
+  }
+  return { clock, look, tools, step }
 }
 
 test('in play: edits bring the Code Flux, the web the jungle, a new plan the castle, the duel the castle, the camp the plains', { timeoutMs: 30_000 }, async ($, on) => {
@@ -274,6 +299,38 @@ test('in play: edits bring the Code Flux, the web the jungle, a new plan the cas
   expect(v.alt).toMatch(/feu de camp/)
   expect(v.source).not.toContain(MARK.lair)
   expect(v.source).not.toContain(MARK.castle)
+})
+
+test('in play: the next prompt, fresh from the campfire, the first edit brings the Code Flux at once', { timeoutMs: 30_000 }, async ($, on) => {
+  const s = await session($, on, { LANG: 'fr_FR.UTF-8' })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await s.tools([{ tool: 'WebSearch', query: 'x' }])
+  await $.turn.complete({ turnId: 't1', answer: 'fin', durationMs: 1, isAborted: false, reason: 'answer' })
+  for (let i = 0; i < 30; i++) await s.clock.advance(500)
+  expect((await s.look()).alt).toMatch(/feu de camp/)
+  await $.turn.start({ text: 'encore', turnId: 't2' })
+  await s.tools([{ tool: 'Edit', file_path: '/a', old_string: 'a', new_string: 'b' }])
+  const v = await s.look()
+  expect(v.alt).toMatch(/Le mage marche dans le Flux de code/)
+  expect(v.source).toContain(MARK.code)
+})
+
+test('in play: a dragon sent back (its text was not the answer) leaves the road where it was, not in the castle', { timeoutMs: 30_000 }, async ($, on) => {
+  const s = await session($, on, { LANG: 'fr_FR.UTF-8' })
+  await $.turn.start({ text: 'salut', turnId: 't1' })
+  await s.tools([{ tool: 'Edit', file_path: '/a', old_string: 'a', new_string: 'b' }])
+  // a long text, then a tool: the dragon came, then goes back
+  await s.step([{ kind: 'text', text: 'x'.repeat(300) }, { kind: 'text', text: 'x'.repeat(300) }, { kind: 'tool', name: 'Edit' }], 400)
+  await s.tools([{ tool: 'Edit', file_path: '/a', old_string: 'b', new_string: 'c' }])
+  for (let i = 0; i < 14; i++) await s.clock.advance(500)
+  // the dragon did come, and went back
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toMatch(/Le dragon se retire/)
+  await ui.unmount()
+  const v = await s.look()
+  expect(v.alt).toMatch(/Le mage marche dans le Flux de code/)
+  expect(v.source).not.toContain(MARK.castle)
+  expect(v.source).not.toContain(MARK.lair)
 })
 
 test('in play: with the scene hidden the road still changes, and the Fight tab says where the hero is', { timeoutMs: 30_000 }, async ($, on) => {
