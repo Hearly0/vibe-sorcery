@@ -196,7 +196,8 @@ test('a 2-minute command: five swarms in all, the ones that come back pay less, 
   for (let t = 0; t < 20_000; t += 500) await h.clock.advance(500)
   const loot = (await h.journal()).find(l => /Victoire/.test(l)) ?? ''
   const xp = Number(/\+(\d+) XP/.exec(loot)?.[1] ?? 999)
-  expect(xp).toBeLessThanOrEqual(25 + Math.ceil(6 * HORDE_PAY.reduce((a, b) => a + b, 0)) + MAX_HORDES)
+  // 2.15 = 100 + 50 + 35 + 20 + 10 % of one swarm; five full ones would pay 30 (one rounding per swarm allowed)
+  expect(xp).toBeLessThanOrEqual(25 + Math.ceil(6 * 2.15) + MAX_HORDES)
 })
 
 test('a quick command brings its one swarm; a question to the person brings none back', { timeoutMs: 30_000 }, async ($, on) => {
@@ -269,4 +270,19 @@ test('Claude’s effort shows beside the difficulty and moves it; a step with no
   await h.clock.advance(500)
   // (the journal keeps the older lines that named it)
   expect(await h.pane()).toMatch(/Difficulté ×1,0 : pas encore mesurée · or et XP ×1,0/)
+})
+
+test('an effort that changes in the middle of a fight never leaves the scene stuck on it', { timeoutMs: 30_000 }, async ($, on) => {
+  const h = await slowTools($, on)
+  await $.turn.start({ text: 'go', turnId: 't1' })
+  await h.clock.settle()
+  await $.tool.call({ tool: 'Bash', command: 'ls' })
+  await h.clock.advance(200)
+  // a new step, with another effort, while the swarm is still being fought
+  for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 2, effort: 'xhigh' })) void _
+  for (let t = 0; t < 10_000; t += 500) await h.clock.advance(500)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(String((await ui.find({ type: 'Svg' }))?.props.alt ?? '')).toMatch(/Le mage marche/)
+  await ui.unmount()
+  expect(await h.pane()).toMatch(/effort très élevé/)
 })

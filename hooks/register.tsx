@@ -265,7 +265,6 @@ async function save($: EngineInterface): Promise<void> {
 type Action =
   | { kind: 'start'; diff: Difficulty }
   | { kind: 'event'; ev: EventKind; tool: string; label: string; horde?: number }
-  | { kind: 'effort'; effort: Effort | undefined }
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
@@ -348,10 +347,6 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       await save($)
       return 0
     }
-    case 'effort':
-      // Claude's effort changed: the difficulty is rebuilt from the measured one
-      await update($, quest, q => ({ ...q, diff: withEffort(q.diff, a.effort) }))
-      return 0
     case 'event': {
       // the dragon is up: the scene stays on the duel, the event only counts
       if ((await read($, quest)).boss) {
@@ -374,7 +369,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
               shrines: q.run.shrines + (ev.kind === 'shrine' ? 1 : 0),
               thoughts: q.run.thoughts + (ev.kind === 'thought' ? 1 : 0),
               potions: q.run.potions + (ev.potion ? 1 : 0),
-              events: q.run.events + 1,
+              events: q.run.events + ((a.horde ?? 1) > 1 ? 0 : 1),
               ko: q.run.ko + hit.ko,
               found: kept ? [...q.run.found, kept] : q.run.found,
               sold: q.run.sold + (got?.gold ?? 0),
@@ -689,11 +684,12 @@ export const register: Register = on => {
   // Thinking brings a crystal; a long answer without tools summons the dragon.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined || skipTurn) return yield* next(e)
-    // Claude's effort on this step weighs on the difficulty (rhythm.ts); it goes through the queue, after the prompt's start
+    // Claude's effort on this step weighs on the difficulty (rhythm.ts), rebuilt from the measured one;
+    // a prompt's start still waiting in the queue reads effortNow when it plays
     const effort = readEffort(e.effort)
     if (effort !== effortNow) {
       effortNow = effort
-      enqueue($, { kind: 'effort', effort })
+      await update($, quest, q => ({ ...q, diff: withEffort(q.diff, effort) }))
     }
     let text = 0
     let sawTool = false
