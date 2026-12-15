@@ -237,11 +237,12 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   // the journal shows the fight with the Edit bugs
   expect(await ui.find({ type: 'Text', text: /Bugs? \(Edit\)/ })).toBeTruthy()
 
-  // the grimoire: code lines and chances only, no names or power
+  // the grimoire: spell names and chances only; the code lines stay in the Encyclopedia
   await ui.press({ key: 'tab-grimoire-off' })
-  expect(await ui.find({ type: 'Text', text: /for m in mobs: m\.hp -= 3/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /for m in mobs/ })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /\d+ % de chance/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Boucle ardente|puissance/i })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /puissance/i })).toBeFalsy()
   expect(await ui.find({ type: 'Text', text: /sorts? encore inconnus?/ })).toBeTruthy()
   // no spell can be put to rest any more
   expect((await ui.findAll({ type: 'Button' })).some(b => String(b.key).startsWith('toggle-'))).toBe(false)
@@ -250,7 +251,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   // the inventory: a character sheet with the four slots, then every piece in a list
   await ui.press({ key: 'tab-inventaire-off' })
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Corps vide')).toBe(true)
-  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton à accolades')).toBe(true)
+  expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Bâton runique')).toBe(true)
   // the worn slots have no button; every piece opens from the list, worn ones marked
   expect((await ui.findAll({ type: 'Button' })).some(b => String(b.key).startsWith('slot-'))).toBe(false)
   expect(await ui.find({ type: 'Button', key: 'item-1-shut' })).toBeTruthy()
@@ -266,7 +267,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'item-3-shut' })
   await ui.press({ key: 'equip-3' })
   await ui.press({ key: 'tab-grimoire-off' })
-  expect(await ui.find({ type: 'Text', text: /case Bug/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Filtrage fatal' })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
   await ui.press({ key: 'tab-inventaire-off' })
   await ui.press({ key: 'item-2-shut' })
@@ -282,11 +283,12 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await pressStart(ui, 'buy-potion-')
   expect(await ui.find({ type: 'Text', text: /40 or à dépenser/ })).toBeTruthy()
 
-  // the encyclopedia holds the details: names, power, area, which piece gives what
+  // the encyclopedia holds the details: names, code lines, power, area, which piece gives what
   await ui.press({ key: 'tab-encyclopedie-off' })
   expect(await ui.find({ type: 'Text', text: 'Boucle ardente' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'for m in mobs: m.hp -= 3' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Puissance ×1,5 · poids 28 · touche 2 monstres/ })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: /Donné par : Bâton à accolades, Manteau non bloquant/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Donné par : Bâton runique, Manteau du vent/ })).toBeTruthy()
   await ui.press({ key: 'page-objets-off' })
   expect(await ui.find({ type: 'Text', text: /sort : Filtrage fatal/ })).toBeTruthy()
   await ui.press({ key: 'page-raretes-off' })
@@ -409,7 +411,7 @@ async function harness($: Hooks[0], on: Hooks[1], env: Record<string, string> = 
     const svg = await ui.find({ type: 'Svg' })
     await ui.unmount()
     const alt = String(svg?.props.alt ?? '')
-    const phase = /Duel contre le dragon/.test(alt) ? 'boss' : /(Butin|Retraite) du prompt/.test(alt) ? 'loot' : /feu de camp/.test(alt) ? 'camp' : /Le mage marche/.test(alt) ? 'walk' : 'event'
+    const phase = /Duel contre le wyrm/.test(alt) ? 'boss' : /(Butin|Retraite) du prompt/.test(alt) ? 'loot' : /feu de camp/.test(alt) ? 'camp' : /Le mage marche/.test(alt) ? 'walk' : 'event'
     const move = /le mage lance/.test(alt) ? 'hero' : /crache du feu/.test(alt) ? 'dragon' : ''
     seen.push({ phase, hp: Number(/(\d+) PV restants/.exec(alt)?.[1] ?? -1), lair: String(svg?.props.source ?? '').includes('#0e0614'), move })
   }

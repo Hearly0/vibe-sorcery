@@ -8,7 +8,7 @@ The magic of vibe coding, as a game. Vibe Sorcery is a small pixel-art RPG that 
 
 <p align="center">
   <img src="docs/combat.svg" alt="The mage casts a code spell at a bug" width="49%">
-  <img src="docs/dragon.svg" alt="The dragon of the answer" width="49%">
+  <img src="docs/dragon.svg" alt="The End-Turn Wyrm" width="49%">
 </p>
 <p align="center">
   <img src="docs/marche.svg" alt="The mage walks across the map" width="49%">
@@ -58,7 +58,7 @@ Your hero fights on their own, with spells written as lines of code. You choose 
 Play **the sorcerer** or **Claude**, the little orange creature from the Claude Code logo. To switch, click **Skin** next to the level and pick your hero; your gear follows.
 
 <p align="center">
-  <img src="docs/personnages.svg" alt="The sorcerer then Claude, without gear then with the Compiler, Lambda and Async sets" width="100%">
+  <img src="docs/personnages.svg" alt="The sorcerer then Claude, without gear then with the Compiler, Arcana and Async sets" width="100%">
 </p>
 
 ## Getting stronger

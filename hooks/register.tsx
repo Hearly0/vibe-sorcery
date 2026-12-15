@@ -438,7 +438,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: 'boss' as const,
           ev: null,
           boss,
-          log: pushLog(q.log, L(`The dragon of the answer appears (${boss.max} HP)`, `Le dragon de la réponse apparaît (${boss.max} PV)`), 'dragon'),
+          log: pushLog(q.log, L(`The End-Turn Wyrm appears (${boss.max} HP)`, `Le wyrm de fin de tour apparaît (${boss.max} PV)`), 'dragon'),
           at: now,
           nonce: q.nonce + 1,
         }
@@ -849,7 +849,7 @@ export const register: Register = on => {
       const c = q.phase === 'boss' ? b?.cast : q.phase === 'event' ? ev?.casts[ev.casts.length - 1] : undefined
       const [nowIcon, now] =
         q.phase === 'boss' && b
-          ? ['dragon', L(`Dragon of the answer · ${Math.round(b.hp)}/${b.max} HP`, `Dragon de la réponse · ${Math.round(b.hp)}/${b.max} PV`)]
+          ? ['dragon', L(`End-Turn Wyrm · ${Math.round(b.hp)}/${b.max} HP`, `Wyrm de fin de tour · ${Math.round(b.hp)}/${b.max} PV`)]
           : q.phase === 'event' && ev
             ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
@@ -1216,12 +1216,12 @@ export const register: Register = on => {
             const chance = pool.find(x => x.spell.id === sp.id)?.chance ?? 0
             return (
               <Box key={`sp-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
-                {icon(spellIcon(sp.id), L('spell', 'sort'), 28)}
+                {icon(spellIcon(sp.id), sp.name, 28)}
                 <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-                  <Text mono wrap="truncate-end">
-                    {sp.code}
+                  <Text weight="semibold" wrap="truncate-end">
+                    {sp.name}
                   </Text>
-                  <Text weight="semibold" color="cyan">
+                  <Text color="cyan">
                     {L(`${pc(chance)} chance`, `${pc(chance)} de chance`)}
                   </Text>
                 </Box>
@@ -1399,7 +1399,7 @@ export const register: Register = on => {
             {entry('ency-chest', icon(miscIcon('chest'), L('chest', 'coffre'), 28, true), L('Chest', 'Coffre'), [L('A file or page read: gold, sometimes a potion or a piece', 'Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce')])}
             {entry('ency-shrine', icon(miscIcon('shrine'), L('shrine', 'sanctuaire'), 28, true), L('Shrine', 'Sanctuaire'), [L(`A plan step: +${pc(pct(SHRINE_HEAL))} of max HP, a little XP`, `Une étape du plan : +${pc(pct(SHRINE_HEAL))} des PV max, un peu d’XP`)])}
             {entry('ency-crystal', icon(miscIcon('crystal'), L('crystal', 'cristal'), 28, true), L('Thought crystal', 'Cristal de pensée'), [L(`When Claude thinks: +${pc(pct(THOUGHT_HEAL))} of max HP, a little XP`, `Quand Claude réfléchit : +${pc(pct(THOUGHT_HEAL))} des PV max, un peu d’XP`)])}
-            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), L('Dragon of the answer', 'Dragon de la réponse'), [
+            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), L('End-Turn Wyrm', 'Wyrm de fin de tour'), [
               L(
                 `The answer being written: 120 HP × difficulty; its first ${BREATHS_THAT_HURT} breaths each take ${pc(pct(BREATH))} of your max HP × difficulty`,
                 `La réponse qui s’écrit : 120 PV × difficulté ; ses ${BREATHS_THAT_HURT} premiers souffles retirent chacun ${pc(pct(BREATH))} de tes PV max × difficulté`,

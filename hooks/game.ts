@@ -19,14 +19,14 @@ export type Spell = { id: string; name: string; code: string; fx: Fx; weight: nu
 /** weight = how often it comes out of the draw; power = damage multiplier. */
 export const SPELLS: Spell[] = [
   { id: 'etincelle', get name() { return L('Spark', 'Étincelle') }, code: 'hp -= 1', fx: 'orb', weight: 50, power: 1, starter: true },
-  { id: 'pew', get name() { return L('Magic Print', 'Print magique') }, code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
+  { id: 'pew', get name() { return L('Echo Shot', 'Trait d’écho') }, code: 'print("pew")', fx: 'orb', weight: 30, power: 0.8, starter: true },
   { id: 'boucle', get name() { return L('Burning Loop', 'Boucle ardente') }, code: 'for m in mobs: m.hp -= 3', fx: 'fire', weight: 28, power: 1.5 },
   { id: 'condition', get name() { return L('Conditional Bolt', 'Foudre conditionnelle') }, code: 'if foe.hp > 0: foe.hp = 0', fx: 'bolt', weight: 24, power: 1.9 },
   { id: 'liste', get name() { return L('Frozen List', 'Liste glaciale') }, code: '[m.freeze() for m in mobs if m.hot]', fx: 'ice', weight: 20, power: 2.2 },
-  { id: 'reduce', get name() { return L('Reducer Ray', 'Rayon réducteur') }, code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
+  { id: 'reduce', get name() { return L('Unity Beam', 'Faisceau d’unité') }, code: 'reduce(lambda a, b: a | b, runes)', fx: 'beam', weight: 15, power: 2.7 },
   { id: 'async', get name() { return L('Async Rain', 'Pluie asynchrone') }, code: 'await gather(*map(meteor, mobs))', fx: 'meteor', weight: 11, power: 3.2 },
   { id: 'match', get name() { return L('Fatal Match', 'Filtrage fatal') }, code: 'match foe: case Bug(hp=h) if h > 0: smite(h)', fx: 'void', weight: 8, power: 3.8 },
-  { id: 'ycomb', get name() { return L('Fixed Point', 'Point fixe') }, code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
+  { id: 'ycomb', get name() { return L('Ouroboros', 'Ouroboros') }, code: 'Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))', fx: 'void', weight: 5, power: 5 },
 ]
 
 /** How many monsters of a swarm each kind of spell hits at once. */
@@ -56,7 +56,7 @@ export const SETS: Record<SetId, { name: string; two: string; four: string }> = 
     get four() { return L('monsters hit 30% softer', 'les monstres frappent 30 % moins fort') },
   },
   lambda: {
-    name: 'Lambda',
+    get name() { return L('Arcana', 'Arcanes') },
     get two() { return L('+15% damage', '+15 % de dégâts') },
     get four() { return L('rare spells come out twice as often', 'les sorts rares sortent deux fois plus souvent') },
   },
@@ -69,18 +69,18 @@ export const SETS: Record<SetId, { name: string; two: string; four: string }> = 
 
 /** The first seven ids are the pieces of v1 (one of each), kept so old saves carry over. */
 export const BASES: Base[] = [
-  { id: 'baton', get name() { return L('Curly Brace Staff', 'Bâton à accolades') }, slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
-  { id: 'capuche', get name() { return L('Linter\'s Hood', 'Capuche du linter') }, slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
-  { id: 'cape', get name() { return L('Compiler\'s Cape', 'Cape du compilateur') }, slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
+  { id: 'baton', get name() { return L('Runic Staff', 'Bâton runique') }, slot: 'arme', set: 'compilateur', spell: 'boucle', look: ['baton'] },
+  { id: 'capuche', get name() { return L('Watcher\'s Hood', 'Capuche du guetteur') }, slot: 'tete', set: 'compilateur', spell: 'condition', look: ['capuche'] },
+  { id: 'cape', get name() { return L('Warden\'s Cloak', 'Cape du gardien') }, slot: 'corps', set: 'compilateur', spell: 'liste', look: ['cape'] },
   { id: 'grimoire', get name() { return L('Typed Grimoire', 'Grimoire typé') }, slot: 'bijou', set: 'compilateur', spell: 'reduce', look: ['grimoire'] },
-  { id: 'baguette', get name() { return L('Lambda Wand', 'Baguette lambda') }, slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
+  { id: 'baguette', get name() { return L('Nameless Wand', 'Baguette sans nom') }, slot: 'arme', set: 'lambda', spell: 'reduce', look: ['baguette'] },
   { id: 'chapeau', get name() { return L('Starry Hat', 'Chapeau étoilé') }, slot: 'tete', set: 'lambda', spell: 'condition', look: ['chapeau'] },
   { id: 'robe', get name() { return L('Curried Robe', 'Robe currifiée') }, slot: 'corps', set: 'lambda', spell: 'liste', look: ['robe'] },
-  { id: 'orbe', get name() { return L('Fixed-Point Orb', 'Orbe du point fixe') }, slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
+  { id: 'orbe', get name() { return L('Eternal Orb', 'Orbe éternel') }, slot: 'bijou', set: 'lambda', spell: 'ycomb', look: ['orbe'] },
   { id: 'sceptre', get name() { return L('Async Scepter', 'Sceptre async') }, slot: 'arme', set: 'async', spell: 'async', look: ['sceptre'] },
-  { id: 'couronne', get name() { return L('Crown of Matching', 'Couronne du filtrage') }, slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
-  { id: 'manteau', get name() { return L('Non-Blocking Coat', 'Manteau non bloquant') }, slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
-  { id: 'amulette', get name() { return L('Promise Amulet', 'Amulette promise') }, slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
+  { id: 'couronne', get name() { return L('Crown of Judgement', 'Couronne du jugement') }, slot: 'tete', set: 'async', spell: 'match', look: ['couronne'] },
+  { id: 'manteau', get name() { return L('Windwalker Coat', 'Manteau du vent') }, slot: 'corps', set: 'async', spell: 'boucle', look: ['manteau'] },
+  { id: 'amulette', get name() { return L('Oath Amulet', 'Amulette du serment') }, slot: 'bijou', set: 'async', spell: 'async', look: ['amulette'] },
 ]
 
 export const RARITIES: { id: Rarity; name: string; mult: number; weight: number; price: number; color: string }[] = [
@@ -190,7 +190,7 @@ export const PERKS: Perk[] = [
   { id: 'chance', icon: 'clover', get name() { return L('Luck', 'Chance') }, get text() { return L('+10% luck (better rarities)', '+10 % de chance (meilleures raretés)') }, max: 5 },
   { id: 'avarice', icon: 'coin', get name() { return L('Greed', 'Avarice') }, get text() { return L('+15% gold', '+15 % d’or') }, max: 5 },
   { id: 'savoir', icon: 'xp', get name() { return L('Knowledge', 'Savoir') }, get text() { return L('+15% XP', '+15 % d’XP') }, max: 5 },
-  { id: 'armure', icon: 'shield', get name() { return L('Stoneskin', 'Peau de pierre') }, get text() { return L('−8% damage taken', '−8 % de dégâts subis') }, max: 4 },
+  { id: 'armure', icon: 'shield', get name() { return L('Stoneking', 'Roi de pierre') }, get text() { return L('−8% damage taken', '−8 % de dégâts subis') }, max: 4 },
   { id: 'regen', icon: 'fire', get name() { return L('Deep Sleep', 'Sommeil profond') }, get text() { return L('+10% HP from the rest at each prompt', '+10 % de PV au repos de chaque prompt') }, max: 3 },
   { id: 'portee', icon: 'arrows', get name() { return L('Reach', 'Portée') }, get text() { return L('+1 target for every spell', '+1 cible pour chaque sort') }, max: 1 },
   { id: 'alchimie', icon: 'flask', get name() { return L('Alchemy', 'Alchimie') }, get text() { return L('+15% healing per potion', '+15 % de soin par potion') }, max: 3 },
@@ -935,7 +935,7 @@ export function splitLog(line: string): { icon: string; text: string } {
   return i < 0 ? { icon: '', text: line } : { icon: line.slice(0, i), text: line.slice(i + 1) }
 }
 
-// ── The dragon of the answer: a turn-based duel, one move per clock tick ────
+// ── The End-Turn Wyrm: a turn-based duel, one move per clock tick ────
 
 /** The dragon's HP for this prompt's difficulty. */
 export function dragonMax(q: Pick<Quest, 'diff'>): number {

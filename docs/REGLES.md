@@ -12,9 +12,9 @@ Le détail des règles et des chiffres du jeu, pour les curieux et pour le déve
 | une lecture de fichier ou de page | un coffre (or, parfois une potion ou un équipement) |
 | une étape du plan (`update_plan`, `TodoWrite`) | un sanctuaire qui soigne (+10 % des PV max) |
 | une réflexion | un cristal de pensée (+4 % des PV max, un peu d'XP) |
-| la réponse qui s'écrit | le dragon de la réponse (le boss) |
+| la réponse qui s'écrit | le wyrm de fin de tour (le boss) |
 
-Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Point fixe toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
+Chaque prompt est une bataille. Les monstres arrivent en hordes : plusieurs petits monstres qui se partagent les PV d'un seul (5 chauves-souris de 5 PV plutôt qu'une de 25). Le mage attaque avec des sorts tirés au hasard, chacun avec son pourcentage de chance (tirage pondéré). Certains sorts touchent plusieurs monstres d'un coup : la Boucle ardente en brûle deux, la Liste glaciale et la Pluie asynchrone trois, le Filtrage fatal et le Ouroboros toute la horde. Chaque horde mord une première fois en arrivant, puis les survivants ripostent après chaque sort.
 
 ## Personnages et objets
 
@@ -45,7 +45,7 @@ Si ses PV tombent à zéro, c'est le KO : il se relève avec 40 % de ses PV, mai
 | Chance | +10 % de chance (meilleures raretés) | 5 |
 | Avarice | +15 % d'or | 5 |
 | Savoir | +15 % d'XP | 5 |
-| Peau de pierre | −8 % de dégâts subis (60 % au plus, équipement compris) | 4 |
+| Roi de pierre | −8 % de dégâts subis (60 % au plus, équipement compris) | 4 |
 | Sommeil profond | +10 % de PV au repos de chaque prompt | 3 |
 | Portée | +1 cible pour chaque sort | 1 |
 | Alchimie | +15 % de soin par potion | 3 |
@@ -61,7 +61,7 @@ Comme sur une console à deux écrans, le jeu est en haut et les infos en bas, a
 - **Combat** : l'action en cours, l'icône et la ligne de code du sort lancé, et le journal des derniers combats.
 - **Butin** : à la fin de chaque prompt, l'or, l'XP, les potions et l'équipement gagnés, avec la formule de difficulté du prompt.
 - **Inventaire** : les quatre emplacements portés (tête, bijou, corps, arme), les bonus de l'équipement et des sets juste dessous, puis tout l'équipement en liste (les pièces portées sont marquées « porté »). « Voir » ouvre la fiche d'une pièce juste en dessous, pour l'équiper, la retirer, la vendre ou la forger. On y boit aussi une potion.
-- **Grimoire** : les sorts débloqués, chacun avec son icône, sa ligne de code et sa chance d'être tiré. Tous les sorts débloqués sont dans le tirage : pour changer de sorts, on change d'équipement.
+- **Grimoire** : les sorts débloqués, chacun avec son icône, son nom et sa chance d'être tiré (la ligne de code est dans l'Encyclopédie). Tous les sorts débloqués sont dans le tirage : pour changer de sorts, on change d'équipement.
 - **Boutique** : dépenser l'or gagné (voir plus bas).
 - **Encyclopédie** : tous les détails, page par page : les sorts (nom, puissance, nombre de monstres touchés, pièce qui le donne), les objets, les raretés et les sets, les monstres et ce qui les fait apparaître, les règles des PV et des potions, et les améliorations de niveau.
 - **Livre des requêtes** : les compteurs de la partie. Chaque action de Claude (un outil qu'il utilise) fait apparaître quelque chose sur la carte, donc hordes affrontées + coffres + sanctuaires = actions de Claude. Le livre compte aussi les monstres vaincus, les prompts, les dragons vaincus ou enfuis, les cristaux de pensée, les potions bues, l'or gagné et dépensé, les KO, et les pièces trouvées, vendues et forgées. Ces compteurs démarrent avec la version 2 (une ancienne partie garde ses prompts, monstres et dragons).
@@ -86,26 +86,26 @@ Le bonus dépend de l'emplacement : l'arme donne des dégâts (+25 % en commun),
 
 | Set | Arme | Tête | Corps | Bijou |
 | --- | --- | --- | --- | --- |
-| Compilateur | Bâton à accolades | Capuche du linter | Cape du compilateur | Grimoire typé |
-| Lambda | Baguette lambda | Chapeau étoilé | Robe currifiée | Orbe du point fixe |
-| Async | Sceptre async | Couronne du filtrage | Manteau non bloquant | Amulette promise |
+| Compilateur | Bâton runique | Capuche du guetteur | Cape du gardien | Grimoire typé |
+| Arcanes | Baguette sans nom | Chapeau étoilé | Robe currifiée | Orbe éternel |
+| Async | Sceptre async | Couronne du jugement | Manteau du vent | Amulette du serment |
 
 | Set | 2 pièces | 4 pièces |
 | --- | --- | --- |
 | Compilateur | +20 PV max | les monstres frappent 30 % moins fort |
-| Lambda | +15 % de dégâts | les sorts rares sortent deux fois plus souvent |
+| Arcanes | +15 % de dégâts | les sorts rares sortent deux fois plus souvent |
 | Async | +25 % d'or | chaque sort touche un monstre de plus |
 
 | Sort | Code | Vient de |
 | --- | --- | --- |
-| Étincelle, Print magique | `hp -= 1`, `print("pew")` | (de départ) |
+| Étincelle, Trait d'écho | `hp -= 1`, `print("pew")` | (de départ) |
 | Boucle ardente | `for m in mobs: m.hp -= 3` | Bâton, Manteau |
 | Foudre conditionnelle | `if foe.hp > 0: foe.hp = 0` | Capuche, Chapeau |
 | Liste glaciale | `[m.freeze() for m in mobs if m.hot]` | Cape, Robe |
-| Rayon réducteur | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Baguette |
+| Faisceau d'unité | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Baguette |
 | Pluie asynchrone | `await gather(*map(meteor, mobs))` | Sceptre, Amulette |
 | Filtrage fatal | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Couronne |
-| Point fixe | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
+| Ouroboros | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orbe |
 
 Plus un sort est puissant, plus il est rare. La tenue du mage change à l'écran selon ce qu'il porte. La progression (niveau, PV, or, potions, sac, équipement porté, compteurs du Livre des requêtes) est sauvegardée d'une session à l'autre ; une sauvegarde de la version 1 est reprise telle quelle, ses pièces devenant rares.
 

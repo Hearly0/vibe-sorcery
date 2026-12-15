@@ -12,9 +12,9 @@ The game's rules and numbers in detail, for the curious and for development. In 
 | a file or page read | a chest (gold, sometimes a potion or a piece of gear) |
 | a plan step (`update_plan`, `TodoWrite`) | a shrine that heals (+10% of max HP) |
 | thinking | a thought crystal (+4% of max HP, a little XP) |
-| the answer being written | the dragon of the answer (the boss) |
+| the answer being written | the End-Turn Wyrm (the boss) |
 
-Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Burning Loop burns two, Frozen List and Async Rain three, Fatal Match and Fixed Point the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
+Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Burning Loop burns two, Frozen List and Async Rain three, Fatal Match and Ouroboros the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
 
 ## Heroes and items
 
@@ -45,7 +45,7 @@ At each level gained, a frame appears above the tabs: **choose 1 upgrade out of 
 | Luck | +10% luck (better rarities) | 5 |
 | Greed | +15% gold | 5 |
 | Knowledge | +15% XP | 5 |
-| Stoneskin | −8% damage taken (60% at most, gear included) | 4 |
+| Stoneking | −8% damage taken (60% at most, gear included) | 4 |
 | Deep Sleep | +10% HP from the rest at each prompt | 3 |
 | Reach | +1 target for every spell | 1 |
 | Alchemy | +15% healing per potion | 3 |
@@ -61,7 +61,7 @@ As on a two-screen console, the game is on top and the info below, with eight cl
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.
 - **Inventory**: the four worn slots (head, jewel, body, weapon), the bonuses from gear and sets just below, then all the gear as a list (worn pieces are marked "worn"). "View" opens a piece's card right below it, to equip, remove, sell or forge it. You can also drink a potion there.
-- **Grimoire**: the unlocked spells, each with its icon, its code line and its chance to be drawn. Every unlocked spell is in the draw: to change spells, you change gear.
+- **Grimoire**: the unlocked spells, each with its icon, its name and its chance to be drawn (the code line is in the Encyclopedia). Every unlocked spell is in the draw: to change spells, you change gear.
 - **Shop**: spend the gold you won (see below).
 - **Encyclopedia**: every detail, page by page: spells (name, power, how many monsters they hit, the piece that gives them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
@@ -86,26 +86,26 @@ The bonus depends on the slot: the weapon gives damage (+25% as a common), the h
 
 | Set | Weapon | Head | Body | Jewel |
 | --- | --- | --- | --- | --- |
-| Compiler | Curly Brace Staff | Linter's Hood | Compiler's Cape | Typed Grimoire |
-| Lambda | Lambda Wand | Starry Hat | Curried Robe | Fixed-Point Orb |
-| Async | Async Scepter | Crown of Matching | Non-Blocking Coat | Promise Amulet |
+| Compiler | Runic Staff | Watcher's Hood | Warden's Cloak | Typed Grimoire |
+| Arcana | Nameless Wand | Starry Hat | Curried Robe | Eternal Orb |
+| Async | Async Scepter | Crown of Judgement | Windwalker Coat | Oath Amulet |
 
 | Set | 2 pieces | 4 pieces |
 | --- | --- | --- |
 | Compiler | +20 max HP | monsters hit 30% softer |
-| Lambda | +15% damage | rare spells come out twice as often |
+| Arcana | +15% damage | rare spells come out twice as often |
 | Async | +25% gold | each spell hits one more monster |
 
 | Spell | Code | Comes from |
 | --- | --- | --- |
-| Spark, Magic Print | `hp -= 1`, `print("pew")` | (starting) |
+| Spark, Echo Shot | `hp -= 1`, `print("pew")` | (starting) |
 | Burning Loop | `for m in mobs: m.hp -= 3` | Staff, Coat |
 | Conditional Bolt | `if foe.hp > 0: foe.hp = 0` | Hood, Hat |
 | Frozen List | `[m.freeze() for m in mobs if m.hot]` | Cape, Robe |
-| Reducer Ray | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Wand |
+| Unity Beam | `reduce(lambda a, b: a \| b, runes)` | Grimoire, Wand |
 | Async Rain | `await gather(*map(meteor, mobs))` | Scepter, Amulet |
 | Fatal Match | `match foe: case Bug(hp=h) if h > 0: smite(h)` | Crown |
-| Fixed Point | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orb |
+| Ouroboros | `Y(λf.λn. n<2 ? n : f(n-1)+f(n-2))` | Orb |
 
 The more powerful a spell, the rarer it is. The mage's outfit changes on screen with what they wear. Progress (level, HP, gold, potions, bag, worn gear, Book of requests counters) is saved from one session to the next; a version 1 save carries over as is, its pieces becoming rare.
 

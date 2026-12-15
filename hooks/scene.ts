@@ -1337,7 +1337,7 @@ function event(q: Quest, ev: MapEvent): string {
   return hero(q, flashes) + s
 }
 
-// ── The dragon of the answer ─────────────────────────────────────────────────
+// ── The End-Turn Wyrm ─────────────────────────────────────────────────
 
 const DP = 3
 const DX = 300
@@ -1587,10 +1587,10 @@ export function sceneAlt(q: Quest, paused = false): string {
           ? L(`${characterOf(q).name} casts ${spellById(b.cast.spell).name} (−${b.cast.damage} HP)`, `${characterOf(q).name} lance ${spellById(b.cast.spell).name} (−${b.cast.damage} PV)`)
           : b.move === 'dragon'
             ? b.breath > 0
-              ? L(`the dragon breathes fire, ${characterOf(q).name} loses ${b.breath} HP`, `le dragon crache du feu, ${characterOf(q).name} perd ${b.breath} PV`)
-              : L('the dragon breathes fire, the shield blocks', 'le dragon crache du feu, le bouclier bloque')
-            : L('the dragon arrives', 'le dragon arrive')
-      return L(`${head} Duel with the dragon of the answer, ${Math.round(b.hp)} HP left: ${move}.`, `${head} Duel contre le dragon de la réponse, ${Math.round(b.hp)} PV restants : ${move}.`)
+              ? L(`the wyrm breathes fire, ${characterOf(q).name} loses ${b.breath} HP`, `le wyrm crache du feu, ${characterOf(q).name} perd ${b.breath} PV`)
+              : L('the wyrm breathes fire, the shield blocks', 'le wyrm crache du feu, le bouclier bloque')
+            : L('the wyrm arrives', 'le wyrm arrive')
+      return L(`${head} Duel with the End-Turn Wyrm, ${Math.round(b.hp)} HP left: ${move}.`, `${head} Duel contre le wyrm de fin de tour, ${Math.round(b.hp)} PV restants : ${move}.`)
     }
     case 'loot': {
       const l = q.loot
