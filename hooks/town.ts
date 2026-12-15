@@ -14,29 +14,8 @@ import type { Progress } from '../types'
 import { heroMax } from './game'
 import { L, pc } from './i18n'
 
-/**
- * What sent the hero to town, one per signal the engine gives (each leaves on its own):
- * `ask` a question tool underway, `permission` a permission dialog. `wait` is kept ready
- * for the engine's `session.state` (the session waiting on the person): the Claude Code
- * the tests run on (2.1.327) does not know that event yet, so nothing sends it today.
- */
-export type TownWhy = 'ask' | 'permission' | 'wait'
-
-/** What Claude waits for, as the scene and the panel tell it. */
-export type TownKind = 'question' | 'permission'
-
-export type Town = {
-  /** A prompt is underway and the hero is out on the road (false between prompts, while paused, in the terminal). */
-  road: boolean
-  /** The signals keeping the hero in town; empty: he is not in town. */
-  why: TownWhy[]
-  /** What Claude waits for (the last signal wins). */
-  kind: TownKind
-  /** Clock time the hero came into town (0 when he is not there). */
-  since: number
-  /** HP the free rest has given during this stay. */
-  rested: number
-}
+import type { Town, TownKind, TownWhy } from '../types'
+export type { Town, TownKind, TownWhy } from '../types'
 
 export const NO_TOWN: Town = { road: false, why: [], kind: 'question', since: 0, rested: 0 }
 
