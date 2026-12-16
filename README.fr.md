@@ -2,17 +2,20 @@
 
 *[English version](README.md)*
 
-La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, ton héros avance sur la route : chaque action de Claude fait surgir des monstres ou des coffres, et chaque réponse se termine par un combat contre un dragon.
+La magie du vibe coding, en jeu. Vibe Sorcery est un petit RPG en pixel art qui s'affiche dans un panneau à côté de Claude Code. Pendant que Claude travaille, ton héros avance sur la route : chaque action de Claude fait surgir des monstres ou des coffres, et chaque réponse se termine par un duel contre le wyrm de fin de tour.
 
 > **Pas de jeu dans le terminal.** Vibe Sorcery se joue dans l'app de bureau Claude, sur mobile et dans VS Code. Dans le terminal, le panneau ne s'ouvre pas et tes prompts ne touchent pas à ta partie.
 
 <p align="center">
-  <img src="docs/combat.svg" alt="Le mage lance un sort de code sur un bug" width="49%">
-  <img src="docs/dragon.svg" alt="Le wyrm de fin de tour" width="49%">
+  <img src="docs/combat.svg" alt="Dans le Flux de code, le mage lance des sorts en vrai code sur une horde de glitchs" width="49%">
+  <img src="docs/dragon.svg" alt="Le duel contre le wyrm de fin de tour, au château" width="49%">
 </p>
 <p align="center">
-  <img src="docs/marche.svg" alt="Le mage marche sur la carte" width="49%">
-  <img src="docs/butin.svg" alt="L'écran de victoire en fin de prompt" width="49%">
+  <img src="docs/marche.svg" alt="Le mage traverse la jungle pendant que Claude cherche sur le web" width="49%">
+  <img src="docs/butin.svg" alt="Le coup de grâce et l'écran de victoire en fin de prompt" width="49%">
+</p>
+<p align="center">
+  <img src="docs/ville.svg" alt="Claude te pose une question : le mage attend en ville" width="49%">
 </p>
 
 ## Installation
@@ -49,7 +52,7 @@ Pour la choisir toi-même, ouvre l'onglet **Réglages** du panneau : Automatique
 | lit un fichier ou une page | un coffre |
 | avance dans son plan | un sanctuaire qui soigne |
 | réfléchit | un cristal de pensée |
-| écrit sa réponse | le dragon, le boss du prompt |
+| écrit sa réponse | le wyrm de fin de tour, le boss du prompt |
 
 Ton héros se bat tout seul, avec des sorts écrits en lignes de code. À toi de choisir son équipement, ses améliorations et tes achats.
 
@@ -63,7 +66,7 @@ Joue **le sorcier** ou **Claude**, la petite créature orange du logo de Claude 
 
 ## Progresser
 
-- **Équipement** : les coffres et le dragon donnent des pièces d'arme, de tête, de corps et de bijou. Chacune donne des stats et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
+- **Équipement** : les coffres et le wyrm donnent des pièces d'arme, de tête, de corps et de bijou. Chacune donne des stats et change la tenue du héros. Réunis les pièces d'un même set pour un bonus.
 - **Sorts** : chaque école de magie lance ses sorts dans un vrai langage (le feu en Bash, la glace en SQL, la foudre en Python, le temps en Git). Le héros en apprend de nouveaux avec les niveaux, ou plus tôt grâce aux pages de grimoire trouvées dans les coffres.
 - **Niveaux** : à chaque niveau, choisis une amélioration parmi trois.
 - **Boutique et forge** : dépense ton or en équipement et en potions, ou améliore la rareté d'une pièce.
@@ -73,7 +76,7 @@ Ta progression est sauvegardée d'une session à l'autre.
 
 ## La difficulté suit ta façon d'utiliser Claude
 
-Les monstres et le dragon sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. À côté de la difficulté, le panneau affiche les tokens en entrée de ta conversation : c'est le chiffre sur lequel tu as le plus de prise. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
+Les monstres et le wyrm sont bien plus forts quand le contexte est chargé, que la conversation s'allonge ou que ta limite d'utilisation approche. En échange, l'or et l'XP gagnés grimpent plus vite encore, et le butin est plus rare. À côté de la difficulté, le panneau affiche les tokens en entrée de ta conversation : c'est le chiffre sur lequel tu as le plus de prise. Laisser Claude se battre ne suffit pas : sans meilleur équipement, nouveaux sorts et bonnes améliorations, le mage finit KO.
 
 ## Sous le jeu
 

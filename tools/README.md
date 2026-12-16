@@ -62,3 +62,7 @@ Tests : `tests/simulate.test.ts` (lancés avec les autres par `claude plugin tes
 - **Ville** : les nouveaux achats et services sont des décisions du joueur : les ajouter à `sense` dans `player.ts` (et un joueur plus avare ou plus dépensier si utile). Une nouvelle phase entre deux prompts se joue dans `simulateSeed` (`run.ts`), après `player.between`.
 - **Rythme (réapparition, effort)** : l'effort est déjà tiré pour chaque prompt (`PromptProfile.effort`) mais pas encore lu ; la durée (`seconds`) aussi. Les passer au moteur dans `playPrompt` (`engine.ts`). Une nouvelle règle de KO ou de réapparition dans `hurtHero` est prise d'office.
 - **Nouvelles mesures** : ajouter le champ à `PromptRecord` (`engine.ts`), sa moyenne à `summarize` (`run.ts`) et, si besoin, une courbe à `CHARTS` (`report.ts`).
+
+## Les aperçus du README
+
+`node tools/apercus.mjs` redessine les images animées du README (`docs/*.svg` en français, `docs/*-en.svg` en anglais) avec le vrai code de la scène, en boucle. À relancer après un changement de dessin ou de texte.

@@ -2,17 +2,20 @@
 
 *[Version française](README.fr.md)*
 
-The magic of vibe coding, as a game. Vibe Sorcery is a small pixel-art RPG that lives in a pane next to Claude Code. While Claude works, your hero walks down the road: each of Claude's actions brings up monsters or chests, and each answer ends in a fight with a dragon.
+The magic of vibe coding, as a game. Vibe Sorcery is a small pixel-art RPG that lives in a pane next to Claude Code. While Claude works, your hero walks down the road: each of Claude's actions brings up monsters or chests, and each answer ends in a duel with the End-Turn Wyrm.
 
 > **No game in the terminal.** Vibe Sorcery plays in the Claude desktop app, on mobile and in VS Code. In the terminal, the pane does not open and your prompts leave your game untouched.
 
 <p align="center">
-  <img src="docs/combat.svg" alt="The mage casts a code spell at a bug" width="49%">
-  <img src="docs/dragon.svg" alt="The End-Turn Wyrm" width="49%">
+  <img src="docs/combat-en.svg" alt="In the Code Flux, the mage casts spells in real code at a horde of glitches" width="49%">
+  <img src="docs/dragon-en.svg" alt="The duel with the End-Turn Wyrm at the castle" width="49%">
 </p>
 <p align="center">
-  <img src="docs/marche.svg" alt="The mage walks across the map" width="49%">
-  <img src="docs/butin.svg" alt="The victory screen at the end of a prompt" width="49%">
+  <img src="docs/marche-en.svg" alt="The mage walks through the jungle while Claude searches the web" width="49%">
+  <img src="docs/butin-en.svg" alt="The final blow and the victory screen at the end of a prompt" width="49%">
+</p>
+<p align="center">
+  <img src="docs/ville-en.svg" alt="Claude asks you something: the mage waits in town" width="49%">
 </p>
 
 ## Install
@@ -49,7 +52,7 @@ To choose it yourself, open the **Settings** tab of the pane: Automatic (your co
 | reads a file or a page | a chest |
 | moves on in its plan | a shrine that heals |
 | thinks | a thought crystal |
-| writes its answer | the dragon, the prompt's boss |
+| writes its answer | the End-Turn Wyrm, the prompt's boss |
 
 Your hero fights on their own, with spells written as lines of code. You choose their gear, their upgrades and what to buy.
 
@@ -63,7 +66,7 @@ Play **the sorcerer** or **Claude**, the little orange creature from the Claude 
 
 ## Getting stronger
 
-- **Gear**: chests and the dragon drop weapon, head, body and jewel pieces. Each one gives stats and changes the hero's outfit. Collect the pieces of one set for a bonus.
+- **Gear**: chests and the wyrm drop weapon, head, body and jewel pieces. Each one gives stats and changes the hero's outfit. Collect the pieces of one set for a bonus.
 - **Spells**: each school of magic casts in a real language (fire in Bash, ice in SQL, lightning in Python, time in Git). The hero learns new ones with levels, or sooner with the grimoire pages found in chests.
 - **Levels**: at each level, choose one upgrade out of three.
 - **Shop and forge**: spend your gold on gear and potions, or raise a piece's rarity.
@@ -73,7 +76,7 @@ Your progress is saved from one session to the next.
 
 ## The difficulty follows how you use Claude
 
-Monsters and the dragon get much stronger when the context is full, the conversation grows long or your usage limit gets close. In return, the gold and XP you earn rise even faster, and the loot is rarer. Next to the difficulty, the pane shows your conversation's input tokens: that is the number you control most. Letting Claude fight isn't enough: without better gear, new spells and good upgrades, the mage ends up knocked out.
+Monsters and the wyrm get much stronger when the context is full, the conversation grows long or your usage limit gets close. In return, the gold and XP you earn rise even faster, and the loot is rarer. Next to the difficulty, the pane shows your conversation's input tokens: that is the number you control most. Letting Claude fight isn't enough: without better gear, new spells and good upgrades, the mage ends up knocked out.
 
 ## Under the game
 
