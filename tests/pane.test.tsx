@@ -776,7 +776,7 @@ test('a computer in English plays in English: no French word anywhere the player
   const french = [...new Set(words.filter(w => FRENCH.test(w)))]
   expect(french).toEqual([])
   // and it did play in English, through every part of the game
-  for (const seen of [/Level \d/, /Shrine/, /Chest \(Read\)/, /VICTORY!|RETREAT/, /DRAGON OF THE ANSWER/, /Mystery chest/, /Power ×/, /\b(Equip|Remove)\b/, /Choose an upgrade/, /Thought crystal|THINKING/, /\d+% chance/]) {
+  for (const seen of [/Level \d/, /Shrine/, /Chest \(Read\)/, /VICTORY!|RETREAT/, /END-TURN WYRM/, /Mystery chest/, /Power ×/, /\b(Equip|Remove)\b/, /Choose an upgrade/, /Thought crystal|THINKING/, /\d+% chance/]) {
     expect(`${seen}: ${words.some(w => seen.test(w))}`).toBe(`${seen}: true`)
   }
   expect(FRENCH.test('Le mage marche · 3 rencontres')).toBe(true)

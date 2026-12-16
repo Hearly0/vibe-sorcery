@@ -1375,7 +1375,7 @@ function dragonBar(b: NonNullable<Quest['boss']>): string {
   const hp = Math.max(0, Math.min(1, b.hp / b.max))
   const bx = DX + 4
   const by = DY - 16
-  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L(`DRAGON OF THE ANSWER · ${Math.round(b.hp)} HP`, `DRAGON DE LA RÉPONSE · ${Math.round(b.hp)} PV`)}</text>`
+  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L(`END-TURN WYRM · ${Math.round(b.hp)} HP`, `WYRM DE FIN DE TOUR · ${Math.round(b.hp)} PV`)}</text>`
   s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
   s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
   return s
@@ -1412,7 +1412,7 @@ function boss(q: Quest): string {
     } else s += numberAt(HCX + 4, HERO_Y - 16, L('BLOCKED', 'BLOQUÉ'), '#7df9ff', 0.75)
     s += typedBanner(L('THE DRAGON BREATHES FIRE · the shield goes up', 'LE DRAGON CRACHE DU FEU · le bouclier se lève'), b.breath > 0 ? `hero.hp -= ${b.breath}  # ${L('scorched', 'roussi')}` : 'try: breath() except Fire: shield.block()', -0.2, 0)
   } else {
-    s += typedBanner(L('THE DRAGON OF THE ANSWER APPEARS', 'LE DRAGON DE LA RÉPONSE APPARAÎT'), `dragon = Dragon(hp=${b.max})`, 0.3 - elIntro, 0)
+    s += typedBanner(L('THE END-TURN WYRM APPEARS', 'LE WYRM DE FIN DE TOUR APPARAÎT'), `wyrm = Wyrm(hp=${b.max})`, 0.3 - elIntro, 0)
   }
   s += dragonBar(b)
   return hero(q, flashes) + s
