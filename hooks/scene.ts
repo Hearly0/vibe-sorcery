@@ -1410,7 +1410,7 @@ function boss(q: Quest): string {
       s += `<g style="opacity:0;${once('flash', 0.3, 0.75, 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
       s += numberAt(HCX, HERO_Y - 16, `-${b.breath}`, '#ff6a6a', 0.75)
     } else s += numberAt(HCX + 4, HERO_Y - 16, L('BLOCKED', 'BLOQUÉ'), '#7df9ff', 0.75)
-    s += typedBanner(L('THE DRAGON BREATHES FIRE · the shield goes up', 'LE DRAGON CRACHE DU FEU · le bouclier se lève'), b.breath > 0 ? `hero.hp -= ${b.breath}  # ${L('scorched', 'roussi')}` : 'try: breath() except Fire: shield.block()', -0.2, 0)
+    s += typedBanner(L('THE WYRM BREATHES FIRE · the shield goes up', 'LE WYRM CRACHE DU FEU · le bouclier se lève'), b.breath > 0 ? `hero.hp -= ${b.breath}  # ${L('scorched', 'roussi')}` : 'try: breath() except Fire: shield.block()', -0.2, 0)
   } else {
     s += typedBanner(L('THE END-TURN WYRM APPEARS', 'LE WYRM DE FIN DE TOUR APPARAÎT'), `wyrm = Wyrm(hp=${b.max})`, 0.3 - elIntro, 0)
   }

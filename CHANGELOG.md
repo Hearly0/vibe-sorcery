@@ -1,5 +1,22 @@
 # Release notes · Notes de version
 
+## 1.6.0 · Biomes, town and spells · Biomes, ville et sorts
+
+This release also brings everything planned for 1.5. · Cette version apporte aussi tout ce qui était prévu pour la 1.5.
+
+- **The End-Turn Wyrm**: the dragon of the answer gets its name, and gear and spells get new names too. Your save keeps its pieces.
+- **Le wyrm de fin de tour** : le dragon de la réponse prend son nom, l'équipement et les sorts aussi. Ta sauvegarde garde ses pièces.
+- **Spells in real code**: four schools, each in a real language (fire in Bash, ice in SQL, lightning in Python, time in Git), plus a forbidden `rm -rf`. Nine spells, learned by level or with grimoire pages found in chests. Gear no longer gives spells, only stats and set bonuses. An older save gets the pages of the spells it had.
+- **Des sorts en vrai code** : quatre écoles, chacune dans un vrai langage (feu en Bash, glace en SQL, foudre en Python, temps en Git), plus un `rm -rf` interdit. Neuf sorts, appris par niveau ou avec les pages de grimoire trouvées dans les coffres. L'équipement ne donne plus de sorts, seulement ses stats et ses bonus de set. Une ancienne sauvegarde reçoit les pages des sorts qu'elle avait.
+- **Three biomes that follow Claude**: Code Flux when it edits files, Jungle when it searches the web, Castle when it plans (and for the duel). Eight new monsters, from the Glitch to the Deprecated Knight.
+- **Trois biomes qui suivent Claude** : le Flux de code quand il modifie des fichiers, la Jungle quand il cherche sur le web, le Château quand il planifie (et pour le duel). Huit nouveaux monstres, du Glitch au Chevalier déprécié.
+- **The town**: when Claude asks you a question or waits for a permission, the hero stops in town. The adventure holds still, the inn brings HP back for gold, and the merchant opens. During a prompt, buying, selling and forging now wait for the town or the campfire.
+- **La ville** : quand Claude te pose une question ou attend une autorisation, le héros fait étape en ville. L'aventure s'arrête, l'auberge rend les PV contre de l'or, et le marchand ouvre. Pendant un prompt, acheter, vendre et forger attendent la ville ou le feu de camp.
+- **Fight rhythm**: during a long tool, a new swarm comes every 4 seconds (5 at most), each one paying less. Claude's effort weighs on the difficulty, from −10% (`low`) to +20% (`max`), shown next to it.
+- **Rythme des combats** : pendant un outil long, une nouvelle horde arrive toutes les 4 secondes (5 au plus), chacune rapporte moins. L'effort de Claude pèse sur la difficulté, de −10 % (`low`) à +20 % (`max`), affiché à côté.
+- README previews redrawn from the 1.6 game, in English and French.
+- Les aperçus du README refaits avec le jeu 1.6, en anglais et en français.
+
 ## 1.4.0 · Campfire · Feu de camp
 
 - **Campfire**: once a prompt's victory panel is read, the hero (the sorcerer or Claude) sits on a log by a crackling fire until your next message. Night falls, the land stops going by, and a frame says how many HP the rest will give back.
