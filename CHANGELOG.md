@@ -1,5 +1,10 @@
 # Release notes · Notes de version
 
+## 1.6.1
+
+- **The scene no longer goes missing on the way to the jungle**: with a swarm on the road, the crossfade between two biomes made a drawing too heavy for the pane, which refused it. The same pixels are now written in about a third less space.
+- **La scène ne disparaît plus en route vers la jungle** : avec une horde sur la route, le fondu entre deux biomes donnait un dessin trop lourd pour le panneau, qui le refusait. Les mêmes pixels tiennent maintenant dans environ un tiers de place en moins.
+
 ## 1.6.0 · Biomes, town and spells · Biomes, ville et sorts
 
 This release also brings everything planned for 1.5. · Cette version apporte aussi tout ce qui était prévu pour la 1.5.

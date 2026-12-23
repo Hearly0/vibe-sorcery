@@ -1,5 +1,6 @@
 import type { BiomeFoe, BiomeId } from '../types'
 import { FADE_S } from './biomes'
+import { boxes } from './boxes'
 
 // ── The art of the three themed biomes and of their monsters ─────────────────
 //
@@ -221,17 +222,6 @@ export const BIOME_FOE_ICONS: Record<BiomeFoe, { tile: number; color: string; ro
 ) as Record<BiomeFoe, { tile: number; color: string; rows: string[] }>
 
 // ── Drawing helpers ──────────────────────────────────────────────────────────
-
-/** Boxes grouped by colour: one path each. */
-function boxes(): { put: (x: number, y: number, w: number, h: number, c: string) => void; svg: () => string } {
-  const m = new Map<string, string>()
-  return {
-    put: (x, y, w, h, c) => {
-      if (w > 0 && h > 0) m.set(c, (m.get(c) ?? '') + `M${x} ${y}h${w}v${h}h-${w}z`)
-    },
-    svg: () => [...m].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join(''),
-  }
-}
 
 /** Sky bands, dithered into each other, under their own pattern ids. */
 function sky(id: string, cols: readonly string[]): string {

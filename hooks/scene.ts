@@ -2,6 +2,7 @@ import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
 import { diffLabel, heroMax, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
 import { BIOME_CSS, BIOME_FOE_ART, biomeBackdrop, fadeIn } from './biome-art'
+import { boxPath, boxes, type PixelBox } from './boxes'
 import { biomeView, biomeWhere, themedName, trackOf } from './biomes'
 import type { Town } from './town'
 import { townAltLine, townLayer } from './town-art'
@@ -78,9 +79,9 @@ function colours(rows: readonly string[], mats: Mats, flip: boolean, outline: bo
 
 const n2 = (v: number) => +v.toFixed(2)
 
-/** One path per colour: each run of same-coloured cells in a row is a small closed box. */
+/** One path per colour. A run of same-coloured cells is a box; a run right under an equal one makes it taller. */
 function rects(cells: (string | null)[][], p: number, ox: number, oy: number, white: boolean): string {
-  const paths = new Map<string, string>()
+  const byColour = new Map<string, PixelBox[]>()
   cells.forEach((row, y) => {
     let x = 0
     while (x < row.length) {
@@ -92,12 +93,16 @@ function rects(cells: (string | null)[][], p: number, ox: number, oy: number, wh
       let w = 1
       while (x + w < row.length && row[x + w] === c) w++
       const k = white ? '#ffffff' : c
-      paths.set(k, (paths.get(k) ?? '') + `M${n2(ox + x * p)} ${n2(oy + y * p)}h${n2(w * p)}v${p}h-${n2(w * p)}z`)
+      const list = byColour.get(k) ?? []
+      const above = list.find(b => b.x === x && b.w === w && b.y + b.h === y)
+      if (above) above.h++
+      else list.push({ x, y, w, h: 1 })
+      byColour.set(k, list)
       x += w
     }
   })
   let s = ''
-  for (const [c, d] of paths) s += `<path d="${d}" fill="${c}"/>`
+  for (const [c, list] of byColour) s += `<path d="${boxPath(list.map(b => ({ x: ox + b.x * p, y: oy + b.y * p, w: b.w * p, h: b.h * p })))}" fill="${c}"/>`
   return s
 }
 
@@ -968,10 +973,8 @@ const NEAR_PEAKS: Peak[] = [[52, 44], [118, 56], [186, 40]]
  */
 function range(peaks: readonly Peak[], slope: number, ramp: Ramp, cap: string | null, capAt: number, floor: number): string {
   const cw = 2
-  const paths = new Map<string, string>()
-  const put = (c: string, x: number, y: number, h: number) => {
-    if (h > 0) paths.set(c, (paths.get(c) ?? '') + `M${x} ${y}h${cw}v${h}h-${cw}z`)
-  }
+  const land = boxes()
+  const put = (c: string, x: number, y: number, h: number) => land.put(x, y, cw, h, c)
   for (let i = 0; i < 240 / cw; i++) {
     const mid = i * cw + cw / 2
     let h = floor
@@ -999,9 +1002,7 @@ function range(peaks: readonly Peak[], slope: number, ramp: Ramp, cap: string | 
       }
     }
   }
-  let s = ''
-  for (const [c, d] of paths) s += `<path d="${d}" fill="${c}"/>`
-  return s
+  return land.svg()
 }
 
 function world(q: Quest, isBoss: boolean, still = false): string {
@@ -1051,8 +1052,8 @@ function world(q: Quest, isBoss: boolean, still = false): string {
   s += `<rect x="0" y="${GROUND}" width="${W}" height="${H - GROUND}" fill="${b.dirt[1]}"/>`
   s += `<rect x="0" y="${GROUND + 34}" width="${W}" height="${H - GROUND - 34}" fill="${b.dirt[2]}"/>`
   s += `<rect x="0" y="${GROUND}" width="${W}" height="6" fill="${b.grass[1]}"/><rect x="0" y="${GROUND}" width="${W}" height="2" fill="${b.grass[0]}"/>`
-  const det = new Map<string, string>()
-  const box = (x: number, y: number, w: number, h: number, c: string) => det.set(c, (det.get(c) ?? '') + `M${x} ${y}h${w}v${h}h-${w}z`)
+  const det = boxes()
+  const box = det.put
   for (let x = 0; x < W + 48; x += 48) {
     // grass blades above the line, a ragged dark edge below it
     for (const [dx, h] of [[2, 4], [6, 2], [14, 6], [18, 2], [26, 4], [34, 2], [38, 6], [44, 2]] as const) box(x + dx, GROUND - h, 2, h, b.grass[h > 4 ? 0 : 1])
@@ -1068,7 +1069,7 @@ function world(q: Quest, isBoss: boolean, still = false): string {
     box(x + 26, GROUND + 44, 10, 2, b.dirt[1])
     box(x + 16, GROUND + 50, 2, 2, b.dirt[0])
   }
-  s += `<g style="${go('scroll48', 48 / V)}">${[...det].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')}</g>`
+  s += `<g style="${go('scroll48', 48 / V)}">${det.svg()}</g>`
   return s
 }
 

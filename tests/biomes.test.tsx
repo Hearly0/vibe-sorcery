@@ -361,3 +361,20 @@ test('in English: the biomes and their monsters have English names', { timeoutMs
   await ui.unmount()
   setLang('fr')
 })
+
+test('no scene goes past the size the pane accepts, a crossfade under a full swarm included', () => {
+  // the pane refuses an Svg over 131072 characters; 1.6.0 went past it on every road between the plains and the jungle
+  const bag = (['baton', 'chapeau', 'cape', 'amulette'] as const).map((base, i) => ({ uid: i + 1, base, rarity: 'rare' as const }))
+  const prog = { ...NEW_SAVE, prompts: 10, level: 14, bag, worn: { arme: 1, tete: 2, corps: 3, bijou: 4 }, uid: 5 }
+  const ids = ['default', 'code', 'jungle', 'castle'] as const
+  let max = 0
+  for (const from of ids)
+    for (const id of ids)
+      for (const tool of ['Bash', 'Edit', 'WebFetch', 'Grep', 'Other'])
+        for (let nonce = 1; nonce <= 12; nonce++) {
+          const q = quest({ prog, nonce, biome: { id, from, at: T - 100, n: 1, quiet: 0, lastAt: T } })
+          max = Math.max(max, sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', tool, tool, T, 1) }).length)
+        }
+  expect(max).toBeGreaterThan(60_000)
+  expect(max).toBeLessThan(125_000)
+})
