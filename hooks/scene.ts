@@ -1,8 +1,17 @@
-import type { Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
-import { diffLabel, heroMax, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
+import { CHEST_AJAR, CHEST_MATS, CHEST_OPEN, CHEST_SHUT, CRYSTAL, CRYSTAL_BIT, CRYSTAL_CRACKED, CRYSTAL_MATS, CRYSTAL_PIECES, SHRINE, SHRINE_DONE, SHRINE_WAITS } from './finds-art'
+import { type Big, bigHead, type BigKit, bigSpell } from './big-spells'
+import type { BiomeId, Cast, Foe, Fx, Hero, MapEvent, Quest } from '../types'
+import type { Spell } from './spells'
+import { castSpell } from './spells'
+import { FOE_ACTS, type FoeActs } from './foe-acts'
+import { DRAGON, MARGIN, type PoseName, poseRows } from './wyrm'
+import { bigNumber, diffLabel, heroMax, isRecord, restHeal, itemName, looks, rnd, shortTool, spellById, swarmName } from './game'
 import { dec, L, pc } from './i18n'
 import { BIOME_CSS, BIOME_FOE_ART, biomeBackdrop, fadeIn } from './biome-art'
 import { boxPath, boxes, type PixelBox } from './boxes'
+import { MATES_SHOWN, matesAlt } from './companion'
+import { FAMILIAR_ACTS, FAMILIAR_LOST, FAMILIAR_MATS, FAMILIAR_W } from './familiar-acts'
+import { TOOL_FOE_ART } from './tool-foe-art'
 import { biomeView, biomeWhere, themedName, trackOf } from './biomes'
 import type { Town } from './town'
 import { townAltLine, townLayer } from './town-art'
@@ -101,9 +110,32 @@ function rects(cells: (string | null)[][], p: number, ox: number, oy: number, wh
       x += w
     }
   })
-  let s = ''
-  for (const [c, list] of byColour) s += `<path d="${boxPath(list.map(b => ({ x: ox + b.x * p, y: oy + b.y * p, w: b.w * p, h: b.h * p })))}" fill="${c}"/>`
-  return s
+  const pathOf = (list: PixelBox[]) => boxPath(list.map(b => ({ x: ox + b.x * p, y: oy + b.y * p, w: b.w * p, h: b.h * p })))
+  const paths = [...byColour].map(([c, list]) => [c, pathOf(list)] as const)
+  // the colour longest to write goes first, as the whole silhouette: the others are painted over it
+  const longest = paths.reduce((a, b) => (b[1].length > a[1].length ? b : a), ['', ''] as const)
+  const under: PixelBox[] = []
+  cells.forEach((row, y) => {
+    let x = 0
+    while (x < row.length) {
+      if (!row[x]) {
+        x++
+        continue
+      }
+      let w = 1
+      while (x + w < row.length && row[x + w]) w++
+      const above = under.find(b => b.x === x && b.w === w && b.y + b.h === y)
+      if (above) above.h++
+      else under.push({ x, y, w, h: 1 })
+      x += w
+    }
+  })
+  const whole = pathOf(under)
+  if (whole.length < longest[1].length) {
+    const rest = paths.filter(([c]) => c !== longest[0])
+    return [[longest[0], whole] as const, ...rest].map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')
+  }
+  return paths.map(([c, d]) => `<path d="${d}" fill="${c}"/>`).join('')
 }
 
 type SpriteOpts = { flip?: boolean; outline?: boolean; white?: boolean }
@@ -139,7 +171,16 @@ function loop(name: string, dur: number, at: number, timing = 'linear'): string 
 }
 /** A one-shot animation; `delay` already has the elapsed time taken off. */
 function once(name: string, dur: number, delay: number, timing = 'ease-out'): string {
-  return `animation:${name} ${Math.max(0.01, dur).toFixed(2)}s ${delay.toFixed(2)}s ${timing} both`
+  // Safari's engine (the iPhone app) computes the last frame of a finished animation but does not always
+  // paint it: a slain monster stayed up beside its own body. What must vanish is held out of sight by an
+  // animation still running, long after the scene has changed.
+  if (name === 'fade' && dur <= 0.02) return `animation:off 60s ${delay.toFixed(2)}s linear both`
+  // The same for what must appear at once: played live, Chromium leaves a finished `step-end` at its first
+  // value, so every pose after the first of a fallen monster stayed out of sight. Only a live look shows it.
+  if (name === 'on' && dur <= 0.02) return `animation:up 60s ${delay.toFixed(2)}s linear both`
+  // (`reveal` too: a finished `steps()` stays one step short, and hid the last letter of what is typed)
+  const held = name === 'fade' || name === 'die' || name === 'win' || name === 'reveal' ? `,off 60s ${(delay + Math.max(0.01, dur)).toFixed(2)}s linear` : ''
+  return `animation:${name} ${Math.max(0.01, dur).toFixed(2)}s ${delay.toFixed(2)}s ${timing} both${held}`
 }
 
 // ── Palettes ─────────────────────────────────────────────────────────────────
@@ -546,7 +587,7 @@ export function heroPortraitSvg(hero: Hero, gear: readonly string[], cell = 3): 
 
 // ── Monsters (2 px cells, facing left toward the hero) ──────────────────────
 
-type FoeArt = { rows: string[]; mats: Mats; fly?: boolean; p?: number }
+type FoeArt = { rows: string[]; mats: Mats; fly?: boolean; p?: number; flicker?: boolean }
 const FOES: Record<Foe, FoeArt> = {
   slime: {
     rows: [
@@ -647,42 +688,12 @@ const FOES: Record<Foe, FoeArt> = {
   },
   // the monsters of the Code Flux, the jungle and the castle (biome-art.ts)
   ...BIOME_FOE_ART,
+  // the monsters of Claude's other tools: agents, connectors, computer use, skills, git, tests, rm (tool-foe-art.ts)
+  ...TOOL_FOE_ART,
 }
 
 // ── Objects ─────────────────────────────────────────────────────────────────
 
-const CHEST = [
-  '..MMMMMMMMMMMM',
-  '.MwwwwwwwwwwwwM',
-  'MwwwwwwwwwwwwwwM',
-  'MwwwwwwwwwwwwwwM',
-  'MMMMMMMLLMMMMMMM',
-  'MwwwwwwLLwwwwwwM',
-  'MwwwwwwwwwwwwwwM',
-  'MwwwwwwwwwwwwwwM',
-  'MwwwwwwwwwwwwwwM',
-  'MMMMMMMMMMMMMMMM',
-]
-const CHEST_MATS: Mats = { M: GOLD, w: WOOD, L: '#fff2b0' }
-const SHRINE = [
-  '.....YY',
-  '....YYYY',
-  '....YfYY',
-  '.....YY',
-  '...SSSSSSSS',
-  '....SSSSSS',
-  '....SsSSsS',
-  '....SSSSSS',
-  '....SSSSSS',
-  '....SsSSsS',
-  '....SSSSSS',
-  '....SSSSSS',
-  '...SSSSSSSS',
-  '..SSSSSSSSSS',
-]
-const SHRINE_MATS: Mats = { Y: ['#fff3b0', '#ffc94a', '#e07a1c'], f: '#ffffff', S: ['#9aa2c0', '#6b7393', '#434a66'], s: '#2e3350' }
-const CRYSTAL = ['....C', '...CCC', '..CcCCC', '.CccCCCC', 'CccCCCCCC', '.CcCCCCC', '..CCCCC', '...CCC', '....C']
-const CRYSTAL_MATS: Mats = { C: ['#e9dcff', '#b18cff', '#6a4cc0'], c: '#ffffff' }
 const COIN = ['..YYY', '.YyyYY', 'YyYYoYY', 'YyYYoYY', 'YYYYoYY', '.YYooY', '..YYY']
 const COIN_MATS: Mats = { Y: GOLD, y: '#fff6c8', o: '#a8741f' }
 const POTION = ['..cc', '..cc', '.gggg', 'rrrrrr', 'rRrrrr', 'rRrrrr', 'rrrrrr', '.rrrr']
@@ -697,52 +708,13 @@ const SHARD = ['......ii', '..iiiiIIi', 'iiiiIIIIIW', '..iiiiIIi', '......ii']
 const SHARD_MATS: Mats = { i: '#6fc4ff', I: '#cfefff', W: '#ffffff' }
 const METEOR = ['......oo', '....ooyyo', '..ooyyWWyR', 'ooyyyWWWRR', '..ooyyRRRR', '....ooRRR', '.......R']
 const METEOR_MATS: Mats = { o: '#ff8a2a', y: '#ffd24a', W: '#fff8d0', R: '#7a3a2a' }
+/** A torn grimoire page, written in runes. */
+const PAGE = ['.WWWWWWWW.', 'WWWWWWWWWW', 'WrrWrrrWWW', 'WWWWWWWWWw', 'WrrrrWrrWw', 'WWWWWWWWWw', 'WWWuuWWWWw', 'WWuuuuWWWw', 'WWWuuWWWww', 'WWWWWWWWw.', 'WWwWWWwW..', '.w..Ww....']
+const PAGE_MATS: Mats = { W: ['#fff6d8', '#efdcae', '#c9ab74'], w: '#b8935a', r: '#7a5230', u: '#9a3df0' }
 const VOID = ['..VVVV', '.VvvvvV', 'VvkkkkvV', 'VvkkkkvV', 'VvkkkkvV', '.VvvvvV', '..VVVV']
 const VOID_MATS: Mats = { V: '#b18cff', v: '#5b2a9a', k: '#05010d' }
 const FLAME = ['....yy', '..yyyoo', '.yWWyoor', 'yWWWyoorr', '.yWWyoor', '..yyyoo', '....yy']
 
-const DRAGON = [
-  '...............HH',
-  '.............HH......HH...........wwww',
-  '............HH....HHHHH..........Wwwwwww',
-  '...........HH...HHHH............WwwwwwWWwww',
-  '..........HH...HHH.............WWwWwWwWWWWwww',
-  '..........HH..HHH.............WWWwWwWWwWWWWWWwww',
-  '.........HHDDHHH.............WWWwwWwWWwwWWWWWWWwww',
-  '.......DDHHDDHHDD............WWWwWWwWWWwWWWWWWWWWWwww',
-  '...DDDDDDDDDDDDDDD...........WWWwWWwWWWWwWWWWWWWWWWWwww',
-  '..DDDDDDDDEEDDDDDD...........WWwwWWwwWWWwwWWWWWWWWWWWWWw',
-  '..DmDDDDDDDDDDDDDD..........WWWwWWWWwWWWWwWWWWWW.WWWWW',
-  '..DDDDDDDDDDDDDDDD..........WWWwWWWWwWWWWWwWWWW....WW',
-  '..DDDDDDDDDDDDDDDD..........WWwwWWWWwWWWWWwwWWW',
-  '..TmTmTmTmmmDDDDDD..........WWwWWWWWwWWW..WwWW',
-  '..mmmmmmmmmmDDDDDDHH........WWwWWWWWwWWW...WwW',
-  '...mmTmTmTmmDDDDDDHH........WwwWWWWWwWW.....Ww',
-  '....DDDDDDDDbDDDDDDD........WwWWWWWWwW',
-  '.....DDDDDDDbDDDDDDDHH......HwW.HWWWwW',
-  '............bDDDDDDDHHD.H..HHw.HH...Hw',
-  '............bBDDDDDDDDDHHDDDDDDDDD.HH.................H',
-  '.............BBDDDDDDDDDDDDDDDDDDDDD..................HH',
-  '.............BBbDDDDDDDDDDDDDDDDDDDDDD.HH............HHH',
-  '..............BbBDDDDDDDDDDDDDDDDDDDDDDHH............HHH',
-  '...............bBBDDDDDDDDDDDDDDDDDDDDDD.............HHH',
-  '................BBbDDDDDDDDDDDDDDDDDDDDD...HH.......HHHHH',
-  '.................BbBBDDDDDDDDDDDDDDDDDDDD..HH........HHHH',
-  '..................bBBbBDDDDDDDDDDDDDDDDDDL...........DHH',
-  '...................BBbBBDDDDDBbDDDDDDDDDDLL..........DDD',
-  '...................BBbBBDDDbBBbBBDDDDDDDDLLD........DDD',
-  '....................BbBBbBBbBBbBBbDDDDDDLLLDDD.....DDDD',
-  '....................BLLLLLBbBBbBBbBDDDDDLLLDDDDDDDDDDD',
-  '.....................LLLLLBbBBbBBbBDDDDLLLLDDDDDDDDDDD',
-  '.....................LLLLLBbBBbBBbDDDDLLLLLDDDDDDDDDD',
-  '.....................LLLLLBbBBbBBDDDLLLLLLDDDDDDDDDD',
-  '.....................LLLLLBbBBbDDD.LLLLLL.DDDDDDDD',
-  '.....................LLLLL..........LLLLL',
-  '.....................LLLLL..........LLLLL',
-  '...................LLLLLLL........LLLLLLLL',
-  '...................LLLLLLL........LLLLLLLL',
-  '...................C.C.C..........C.C.C.C',
-]
 const DRAGON_MATS: Mats = {
   W: ['#7a2a50', '#5b1d3a', '#3a1024'],
   w: ['#d86a6a', '#a8404a', '#6a2030'],
@@ -752,6 +724,8 @@ const DRAGON_MATS: Mats = {
   E: '#ffe45c',
   T: '#fff2e0',
   m: '#4a0a14',
+  r: '#e0606e',
+  k: OUTLINE,
   C: '#2b1020',
   L: ['#c8404a', '#962630', '#5e1420'],
   b: '#c87a30',
@@ -762,6 +736,26 @@ const DRAGON_MATS: Mats = {
 const W = 480
 const H = 270
 const GROUND = 214
+
+/** A cell of the pane's code font, in CSS pixels (13 px, lines of 1.2). */
+const CELL = { w: 7.8, h: 16 }
+/** The margins around the chat's column and around the pane's body, in CSS pixels. */
+const MARGINS = 96
+/** What the scene may take of the room the chat and the game share (the list of conversations is not in it). */
+export const SCENE_SHARE = 0.4
+/**
+ * The widest the scene is drawn: it fills the pane up to 40 % of the room it shares with the chat, then stops
+ * growing (stretched further, its pixels get coarse), and never takes more than 60 % of the height.
+ * All in cells: `rows` the surface's height, `chat` the width of the chat's column, `pane` that of the pane's body.
+ * When the two widths are not known, a size of its own.
+ */
+export function sceneWidth(o: { rows?: number | undefined; chat?: number | undefined; pane?: number | undefined } = {}): number {
+  // before its first layout the pane says 1
+  const known = (o.chat ?? 0) > 10 && (o.pane ?? 0) > 10
+  const share = known ? SCENE_SHARE * (((o.chat ?? 0) + (o.pane ?? 0)) * CELL.w + MARGINS) : 576
+  const tall = o.rows ? (o.rows * CELL.h * 0.6 * W) / H : Infinity
+  return Math.round(Math.max(320, Math.min(share, tall)))
+}
 /** Ground speed in px per second: one 48px tile every half second. */
 const V = 96
 const STEP = 0.25
@@ -784,10 +778,26 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes glow{0%,100%{opacity:.35}50%{opacity:1}}
 @keyframes orbit{from{transform:rotate(0deg) translateX(30px) rotate(0deg)}to{transform:rotate(360deg) translateX(30px) rotate(-360deg)}}
 @keyframes fly{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes gone{0%,100%{opacity:0}}
+@keyframes seen{0%,100%{opacity:1}}
+@keyframes lunge{0%,100%{transform:translate(0,0)}24%{transform:translate(calc(var(--lx)*.5),calc(var(--ly)*.35 - var(--arc)))}48%,56%{transform:translate(var(--lx),var(--ly))}78%{transform:translate(calc(var(--lx)*.45),calc(var(--ly)*.35 - var(--arc)*.7))}}
+@keyframes hurl{0%{opacity:1;transform:translate(0,0)}50%{transform:translate(calc(var(--lx)*.5),calc(var(--ly)*.5 - 16px))}99%{opacity:1}100%{opacity:0;transform:translate(var(--lx),var(--ly))}}
+@keyframes moves{to{transform:translateY(var(--fy))}}
+@keyframes knock{0%{transform:translateX(0)}30%{transform:translateX(10px)}100%{transform:translateX(0)}}
+@keyframes on{from{opacity:0}to{opacity:1}}
+@keyframes flapU{0%,24.9%{opacity:1}25%,100%{opacity:0}}
+@keyframes flapM{0%,24.9%{opacity:0}25%,49.9%{opacity:1}50%,74.9%{opacity:0}75%,100%{opacity:1}}
+@keyframes flapD{0%,49.9%{opacity:0}50%,74.9%{opacity:1}75%,100%{opacity:0}}
+@keyframes swoop{0%{transform:translate(190px,-46px)}40%{transform:translate(84px,-34px)}62%{transform:translate(34px,-46px)}82%{transform:translate(4px,-38px)}100%{transform:translate(0,0)}}
+@keyframes reel{0%,100%{transform:translateX(0)}22%{transform:translateX(14px)}60%{transform:translateX(9px)}}
+@keyframes blow{0%,100%{filter:none}30%,70%{filter:brightness(3)}}
+@keyframes thud{0%,100%{transform:translateY(0)}20%{transform:translateY(4px)}45%{transform:translateY(-3px)}70%{transform:translateY(2px)}}
 @keyframes approach{from{transform:translateX(170px)}to{transform:translateX(0)}}
 @keyframes drift{to{transform:translateX(-30px)}}
 @keyframes slide{to{transform:translateX(var(--mx))}}
 @keyframes fade{to{opacity:0}}
+@keyframes off{0.01%,to{opacity:0}}
+@keyframes up{0%{opacity:0}0.01%,to{opacity:1}}
 @keyframes win{0%{opacity:0}6%,94%{opacity:1}100%{opacity:0}}
 @keyframes stay{0%{opacity:0}10%,100%{opacity:1}}
 @keyframes reveal{from{transform:scaleX(1)}to{transform:scaleX(0)}}
@@ -805,9 +815,10 @@ text{font-family:ui-monospace,Menlo,monospace}
 @keyframes flash{0%,100%{opacity:0}35%,65%{opacity:1}}
 @keyframes fire{0%{opacity:0;transform:translateX(0) scale(.5)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateX(-180px) scale(1.3)}}
 @keyframes guard{0%{opacity:0;transform:scale(.7)}25%{opacity:.95;transform:scale(1.06)}70%{opacity:.85;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
-@keyframes rear{0%,100%{transform:translateX(0)}35%{transform:translateX(10px)}60%{transform:translateX(-8px)}}
-@keyframes fall{0%{transform:translateY(0);opacity:1;filter:none}10%,30%,50%{filter:brightness(4)}20%,40%{filter:none}100%{transform:translateY(80px);opacity:0}}
 @keyframes rain{from{transform:translateY(-30px)}to{transform:translateY(290px)}}
+@keyframes hush{0%,100%{opacity:1}6%,94%{opacity:0}}
+@keyframes blow-in{0%{opacity:0;transform:scale(2.6)}9%{opacity:1;transform:scale(.9)}14%{transform:scale(1.07)}20%,80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes slam{0%{opacity:0;transform:scale(2.8)}45%{opacity:1;transform:scale(.9)}70%{transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}
 @keyframes pop{0%{transform:scale(0)}60%{transform:scale(1.06)}100%{transform:scale(1)}}
 @keyframes spark{0%{opacity:0;transform:translate(0,0)}12%{opacity:1}100%{opacity:0;transform:translate(var(--sx),-52px)}}
 @keyframes breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.025)}}
@@ -923,6 +934,7 @@ function defs(sky: readonly string[]): string {
   })
   d += `<radialGradient id="glowC"><stop offset="0" stop-color="#7df9ff" stop-opacity=".7"/><stop offset="1" stop-color="#7df9ff" stop-opacity="0"/></radialGradient>
 <radialGradient id="glowF"><stop offset="0" stop-color="#ff9a3c" stop-opacity=".7"/><stop offset="1" stop-color="#ff3c2e" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowP"><stop offset="0" stop-color="#ffe9a0" stop-opacity=".8"/><stop offset="1" stop-color="#ffe9a0" stop-opacity="0"/></radialGradient>
 <radialGradient id="glowV"><stop offset="0" stop-color="#b18cff" stop-opacity=".7"/><stop offset="1" stop-color="#b18cff" stop-opacity="0"/></radialGradient>
 <radialGradient id="aura"><stop offset="0" stop-color="#ffd76b" stop-opacity=".5"/><stop offset="1" stop-color="#ffd76b" stop-opacity="0"/></radialGradient>`
   return d + '</defs>'
@@ -1075,6 +1087,11 @@ function world(q: Quest, isBoss: boolean, still = false): string {
 
 // ── Biomes that follow Claude (biomes.ts, biome-art.ts): the world, or a themed one ──
 
+/** The same, lent to big-spells.ts. */
+/** The middle of the moon in each region's sky, where there is one. */
+const LIGHT_AT: Partial<Record<BiomeId, { x: number; y: number }>> = { default: { x: 422, y: 60 }, jungle: { x: 406, y: 48 }, castle: { x: 94, y: 48 } }
+const BIG: BigKit = { w: W, h: H, ground: GROUND, sprite, at, rnd }
+
 /** The scene's pixel tools, lent to biome-art.ts. */
 const KIT = { sprite, at, loop }
 
@@ -1083,12 +1100,14 @@ function backdrop(q: Quest, isBoss: boolean, still: boolean): string {
   const v = biomeView(q.biome, q.at, isBoss)
   const layer = (id: typeof v.id, boss: boolean) => (id === 'default' ? world(q, boss, still) : biomeBackdrop(KIT, id, { at: q.at, still, boss }))
   const now = layer(v.id, isBoss)
-  return `<style>${BIOME_CSS}</style>` + (v.from ? layer(v.from, false) + fadeIn(now, v.el) : now)
+  // a monster that puts the sky out: no crossfade under the dark, the new region is there at once
+  const dark = q.phase === 'event' && q.ev?.kind === 'foe' && FOE_ACTS[q.ev.foe]?.looms === true
+  return `<style>${BIOME_CSS}</style>` + (v.from && !dark ? layer(v.from, false) + fadeIn(now, v.el) : now)
 }
 
 // ── The hero: always walking, feet on the grass, a squash at every step ─────
 
-function hero(q: Quest, flashes: number[]): string {
+function hero(q: Quest, flashes: number[], quiet: Quiet = []): string {
   const at0 = q.at
   const gear = looks(q.prog)
   const ch = characterOf(q)
@@ -1111,8 +1130,9 @@ function hero(q: Quest, flashes: number[]): string {
   // just over the top of the sprite: where the sorcerer's hood ends, or lower for a shorter hero
   const top = heroRows(ch, gear, 0).findIndex(r => /[^.]/.test(r))
   const barY = HERO_Y - 12 + Math.max(0, top - 9) * P
-  s += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
-  s += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
+  const bar = `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>` +
+    `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
+  s += signs(bar, quiet)
   const tip = staffTip(q)
   for (const d of flashes) {
     s += `<g style="opacity:0;${once('flash', 0.3, d)}"><circle cx="${tip.x}" cy="${tip.y}" r="12" fill="url(#glowC)"/>${at(tip.x - 6, tip.y - 6, sprite('orb', ORB, ORB_MATS, P, { outline: false }))}</g>`
@@ -1200,9 +1220,132 @@ function typedBanner(label: string, code: string, d: number, dur: number): strin
   return `<g>${b}<g style="opacity:0;${show}">${cover}</g></g>`
 }
 
-function castLabel(c: Cast, prefix = L('SPELL', 'SORT')): string {
-  const sp = spellById(c.spell)
-  return `${prefix} · ${sp.name} · ${L(`${pc(c.chance)} chance`, `${pc(c.chance)} de chance`)}`
+// ── The spell bubble: the hero says his spell, over his head ─────────────────
+
+/** Longest line of code in the bubble: it stays left of the monsters and of the damage counter. */
+const BUBBLE_CHARS = 20
+const BUBBLE_X = 10
+/** The bubble's bottom edge; its tail points at the hero's life bar just under it. */
+const BUBBLE_BOTTOM = 130
+const PAPER = '#f3f6ff'
+
+/** Splits a line of code at a space, so that each part fits the bubble. */
+function bubbleLines(code: string): string[] {
+  const out: string[] = []
+  for (const word of code.split(' ')) {
+    const last = out[out.length - 1]
+    if (last !== undefined && last.length + 1 + word.length <= BUBBLE_CHARS) out[out.length - 1] = `${last} ${word}`
+    else out.push(cut(word, BUBBLE_CHARS))
+  }
+  return out
+}
+
+/** The bubble, `d` seconds in: a small title, then the code typing itself line by line. `dur` 0 keeps it up. */
+function bubble(title: string, code: string, d: number, dur: number): string {
+  const show = dur > 0 ? once('win', dur, d, 'linear') : once('stay', 0.15, d, 'linear')
+  const lines = bubbleLines(code)
+  const w = Math.ceil(Math.max(title.length * 6, ...lines.map(l => l.length * 7.3)) / 2) * 2 + 20
+  const h = 22 + lines.length * 14
+  const y = BUBBLE_BOTTOM - h
+  // it opens from the hero's mouth
+  let s = `<g style="opacity:0;${show}"><g style="transform-origin:${HCX}px ${BUBBLE_BOTTOM}px;${once('pop', 0.2, d)}">${frame(BUBBLE_X, y, w, h, PAPER, OUTLINE, 1)}`
+  // a stepped tail, like the rest of the pixels
+  const tx = HCX - 10
+  s += `<path d="M${tx - 2} ${BUBBLE_BOTTOM - 2}h16v4h-4v4h-4v4h-4v-4h-4z" fill="${OUTLINE}"/><path d="M${tx} ${BUBBLE_BOTTOM - 2}h12v2h-4v4h-4v-4h-4z" fill="${PAPER}"/>`
+  s += `<text x="${BUBBLE_X + 10}" y="${y + 14}" font-size="10" font-weight="700" fill="#2f6f9e">${esc(title)}</text>`
+  lines.forEach((l, i) => {
+    const ly = y + 28 + i * 14
+    s += `<text x="${BUBBLE_X + 10}" y="${ly}" font-size="12" font-weight="700" fill="#141a33">${esc(l)}</text>`
+    s += `<rect x="${BUBBLE_X + 8}" y="${ly - 11}" width="${w - 14}" height="14" fill="${PAPER}" style="transform-box:fill-box;transform-origin:right;${once('reveal', 0.16, d + 0.04 + i * 0.14, 'steps(8)')}"/>`
+  })
+  return s + `</g></g>`
+}
+
+/** The strongest spells' letters, by school. */
+const SHOUT: Partial<Record<Spell['school'], string>> = { feu: '#ff7a1f', glace: '#3f8cff', temps: '#19c4b4', interdit: '#9a3df0' }
+/** How long a shouted spell waits before it leaves: its name, beat by beat, then a breath. The forbidden one takes its time. */
+const CRY = { beat: 0.2, wait: 1.1, after: 0.5 }
+const CRY_FORBIDDEN = { beat: 0.26, wait: 1.55, after: 0.6 }
+/** The one that takes its shape from the sky: time to see it leave the moon and come over the hero. */
+const CRY_SKY = { beat: 0.2, wait: 1.4, after: 0.5 }
+const cryOf = (c: Pick<Cast, 'spell' | 'form'>) => (castSpell(c).school === 'interdit' ? CRY_FORBIDDEN : castSpell(c).faces ? CRY_SKY : CRY)
+
+/** The wait before this spell leaves: its name first, when it is shouted. */
+export function cryTime(c: Pick<Cast, 'spell' | 'form'>): number {
+  return castSpell(c).cry ? cryOf(c).wait : 0
+}
+/** The time a shouted spell keeps for itself once it has landed: nobody strikes back, nothing is written but its damage. */
+export function cryAfter(c: Pick<Cast, 'spell' | 'form'>): number {
+  return castSpell(c).cry ? cryOf(c).after : 0
+}
+
+/**
+ * The signs of a fight (life bars, names, small numbers), out of sight while a shouted spell plays:
+ * nothing to read but its name, then its damage. `quiet`: from when to when, in seconds from now.
+ */
+type Quiet = readonly (readonly [number, number])[]
+function signs(inner: string, quiet: Quiet): string {
+  if (quiet.length === 0 || inner === '') return inner
+  return `<g style="animation:${quiet.map(([a, b]) => `hush ${(b - a).toFixed(2)}s ${a.toFixed(2)}s linear`).join(',')}">${inner}</g>`
+}
+/** The fighters, all in one colour during the impact frames. */
+const inkedBy = (inner: string, inks: readonly string[]) => (inks.length > 0 ? `<g class="bs-ink" style="animation:${inks.join(',')}">${inner}</g>` : inner)
+
+/** What a shouted spell dealt in all, slammed over the whole scene once the impact frames are over; `word` under it, if any. */
+function blowNumber(n: number, d: number, sp: number, word = ''): string {
+  const text = `−${bigNumber(n)}`
+  const size = Math.min(92, Math.floor(380 / (text.length * 0.6)))
+  const t = (attrs: string) => `<text x="${W / 2}" y="112" font-size="${size}" font-weight="900" text-anchor="middle" stroke-linejoin="round" paint-order="stroke" transform="rotate(-4 ${W / 2} 90)" ${attrs}>${text}</text>`
+  return `<g style="opacity:0;transform-origin:${W / 2}px 90px;animation:blow-in ${(1 * sp).toFixed(2)}s ${d.toFixed(2)}s linear">${t(`fill="${OUTLINE}" stroke="${OUTLINE}" stroke-width="20"`)}${t(`fill="${CRIMSON}" stroke="#ffffff" stroke-width="9"`)}${word && `<text x="${W / 2}" y="140" font-size="20" font-weight="900" text-anchor="middle" fill="${RECORD_GOLD}" stroke="${OUTLINE}" stroke-width="7" stroke-linejoin="round" paint-order="stroke" transform="rotate(-4 ${W / 2} 90)">${word}</text>`}</g>`
+}
+
+/** When each beat lands, `d` seconds in: the staff flares with it. */
+function cryBeats(c: Cast, d: number, sp = 1): number[] {
+  return (castSpell(c).cry ?? '').split(/[· ]/).map((_, i) => d + i * cryOf(c).beat * sp)
+}
+
+/**
+ * A strongest spell, called out like a special move: straight on the scene, along the ground, its name slams in
+ * beat by beat in thick outlined letters. It is gone as the spell leaves: the impact frames hold no word.
+ */
+function shout(c: Cast, d: number, sp = 1): string {
+  const spell = castSpell(c)
+  const cry = spell.cry ?? ''
+  const letters = cry.replaceAll('·', '')
+  const size = Math.min(46, Math.floor(436 / (letters.length * 0.6)))
+  const cw = size * 0.602
+  const left = (W - letters.length * cw) / 2
+  // two passes, so that no outline bites into the letters beside it
+  let back = ''
+  let front = ''
+  let at0 = 0
+  let beatIndex = 0
+  cry.split(' ').forEach(word => {
+    for (const part of word.split('·')) {
+      const k = cryBeats(c, d, sp)[beatIndex++] ?? d
+      const x = left + (at0 + part.length / 2) * cw
+      const tilt = beatIndex % 2 ? -4 : 3
+      const y = 257 + (beatIndex % 2 ? -2 : 1)
+      const text = (attrs: string) =>
+        `<g style="transform-origin:${Math.round(x)}px ${y - 16}px;${once('slam', 0.17 * sp, k)}"><text x="${x.toFixed(1)}" y="${y}" font-size="${size}" font-weight="900" text-anchor="middle" stroke-linejoin="round" paint-order="stroke" transform="rotate(${tilt} ${Math.round(x)} ${y - 16})" ${attrs}>${esc(part)}</text></g>`
+      back += text(`fill="${OUTLINE}" stroke="${OUTLINE}" stroke-width="15"`)
+      front += text(`fill="${SHOUT[spell.school] ?? '#3a8fb0'}" stroke="#ffffff" stroke-width="7"`)
+      at0 += part.length
+    }
+    at0 += 1
+  })
+  return `<g style="${once('fade', 0.02, d + cryTime(c) * sp, 'linear')}">${back}${front}</g>`
+}
+
+/** What the hero says as he casts: a bubble, or the name of his strongest spells shouted (drawn over everything). */
+function castSay(c: Cast, d: number, dur: number, title?: string): { under: string; over: string } {
+  if (castSpell(c).cry) return { under: '', over: shout(c, d) }
+  return { under: title ? bubble(title, castSpell(c).code, d, dur) : castBubble(c, d, dur), over: '' }
+}
+
+function castBubble(c: Cast, d: number, dur: number): string {
+  const sp = castSpell(c)
+  return bubble(sp.name, sp.code, d, dur)
 }
 
 // ── Map events ───────────────────────────────────────────────────────────────
@@ -1211,9 +1354,13 @@ const T0 = 1.3
 const GAP = 0.6
 const FLY = 0.4
 
-export function eventSeconds(ev: Pick<MapEvent, 'kind' | 'casts' | 'speed'>): number {
+/** What a grimoire page adds to a scene, the time to read its spell's name. */
+const PAGE_READ = 0.8
+
+export function eventSeconds(ev: Pick<MapEvent, 'kind' | 'casts' | 'speed' | 'page'>): number {
   const n = ev.kind === 'shrine' || ev.kind === 'thought' ? 1 : Math.max(1, ev.casts.length)
-  return (T0 + n * GAP + 1.1) * ev.speed
+  const cries = ev.kind === 'foe' ? ev.casts.reduce((s, c) => s + cryTime(c) + cryAfter(c), 0) : 0
+  return (T0 + n * GAP + cries + 1.1 + (ev.page ? PAGE_READ : 0)) * ev.speed
 }
 
 function foeSize(foe: Foe): { w: number; h: number } {
@@ -1230,14 +1377,207 @@ function tag(x: number, y: number, text: string, style = ''): string {
   return `<text x="${x}" y="${y}" font-size="12" font-weight="700" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="${style}">${esc(text)}</text>`
 }
 
-function event(q: Quest, ev: MapEvent): string {
+const patches = new Map<string, string | null>()
+/** The cells pose `i` has different from pose `j`; null when it would have to rub some out, or is not the same size. */
+function changes(key: string, i: number, j: number, rows: readonly string[], from: readonly string[], mats: Mats): string | null {
+  const id = `${key}|${i}|${j}`
+  const hit = patches.get(id)
+  if (hit !== undefined) return hit
+  const now = colours(rows, mats, false, true)
+  const was = colours(from, mats, false, true)
+  let out: string | null = null
+  if (now.length === was.length && now.every((r, y) => r.length === was[y]?.length && r.every((c, x) => c !== null || was[y]?.[x] === null)))
+    out = rects(now.map((r, y) => r.map((c, x) => (c === was[y]?.[x] ? null : c))), 1, -1, -1, false)
+  patches.set(id, out)
+  return out
+}
+
+/** The tallest pose's rows: every pose stands on the same last row. */
+function actFeet(a: FoeActs): number {
+  return Math.max(...[...a.move.map(m => m[0]), a.hurt, ...a.strike, ...a.die, ...(a.enter ?? [])].map(rows => rows.length))
+}
+
+/** A monster's poses, each drawn once for the whole swarm and shown wherever it is needed. */
+function actDefs(id: string, a: FoeActs, mats: Mats, p: number, ns = ''): { defs: () => string; css: string; show: (rows: readonly string[], up?: number) => string } {
+  const all = [...new Set([...a.move.map(m => m[0]), a.hurt, ...a.strike, ...a.die, ...(a.enter ?? []), ...(a.stays ? [a.stays] : []), ...(typeof a.reach === 'string' ? [] : 'opens' in a.reach ? a.reach.opens : [a.reach])])]
+  const feet = actFeet(a)
+  // only the poses this fight shows are drawn, one unit a cell then scaled: shorter to write;
+  // a pose close to one already drawn (an eyelid, a pupil) is that one, plus the cells that change
+  const shown = new Set<number>()
+  const inks = { ...mats, ...a.mats }
+  const defs = () => {
+    const whole: number[] = []
+    return all
+      .map((rows, i) => {
+        if (!shown.has(i)) return ''
+        const full = sprite(`act-${id}-${i}`, rows, inks, 1)
+        let body = ''
+        for (const j of whole) {
+          const patch = changes(`act-${id}`, i, j, rows, all[j] ?? [], inks)
+          if (patch !== null && patch.length < full.length * 0.7 && (body === '' || patch.length < body.length)) body = `<use href="#${ns}body${j}"/>${patch}`
+        }
+        if (body === '') {
+          whole.push(i)
+          body = `<g id="${ns}body${i}">${full}</g>`
+        }
+        return `<g id="${ns}act${i}" transform="translate(${-a.left * p} ${(feet - rows.length) * p})scale(${p})">${body}</g>`
+      })
+      .join('')
+  }
+  // one set of keyframes per step of the loop: there for its share, gone for the rest
+  let from = 0
+  const css = a.move
+    .map(([, share], i) => {
+      const [x, y] = [from, from + share]
+      from = y
+      const off = (k: number) => (k > 0 && k < 100 ? `${k}%` : '')
+      const hidden = [x > 0 ? '0%' : '', off(x - 0.1), off(y), y < 100 ? '100%' : ''].filter(k => k !== '')
+      return `@keyframes ${ns}mv${i}{${hidden.join(',')}{opacity:0}${x}%,${+(y - 0.1).toFixed(1)}%{opacity:1}}`
+    })
+    .join('')
+  const show = (rows: readonly string[], up = 0) => {
+    const i = all.indexOf(rows)
+    shown.add(i)
+    return `<use href="#${ns}act${i}"${up ? ` y="${-up * p}"` : ''}/>`
+  }
+  return { defs, css, show }
+}
+
+/** A monster's leap onto the hero and back: how long after the blow it takes off, how long it lasts, when it lands on him. */
+const TAKEOFF = 0.12
+const LEAP = 0.46
+const LANDS = TAKEOFF + LEAP * 0.48
+
+type Moment = { at: number; dur: number }
+type ActTimes = {
+  at0: number
+  /** When a spell strikes it without killing it, and for how long it shows. */
+  hits: Moment[]
+  /** When it strikes back. */
+  strikes: number[]
+  dies?: number
+  sp: number
+  /** From where it stands to the hero, in px. */
+  toHero: { x: number; y: number }
+  /** From where it hangs to the ground, in px. */
+  toGround: number
+  /** When the fight starts. */
+  start: number
+  /** Px per cell. */
+  p: number
+  /** How far the swarm has drifted at each strike, in px. */
+  drifts: number[]
+  /** The prefix of its drawings' ids, when it is not the swarm's. */
+  ns?: string
+}
+
+/** One monster of a swarm that acts: it moves, takes the blows, strikes back, dies. */
+function acting(a: FoeActs, show: (rows: readonly string[], up?: number) => string, o: ActTimes): string {
+  const { sp } = o
+  const play = (name: string, when: Moment[]) => when.map(m => `${name} ${m.dur.toFixed(2)}s ${m.at.toFixed(2)}s linear`).join(',')
+  const during = (when: Moment[], inner: () => string) => (when.length ? `<g style="opacity:0;animation:${play('seen', when)}">${inner()}</g>` : '')
+  const move = a.move.map(([rows, , up], i) => `<g style="${loop(`${o.ns ?? ''}mv${i}`, a.beat, o.at0)}">${show(rows, up)}</g>`).join('')
+  const blows = o.strikes.map(at => ({ at, dur: LEAP * sp }))
+  // while it is struck or strikes, its walk is hidden and that pose is shown instead
+  const busy = play('gone', [...o.hits, ...blows])
+  let g = busy ? `<g style="animation:${busy}">${move}</g>` : move
+  if (a.enter) {
+    const comes = (i: number) => o.start + (0.35 + (i * 0.85) / (a.enter?.length ?? 1)) * sp
+    const n = a.enter.length
+    g = `<g style="${once('on', 0.01, comes(n), 'step-end')}">${g}</g>`
+    g += a.enter
+      .map((rows, i) => {
+        const pose = `<g style="${once('fade', 0.01, comes(i + 1), 'step-end')}">${show(rows)}</g>`
+        return i > 0 ? `<g style="${once('on', 0.01, comes(i), 'step-end')}">${pose}</g>` : pose
+      })
+      .join('')
+  }
+  g += during(o.hits, () => `<g style="animation:${play('knock', o.hits)}">${show(a.hurt)}</g>`)
+  const go = `--lx:${Math.round(o.toHero.x)}px;--ly:${Math.round(o.toHero.y)}px`
+  if (typeof a.reach === 'string') {
+    const arc = a.reach === 'leap' ? 30 : a.reach === 'dive' ? -8 : 3
+    // with a second drawing, the first one is the wind-up and the second one the blow itself
+    const [first = a.hurt, second] = a.strike
+    const hit = LEAP * sp * 0.34
+    const twoStep = second && blows.length
+      ? during(blows.map(b => ({ at: b.at, dur: hit })), () => show(first)) + during(blows.map(b => ({ at: b.at + hit, dur: b.dur - hit })), () => show(second))
+      : blows.length ? show(first) : ''
+    if (a.stays) {
+      const portal = a.stays
+      g += during(blows, () => show(portal))
+    }
+    g += during(blows, () => `<g style="${go};--arc:${arc}px;animation:${play('lunge', blows)}">${twoStep}</g>`)
+  } else if ('opens' in a.reach) {
+    // it stays where it is, and something opens on the hero, one drawing after another
+    const { opens, holds } = a.reach
+    g += during(blows, () => show(a.strike[0] ?? a.hurt))
+    const wide = Math.max(...opens.flat().map(r => r.length)) * o.p
+    const high = Math.max(...opens.map(rows => rows.length)) * o.p
+    o.strikes.forEach((from, k) => {
+      const x = o.toHero.x - 34 - wide / 2 + a.left * o.p - (o.drifts[k] ?? 0)
+      const step = 0.07 * sp
+      const frames = opens.map((rows, i) => during([{ at: from + i * step, dur: i < opens.length - 1 ? step : (holds ?? 0.5) * sp }], () => show(rows))).join('')
+      g += at(x, o.toGround - 32 + high / 2, frames)
+    })
+  } else {
+    // it stays where it is and throws: the stone leaves as the arms come down, and lands on the hero
+    const cut = 0.1 * sp
+    const [raise = a.hurt, thrown = raise] = a.strike
+    g += during(blows.map(b => ({ at: b.at, dur: cut })), () => show(raise))
+    g += during(blows.map(b => ({ at: b.at + cut, dur: b.dur - cut })), () => show(thrown))
+    const flight = blows.map(b => ({ at: b.at + cut * 0.6, dur: LEAP * sp * 0.48 - cut * 0.6 }))
+    if (flight.length) g += `<g style="opacity:0;${go};animation:${play('hurl', flight)}">${show(a.reach, 12)}</g>`
+  }
+  if (o.dies === undefined) return g
+  const d = o.dies
+  const from = (i: number) => d + (a.dieAt?.[i] ?? i * 0.13) * sp
+  const last = a.die.length - 1
+  const end = Math.max(0.85, (a.dieAt?.[last] ?? 0) + 0.25)
+  let fallen = a.die
+    .map((rows, i) => {
+      const on = `<g style="${once('on', 0.01, from(i), 'step-end')}">${show(rows)}</g>`
+      return `<g style="${i < last ? once('fade', 0.01, from(i + 1), 'step-end') : once('fade', 0.25 * sp, d + end * sp, 'linear')}">${on}</g>`
+    })
+    .join('')
+  if (a.goes === 'down') fallen = `<g style="--fy:${Math.round(o.toGround)}px;${once('moves', 0.3 * sp, d + 0.12 * sp, 'ease-in')}">${fallen}</g>`
+  if (a.goes === 'up') fallen = `<g style="--fy:-34px;${once('moves', 0.9 * sp, d + 0.15 * sp, 'ease-out')}">${fallen}</g>`
+  return `<g style="${once('fade', 0.01, d, 'step-end')}">${g}</g><g style="${once('blow', 0.12, d, 'linear')}">${fallen}</g>`
+}
+
+/** A drawing there from `from` (always, without it) until `to` (for good, without it). */
+function shownFor(inner: string, from?: number, to?: number): string {
+  const g = to === undefined ? inner : `<g style="${once('fade', 0.01, to)}">${inner}</g>`
+  return from === undefined ? g : `<g style="${once('on', 0.01, from)}">${g}</g>`
+}
+
+/** A grimoire page found: it floats up in its light, with its spell's name and how many are found. */
+function pageFound(page: NonNullable<MapEvent['page']>, x: number, y: number, d: number, dur: number): string {
+  const spell = spellById(page.spell)
+  const all = page.n >= spell.pages
+  const words = tag(x, y - 8, `${spell.name} ${page.n}/${spell.pages}`) + (all ? tag(x, y - 22, L('SPELL LEARNED!', 'SORT APPRIS !')) : '')
+  return `<g style="opacity:0;${once('win', dur, d, 'linear')}">${at(x - 10, y, `<circle cx="10" cy="12" r="26" fill="url(#glowP)"/>${sprite('page', PAGE, PAGE_MATS, P)}`)}${words}</g>`
+}
+
+/** What is played on the whole scene: `shakes` move it, `over` is written on top and never moves. */
+type Stage = { shakes: string[]; over: string }
+
+/**
+ * `stage`: what is played on the whole scene, for drawScene. `grand`: how many shouted spells get their
+ * big drawing, counted from the last one; those before it are shouted, but drawn as ordinary spells.
+ */
+function event(q: Quest, ev: MapEvent, stage: Stage, grand: number): string {
   const sp = ev.speed
   const el = Math.max(0, (q.at - ev.at) / 1000)
   const t = (sec: number) => sec * sp - el
   const dur = eventSeconds(ev)
   const n = ev.casts.length
   let s = ''
+  let said = ''
+  let veil = ''
+  const defs = new Map<string, string>()
   const flashes: number[] = []
+  const inks: string[] = []
+  const quiet: [number, number][] = []
   const o = staffTip(q)
 
   if (ev.kind === 'foe') {
@@ -1250,15 +1590,31 @@ function event(q: Quest, ev: MapEvent): string {
     const total = m * fw + (m - 1) * gap
     const x0 = Math.max(150, Math.min(300, 466 - total))
     const pos = foes.map((_, k) => ({ x: x0 + k * (fw + gap), y: f.fly ? 100 + (k % 2) * 28 : GROUND + 2 - fh }))
-    const hitSec = (i: number) => T0 + i * GAP + FLY
+    // a shouted spell waits for its name, and everything after it waits too
+    const leaves = (i: number) => T0 + i * GAP + ev.casts.slice(0, i + 1).reduce((sum, c, j) => sum + cryTime(c) + (j < i ? cryAfter(c) : 0), 0)
+    const hitSec = (i: number) => leaves(i) + FLY
+    const targetsOf = (c: Cast) => c.targets ?? [0]
+    // once a shouted spell has landed, the others wait for it to be over
+    const answer = (i: number) => hitSec(i) + cryAfter(ev.casts[i] ?? { spell: '' })
+    const bigAt = (i: number) => cryTime(ev.casts[i] ?? { spell: '' }) > 0 && ev.casts.slice(i + 1).filter(x => cryTime(x) > 0).length < grand && (ev.casts[i]?.targets ?? [0]).length > 0
+    ev.casts.forEach((c, i) => {
+      if (bigAt(i)) quiet.push([t(leaves(i) - cryTime(c)) - 0.05, t(answer(i))])
+    })
     // the whole swarm comes in, then drifts slowly toward the hero
     const drift = (sec: number) => -30 * Math.min(1, Math.max(0, (sec * sp - 1.2 * sp) / (dur - 1.2 * sp)))
-    const targetsOf = (c: Cast) => c.targets ?? [0]
     const centre = (k: number, sec: number) => {
       const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
       return { x: p0.x + fw / 2 + drift(sec), y: p0.y + fh / 2 }
     }
 
+    const acts = FOE_ACTS[ev.foe]
+    const act = acts && actDefs(ev.foe, acts, f.mats, f.p ?? P)
+    // who strikes back after each spell: the first one still up
+    const striker = ev.casts.map((c, i) => {
+      if ((c.hurt ?? 0) <= 0) return -1
+      return foes.findIndex(fo => fo.dies < 0 || fo.dies > i)
+    })
+    const struck = acts ? LANDS : 0.15
     let group = ''
     foes.forEach((fo, k) => {
       const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
@@ -1267,36 +1623,98 @@ function event(q: Quest, ev: MapEvent): string {
       const zings = ev.casts
         .map((c, i) => (targetsOf(c).includes(k) && fo.dies !== i ? `zing .28s ${t(hitSec(i)).toFixed(2)}s linear` : ''))
         .filter(x => x !== '')
+      if (acts && act) {
+        const strikes = ev.casts.flatMap((_, i) => (striker[i] === k ? [t(answer(i) + TAKEOFF)] : []))
+        // the one that strikes back shows the blow only until it takes off
+        const hits = ev.casts.flatMap((c, i) => (targetsOf(c).includes(k) && fo.dies !== i ? [{ at: t(hitSec(i)), dur: striker[i] === k ? TAKEOFF * sp : 0.26 }] : []))
+        for (const [i, h] of (ev.helps ?? []).entries()) if (h.target === k) hits.push({ at: t(lightLands(i)), dur: 0.24 })
+        const feet = actFeet(acts) * (f.p ?? P)
+        const one = acting(acts, act.show, {
+          at0: q.at + k * 290,
+          hits,
+          strikes,
+          sp,
+          toHero: { x: HCX + 34 - p0.x, y: f.fly ? GROUND - 26 - (p0.y + fh / 2) : 0 },
+          toGround: GROUND + 2 - (p0.y + fh),
+          start: t(0),
+          p: f.p ?? P,
+          drifts: ev.casts.flatMap((_, i) => (striker[i] === k ? [drift(answer(i) + TAKEOFF)] : [])),
+          ...(fo.dies >= 0 ? { dies: t(hitSec(fo.dies)) } : {}),
+        })
+        group += `<g style="${fo.dies >= 0 ? '' : once('fade', 0.4 * sp, dur - 0.5 * sp - el)}">${at(p0.x, p0.y + fh - feet, one)}</g>`
+        return
+      }
       const body = at(p0.x, p0.y, sprite(`foe-${ev.foe}`, f.rows, f.mats, f.p ?? P))
       let g = `<g class="fb" style="${life}"><g class="fb"${zings.length ? ` style="animation:${zings.join(',')}"` : ''}>${body}</g></g>`
+      // there, then not there: each of them on its own beat
+      if (f.flicker) g = `<g style="${loop('bm-flaky', 1.9 + (k % 3) * 0.37, q.at + k * 617, 'steps(1)')}">${g}</g>`
       if (f.fly) g = `<g style="${loop('fly', 0.8, q.at + k * 230, 'ease-in-out')}">${g}</g>`
       group += g
     })
     const top = Math.min(...pos.map(p0 => p0.y))
-    group += tag(x0 + total / 2, top - 10, cut(shortTool(ev.label), 18) + (m > 1 ? ` ×${m}` : ''), once('fade', 0.3, t(hitSec(n - 1))))
-    s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${once('drift', dur - 1.2 * sp, 1.2 * sp - el, 'linear')}">${group}</g></g>`
+    if (act) s += `<style>${act.css}</style><defs>${act.defs()}</defs>`
+    group += signs(tag(x0 + total / 2, top - (acts ? 26 : 10), cut(shortTool(ev.label), 18) + (m > 1 ? ` ×${m}` : ''), once('fade', 0.3, t(hitSec(n - 1)))), quiet)
+    const looms = acts?.looms === true
+    if (looms) {
+      const p0 = pos[0] ?? { x: x0, y: 100 }
+      const gone = ev.killed ? once('fade', 0.6 * sp, t(hitSec(n - 1) + 0.5), 'linear') : once('fade', 0.5 * sp, dur - 0.6 * sp - el, 'linear')
+      // the night closes in behind the fighters, and the crack runs across the sky before it opens
+      veil = `<g style="${gone}"><rect width="${W}" height="${H}" fill="#050010" opacity=".62" style="${once('on', 0.7 * sp, t(0.15), 'linear')}"/></g>`
+      const y0 = p0.y + Math.round(fh / 2 / P) * P
+      const run = [0, 2, 4, 2, -2, -4, -2, 0, 4, 6, 2, 0]
+      for (let part = 0; part < 4; part++) {
+        let bits = ''
+        for (let i = 0; i < 9; i++) bits += `<rect x="${p0.x - (part * 9 + i + 1) * 8}" y="${y0 + (run[(part * 9 + i) % run.length] ?? 0)}" width="10" height="2" fill="${i % 4 === 3 ? '#4ff0ff' : '#d94ad0'}"/>`
+        veil += `<g style="${once('fade', 0.25 * sp, t(1.05 - part * 0.06), 'linear')}"><g style="${once('on', 0.01, t(0.2 + part * 0.09), 'step-end')}">${bits}</g></g>`
+      }
+    }
+    const swarm = `<g style="${looms ? '' : once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${once('drift', dur - 1.2 * sp, 1.2 * sp - el, 'linear')}">${group}</g></g>`
+    const acted = s
+    s = ''
+
+    // the familiars' lights land before the first spell
+    ev.helps?.forEach((h, i) => {
+      const at0 = lightLands(i)
+      s += numberAt(centre(h.target, at0).x, (pos[h.target]?.y ?? 0) - 4, `-${h.damage}`, '#ffb08a', t(at0))
+    })
 
     ev.casts.forEach((c, i) => {
-      const d = t(T0 + i * GAP)
+      const d = t(leaves(i))
       flashes.push(d)
       const tg = targetsOf(c)
       const hits = c.hits ?? tg.map(() => c.damage)
-      const fx = spellById(c.spell).fx
+      const fx = castSpell(c).fx
+      const big = bigAt(i)
+        ? bigSpell(BIG, fx, { o, targets: tg.map(k => centre(k, hitSec(i))), from: t(leaves(i) - cryTime(c)), leaves: d, hit: t(hitSec(i)), beat: cryOf(c).beat * sp, sp, seed: q.nonce + i * 7, defs, form: c.form, light: LIGHT_AT[q.biome?.id ?? 'default'] })
+        : undefined
+      if (big) {
+        veil += big.under
+        s += big.over
+        stage.shakes.push(...big.shakes)
+        inks.push(...big.inks)
+        // one number for the whole swarm, over everything
+        stage.over += blowNumber(hits.reduce((sum, h) => sum + h, 0), big.clear, sp)
+      }
       // one projectile per monster hit (three at most), a damage number on each
-      tg.slice(0, 3).forEach((k, j) => {
-        s += spellFx(fx, o, centre(k, hitSec(i)), d + j * 0.06, q.nonce + i * 7 + j)
+      if (!big) tg.slice(0, 3).forEach((k, j) => {
+        s += spellFx(c.form === 'moon' ? 'ice' : fx, o, centre(k, hitSec(i)), d + j * 0.06, q.nonce + i * 7 + j)
       })
-      tg.forEach((k, j) => {
+      if (!big) tg.forEach((k, j) => {
         const p0 = pos[k] ?? { x: x0, y: GROUND - fh }
-        s += numberAt(centre(k, hitSec(i)).x, p0.y - 4 - (j % 2) * 10, `-${hits[j] ?? c.damage}`, '#ffdf6b', t(hitSec(i) + j * 0.04))
+        s += signs(numberAt(centre(k, hitSec(i)).x, p0.y - 4 - (j % 2) * 10, `-${hits[j] ?? c.damage}`, '#ffdf6b', t(hitSec(i) + j * 0.04)), quiet)
       })
       // the survivors strike back
       const hurt = c.hurt ?? 0
       if (hurt > 0) {
-        s += `<g style="opacity:0;${once('flash', 0.3, t(hitSec(i) + 0.15), 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
-        s += numberAt(HCX, HERO_Y - 16, `-${hurt}`, '#ff6a6a', t(hitSec(i) + 0.15))
+        s += `<g style="opacity:0;${once('flash', 0.3, t(answer(i) + struck), 'linear')}">${at(heroX(characterOf(q)), HERO_Y, heroSprite(characterOf(q), looks(q.prog), 0, true))}</g>`
+        // beside him: over his head is where he speaks
+        s += signs(numberAt(HCX + 60, HERO_Y + 18, `-${hurt}`, '#ff6a6a', t(answer(i) + struck)), quiet)
       }
-      s += typedBanner(castLabel(c) + (tg.length > 1 ? ` · ${tg.length} cibles` : ''), spellById(c.spell).code, t(T0 + i * GAP - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
+      if (cryTime(c) > 0) {
+        const from = t(leaves(i) - cryTime(c))
+        flashes.push(...cryBeats(c, from, sp))
+        stage.over += shout(c, from, sp)
+      } else said += castBubble(c, t(leaves(i) - 0.35), i === n - 1 ? 1.5 * sp : GAP * sp)
     })
 
     // each monster that falls bursts and drops its coin
@@ -1306,57 +1724,155 @@ function event(q: Quest, ev: MapEvent): string {
       if (fo.dies < 0) return
       const sec = hitSec(fo.dies)
       const c0 = centre(k, sec)
-      const parts = m > 2 ? 6 : 10
+      const parts = acts ? 5 : m > 2 ? 6 : 10
       for (let i = 0; i < parts; i++) {
         const a = (i / parts) * Math.PI * 2
         const ppx = Math.round(Math.cos(a) * (20 + rnd(q.nonce + i + k * 9) * 18))
         const ppy = Math.round(Math.sin(a) * (16 + rnd(q.nonce + i + k * 9 + 50) * 14))
-        s += `<rect x="${Math.round(c0.x / 2) * 2 - 2}" y="${Math.round(c0.y / 2) * 2 - 2}" width="4" height="4" fill="${i % 3 ? col : '#ffffff'}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, t(sec))}"/>`
+        const bursts = t(sec) + (bigAt(fo.dies) ? 0.22 * sp : 0)
+        s += shownFor(`<rect x="${Math.round(c0.x / 2) * 2 - 2}" y="${Math.round(c0.y / 2) * 2 - 2}" width="4" height="4" fill="${i % 3 ? col : '#ffffff'}" style="opacity:0;--px:${ppx}px;--py:${ppy}px;${once('part', 0.6 * sp, bursts)}"/>`, bursts)
       }
-      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - c0.x}px;--ly:${10 - c0.y}px;${once('loot', 1, t(sec + 0.15 + k * 0.05))}">${at(c0.x - 7, c0.y - 8, sprite('coin', COIN, COIN_MATS, P))}</g>`
+      if (ev.gold > 0) s += `<g style="opacity:0;--lx:${140 - c0.x}px;--ly:${10 - c0.y}px;${once('loot', 1, t((bigAt(fo.dies) ? answer(fo.dies) : sec) + 0.15 + k * 0.05))}">${at(c0.x - 7, c0.y - 8, sprite('coin', COIN, COIN_MATS, P))}</g>`
     })
+    // the numbers and the coins of the round before give way to a shouted spell too
+    s = acted + inkedBy(swarm, inks) + s
     if (!ev.killed) {
       const left = foes.filter(fo => fo.dies < 0).length
-      s += `<text x="${x0 + total / 2 - 30}" y="${top - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(hitSec(n - 1) + 0.2))}">${left > 1 ? L('they flee!', 's’enfuient !') : L('it flees!', 's’enfuit !')}</text>`
+      s += `<text x="${x0 + total / 2 - 30}" y="${top - 18}" font-size="11" text-anchor="middle" fill="#dfe6ff" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="opacity:0;${once('num', 1, t(answer(n - 1) + 0.2))}">${left > 1 ? L('they flee!', 's’enfuient !') : L('it flees!', 's’enfuit !')}</text>`
     }
   } else if (ev.kind === 'chest') {
     const mx = -Math.round(V * dur)
-    const cy = GROUND + 2 - CHEST.length * P
+    const cy = GROUND + 2 - CHEST_SHUT.length * P
+    const lift = (CHEST_OPEN.length - CHEST_SHUT.length) * P
     const xAt = (sec: number) => 500 + 16 - V * sec * sp
-    let g = at(500, cy, sprite('chest', CHEST, CHEST_MATS, P))
-    g += `<rect x="500" y="${cy - 8}" width="32" height="6" fill="#ffd76b" style="opacity:0;${once('flash', 0.6 * sp, t(T0 + FLY))}"/>`
-    g += tag(516, cy - 12, cut(shortTool(ev.label), 18))
+    // the spell undoes the lock: the lid lifts on a line of light, then falls back, and the gold lights the grass
+    const [ajar, open] = [t(T0 + FLY), t(T0 + FLY + 0.16)]
+    let g = shownFor(`<ellipse cx="516" cy="${cy + 8}" rx="54" ry="42" fill="url(#glowP)" opacity=".8"/>`, ajar)
+    g += shownFor(at(492, cy, sprite('chest-shut', CHEST_SHUT, CHEST_MATS, P)), undefined, ajar)
+    g += shownFor(at(492, cy - P, sprite('chest-ajar', CHEST_AJAR, CHEST_MATS, P)), ajar, open)
+    g += shownFor(at(492, cy - lift, sprite('chest-open', CHEST_OPEN, CHEST_MATS, P)), open)
+    for (let i = 0; i < 6; i++) g += shownFor(`<rect x="${498 + i * 7}" y="${cy - 2}" width="${i % 2 ? 2 : 4}" height="${i % 2 ? 2 : 4}" fill="${i % 2 ? '#fff6c8' : '#ffd76b'}" style="opacity:0;--px:${(i - 2.5) * 10}px;--py:${-26 - (i % 3) * 10}px;${once('part', 0.7 * sp, open + i * 0.04)}"/>`, open)
+    g += tag(516, cy - 14, cut(shortTool(ev.label), 18))
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
     const c = ev.casts[0]
     if (c) {
       flashes.push(t(T0))
-      s += spellFx(spellById(c.spell).fx, o, { x: xAt(T0 + FLY), y: cy + 10 }, t(T0), q.nonce)
-      s += typedBanner(castLabel(c, L('CHEST', 'COFFRE')), `chest.unlock(${spellById(c.spell).code.split(' ')[0] ?? 'spell'})`, t(T0 - 0.35), 1.6 * sp)
+      s += spellFx(castSpell(c).fx, o, { x: xAt(T0 + FLY), y: cy + 10 }, t(T0), q.nonce)
+      s += bubble(L('Chest', 'Coffre'), `chest.unlock(${castSpell(c).code.split(' ')[0] ?? 'spell'})`, t(T0 - 0.35), 1.6 * sp)
     }
     const lx = xAt(T0 + FLY + 0.1)
     s += `<g style="opacity:0;--lx:${140 - lx}px;--ly:${10 - cy}px;${once('loot', 1, t(T0 + FLY + 0.1))}">${at(lx - 7, cy - 6, sprite('coin', COIN, COIN_MATS, P))}</g>`
+    if (ev.page) s += pageFound(ev.page, lx + 5, cy - 52, t(T0 + FLY + 0.2), 1.8 * sp)
     if (ev.potion) s += `<g style="opacity:0;--lx:${196 - lx}px;--ly:${8 - cy}px;${once('loot', 1.1, t(T0 + FLY + 0.3))}">${at(lx + 6, cy - 12, sprite('potion', POTION, POTION_MATS, P))}</g>`
   } else if (ev.kind === 'shrine') {
     const mx = -Math.round(V * dur)
     const sy = GROUND + 2 - SHRINE.length * P
-    let g = at(500, sy, sprite('shrine', SHRINE, SHRINE_MATS, P))
-    g += `<rect x="508" y="40" width="8" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
+    // two lanterns of the gate are lit; the third lights when the hero comes by
+    let g = shownFor(`<ellipse cx="516" cy="${sy + 30}" rx="60" ry="48" fill="url(#glowP)" opacity=".8"/>`, t(T0))
+    g += shownFor(at(485, sy, sprite('shrine-waits', SHRINE, SHRINE_WAITS, P)), undefined, t(T0)) + shownFor(at(485, sy, sprite('shrine-done', SHRINE, SHRINE_DONE, P)), t(T0))
+    g += `<rect x="512" y="40" width="8" height="${sy - 40}" fill="#ffd76b" style="opacity:0;transform-box:fill-box;transform-origin:center bottom;${once('pillar', 1.3 * sp, t(T0))}"/>`
     s += `<g style="--mx:${mx}px;${once('slide', dur, -el, 'linear')}"><g style="${once('fade', 0.3, dur - 0.35 - el)}">${g}</g></g>`
     s += typedBanner(L(`PLAN STEP · shrine: +${-ev.hurt} HP`, `ÉTAPE DU PLAN · sanctuaire : +${-ev.hurt} PV`), ev.label, t(T0 - 0.6), 2 * sp)
-    s += numberAt(HCX, HERO_Y - 16, '+15', '#7de0a0', t(T0 + 0.5))
+    s += numberAt(HCX, HERO_Y - 16, `+${-ev.hurt}`, '#7de0a0', t(T0 + 0.5))
+    if (ev.page) s += pageFound(ev.page, 516 - V * (T0 + 0.5) * sp, sy - 40, t(T0 + 0.4), 2 * sp)
   } else {
     // thought: a crystal floats in and bursts into the hero
     const cx = 330
-    let g = `<g style="${loop('fly', 1.2, q.at, 'ease-in-out')}">${at(cx, 112, sprite('crystal', CRYSTAL, CRYSTAL_MATS, P))}</g>`
-    g = `<g class="fb" style="${once('die', 0.5 * sp, t(T0))}">${g}</g>`
+    const [cracks, bursts] = [t(T0 - 0.3), t(T0)]
+    const [mx, my] = [cx + 7, 116]
+    // two chips float beside it, each on its own beat; it cracks, then flies to pieces
+    const chip = (dx: number, dy: number, k: number) => `<g style="${loop('fly', 1 + k * 0.3, q.at + k * 410, 'ease-in-out')}">${at(mx + dx, my + dy, sprite('crystal-bit', CRYSTAL_BIT, CRYSTAL_MATS, P, { flip: k === 1 }))}</g>`
+    const whole = at(mx - 13, my - 18, sprite('crystal', CRYSTAL, CRYSTAL_MATS, P))
+    const cracked = at(mx - 13, my - 18, sprite('crystal-cracked', CRYSTAL_CRACKED, CRYSTAL_MATS, P))
+    const body = shownFor(`<circle cx="${mx}" cy="${my}" r="40" fill="url(#glowV)"/>${chip(-30, 4, 0)}${chip(21, -12, 1)}` + shownFor(whole, undefined, cracks) + shownFor(cracked, cracks), undefined, bursts)
+    let g = `<g style="${loop('fly', 1.2, q.at, 'ease-in-out')}">${body}</g>`
     s += `<g style="${once('approach', 1.2 * sp, -el, 'cubic-bezier(.2,.7,.3,1)')}">${g}</g>`
+    for (let i = 0; i < 6; i++) {
+      const away = (i / 6) * Math.PI * 2 + 0.4
+      s += shownFor(`<g style="opacity:0;--px:${Math.round(Math.cos(away) * 44)}px;--py:${Math.round(Math.sin(away) * 34)}px;${once('part', 0.55 * sp, bursts)}">${at(mx - 4 + Math.round(Math.cos(away) * 4) * 2, my - 5 + Math.round(Math.sin(away) * 5) * 2, sprite(`crystal-piece-${i % 3}`, CRYSTAL_PIECES[i % 3] ?? [], CRYSTAL_MATS, P))}</g>`, bursts)
+    }
     for (let i = 0; i < 8; i++) {
-      s += `<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`
+      s += shownFor(`<rect x="${cx + 6 + (i % 3) * 2}" y="${120 + (i % 4) * 2}" width="4" height="4" fill="${i % 2 ? '#d9c8ff' : '#ffffff'}" style="opacity:0;--px:${HCX - cx - 6}px;--py:${HERO_Y + 36 - 120 + (i % 5) * 4}px;${once('part', 0.7 * sp, t(T0 + 0.1 + i * 0.04), 'ease-in')}"/>`, t(T0 + 0.1 + i * 0.04))
     }
     s += typedBanner(L(`THINKING · thought crystal: +${-ev.hurt} HP, +${ev.xp} XP`, `RÉFLEXION · cristal de pensée : +${-ev.hurt} PV, +${ev.xp} XP`), `think(deeply=True)  # ${characterOf(q).name} ${L('meditates', 'médite')}`, t(T0 - 0.6), 2 * sp)
-    s += numberAt(HCX, HERO_Y - 16, '+6', '#c8b4ff', t(T0 + 0.6))
+    s += numberAt(HCX, HERO_Y - 16, `+${-ev.hurt}`, '#c8b4ff', t(T0 + 0.6))
   }
-  return hero(q, flashes) + s
+  // the bubbles go under the damage numbers
+  return (stage.shakes.length > 0 ? bigHead(defs) : '') + veil + inkedBy(mates(q) + hero(q, flashes, quiet), inks) + said + s
+}
+
+// ── The familiars beside the hero (companion.ts) ─────────────────────────────
+
+/** Where each hovers: behind him, one over the other. */
+const MATE_AT = [{ x: 2, y: 172 }, { x: 0, y: 136 }, { x: 10, y: 100 }] as const
+/** When the light of the i-th familiar leaves its paws, and when it lands, in a fight's seconds. */
+const LIGHT_SP = 1.7
+const lightLeaves = (i: number): number => 0.75 + i * 0.12
+const lightLands = (i: number): number => lightLeaves(i) + LEAP * LIGHT_SP * 0.48
+
+/** The centre of a monster of the swarm at second `sec` of its fight, as `event` places it. */
+function foeCentre(ev: MapEvent, k: number, sec: number): { x: number; y: number } {
+  const f = FOES[ev.foe]
+  const { w, h } = foeSize(ev.foe)
+  const m = Math.max(1, ev.foes.length)
+  const gap = f.fly ? 6 : 8
+  const x0 = Math.max(150, Math.min(300, 466 - (m * w + (m - 1) * gap)))
+  const dur = eventSeconds(ev)
+  const drift = -30 * Math.min(1, Math.max(0, (sec * ev.speed - 1.2 * ev.speed) / (dur - 1.2 * ev.speed)))
+  return { x: x0 + k * (w + gap) + w / 2 + drift, y: (f.fly ? 100 + (k % 2) * 28 : GROUND + 2 - h) + h / 2 }
+}
+
+function mates(q: Quest): string {
+  const all = q.mates ?? []
+  if (all.length === 0) return ''
+  const ns = 'fa'
+  const act = actDefs('familiar', FAMILIAR_ACTS, FAMILIAR_MATS, P, ns)
+  const tall = actFeet(FAMILIAR_ACTS) * P
+  const ev = q.phase === 'event' && q.ev?.kind === 'foe' ? q.ev : null
+  let s = ''
+  for (const m of all) {
+    const i = m.slot
+    if (i >= MATES_SHOWN) continue
+    const p0 = MATE_AT[i] ?? MATE_AT[0]
+    const since = (q.at - m.at) / 1000
+    const thrown = ev?.helps?.findIndex(h => h.mate === m.id) ?? -1
+    const help = thrown >= 0 ? ev?.helps?.[thrown] : undefined
+    const strikes: number[] = []
+    let to = { x: 0, y: 0 }
+    if (ev && help && !m.left) {
+      const leavesAt = lightLeaves(thrown) * ev.speed - Math.max(0, (q.at - ev.at) / 1000)
+      strikes.push(leavesAt)
+      const c = foeCentre(ev, help.target, lightLands(thrown))
+      // the light is thrown from over its head
+      to = { x: c.x - (p0.x + FAMILIAR_W), y: c.y - p0.y + 6 }
+    }
+    const { enter: _, ...settledIn } = FAMILIAR_ACTS
+    const acts: FoeActs = { ...(since < 1.4 ? FAMILIAR_ACTS : settledIn), ...(m.left && !m.left.ok ? FAMILIAR_LOST : {}) }
+    const one = acting(acts, act.show, {
+      at0: q.at + i * 410,
+      hits: [],
+      strikes,
+      sp: ev && strikes.length ? LIGHT_SP * ev.speed : 1,
+      toHero: to,
+      toGround: 0,
+      start: -Math.max(0, since),
+      p: P,
+      drifts: [0],
+      ns,
+      ...(m.left ? { dies: -Math.max(0, (q.at - m.left.at) / 1000) } : {}),
+    })
+    s += `<g style="${loop('fly', 1.7 + i * 0.25, q.at + i * 530, 'ease-in-out')}">${at(p0.x, p0.y + 28 - tall, one)}</g>`
+    const coin = (from: number, text: string) => {
+      s += `<g style="opacity:0;${once('num', 0.9, from)}">${at(p0.x + 14, p0.y - 6, sprite('coin', COIN, COIN_MATS, P))}</g>`
+      s += numberAt(p0.x + 42, p0.y + 6, text, '#ffdf6b', from)
+    }
+    const picked = m.pickAt === undefined ? 9 : (q.at - m.pickAt) / 1000
+    if (m.left?.ok) coin(0.1 - (q.at - m.left.at) / 1000, `+${m.left.gold}`)
+    else if (picked < 0.9 && !m.left) coin(-picked, '+1')
+  }
+  const more = all.filter(m => !m.left && m.slot >= MATES_SHOWN).length
+  if (more > 0) s += tag(24, 92, `+${more}`)
+  return `<style>${act.css}</style><defs>${act.defs()}</defs>${s}`
 }
 
 // ── The End-Turn Wyrm ─────────────────────────────────────────────────
@@ -1365,8 +1881,67 @@ const DP = 3
 const DX = 300
 const DY = GROUND + 2 - DRAGON.length * DP
 
-function dragonSvg(style: string): string {
-  return `<g class="fb" style="${style}">${at(DX, DY, sprite('dragon', DRAGON, DRAGON_MATS, DP))}</g>`
+/** The wyrm in one pose, standing at its place. */
+function wyrmIn(pose: PoseName): string {
+  return at(DX - MARGIN * DP, DY - MARGIN * DP, sprite(`wyrm-${pose}`, poseRows(pose), DRAGON_MATS, DP))
+}
+
+/** Poses one after another: each shows from its second to the next one's, and the last one stays. */
+function posesOf(steps: readonly (readonly [PoseName, number])[]): string {
+  return steps
+    .map(([pose, from], i) => {
+      const to = steps[i + 1]?.[1]
+      const shown = i === 0 ? wyrmIn(pose) : `<g style="${once('on', 0.01, from, 'step-end')}">${wyrmIn(pose)}</g>`
+      return to === undefined ? shown : `<g style="${once('fade', 0.01, to, 'step-end')}">${shown}</g>`
+    })
+    .join('')
+}
+
+/** The wyrm on its feet, breathing. */
+function wyrmStands(inner: string, at0: number): string {
+  return `<g style="transform-origin:${DX + 80}px ${GROUND}px;${loop('breathe', 2.4, at0, 'ease-in-out')}">${inner}</g>`
+}
+
+/** Dust thrown up at the wyrm's feet, `d` seconds in. */
+function dust(d: number, n = 14): string {
+  let s = ''
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1
+    const size = i % 3 === 0 ? 8 : i % 3 === 1 ? 6 : 4
+    s += `<rect x="${DX + 88 + side * (18 + (i % 5) * 11)}" y="${GROUND - 6 + (i % 3) * 2}" width="${size}" height="${size}" fill="${i % 2 ? '#a08a98' : '#6e5a70'}" style="opacity:0;--px:${side * (24 + Math.floor(rnd(i + 3) * 46))}px;--py:${-6 - Math.floor(rnd(i + 21) * 22)}px;${once('part', 0.55 + rnd(i + 8) * 0.3, d)}"/>`
+  }
+  return `<g style="${once('on', 0.01, d, 'step-end')}">${s}</g>`
+}
+
+/** How long the entrance takes, and when the feet touch the ground. */
+export const ENTRANCE = 2.3
+const TOUCH = 1.5
+
+/** The entrance: it flies in on beating wings, lands on bent legs, stands up and roars. `el` seconds already gone. */
+function wyrmArrives(el: number): string {
+  const beat = 0.44
+  const flap = (name: string, pose: PoseName) => `<g style="animation:${name} ${beat}s ${(-el).toFixed(2)}s linear infinite">${wyrmIn(pose)}</g>`
+  const air = `<g style="${once('fade', 0.01, TOUCH - el, 'step-end')}">${flap('flapU', 'flyUp')}${flap('flapM', 'flyMid')}${flap('flapD', 'flyDown')}</g>`
+  const ground = `<g style="${once('on', 0.01, TOUCH - el, 'step-end')}">${posesOf([['land', 0], ['roar', TOUCH + 0.2 - el], ['stand', TOUCH + 0.72 - el]])}</g>`
+  return `<g style="${once('swoop', TOUCH, -el, 'cubic-bezier(.3,.1,.5,1)')}">${air}${ground}</g>${dust(TOUCH - el, 18)}`
+}
+
+/** The wyrm takes a spell `d` seconds in: its head jerks back; on a heavy blow it is knocked aside and turns its head away. */
+function wyrmHurt(d: number, heavy: boolean): string {
+  const steps: [PoseName, number][] = heavy ? [['stand', 0], ['hurt', d], ['away', d + 0.08], ['hurt', d + 0.5], ['stand', d + 0.62]] : [['stand', 0], ['hurt', d + 0.03], ['stand', d + 0.26]]
+  return `<g style="${once(heavy ? 'reel' : 'hit', heavy ? 0.75 : 0.4, d)}">${heavy ? `<g style="${once('blow', 0.16, d, 'linear')}">${posesOf(steps)}</g>` : posesOf(steps)}</g>`
+}
+
+/** The death: struck `d` seconds in, it staggers, falls and stays on the ground. */
+function wyrmDies(d: number): string {
+  const lands = d + 0.86
+  return `<g style="${once('thud', 0.3, lands, 'linear')}"><g style="${once('blow', 0.16, d, 'linear')}">${posesOf([['stand', 0], ['away', d], ['stagger', d + 0.4], ['drop', d + 0.72], ['down', lands]])}</g></g>${dust(lands, 18)}`
+}
+
+/** A blow the wyrm turns its head from: a shouted spell, or one well above the duel's usual. */
+export function heavyBlow(b: Pick<NonNullable<Quest['boss']>, 'cast' | 'casts' | 'dealt'>): boolean {
+  if (cryTime(b.cast) > 0) return true
+  return b.casts > 1 && b.dealt !== undefined && b.cast.damage >= 1.4 * ((b.dealt - b.cast.damage) / (b.casts - 1))
 }
 
 const DRAGON_TARGET = { x: DX + 66, y: DY + 62 }
@@ -1376,33 +1951,78 @@ function dragonBar(b: NonNullable<Quest['boss']>): string {
   const hp = Math.max(0, Math.min(1, b.hp / b.max))
   const bx = DX + 4
   const by = DY - 16
-  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L(`END-TURN WYRM · ${Math.round(b.hp)} HP`, `WYRM DE FIN DE TOUR · ${Math.round(b.hp)} PV`)}</text>`
+  let s = `<text x="${bx + 164}" y="${by - 5}" font-size="12" font-weight="700" text-anchor="end" fill="#ffb3a0" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke">${L('END-TURN WYRM', 'WYRM DE FIN DE TOUR')}</text>`
   s += `<rect x="${bx}" y="${by}" width="164" height="10" fill="${OUTLINE}"/><rect x="${bx + 2}" y="${by + 2}" width="160" height="6" fill="#3a0e0b"/>`
   s += `<rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="6" fill="#ff3c2e"/><rect x="${bx + 2}" y="${by + 2}" width="${Math.round(80 * hp) * 2}" height="2" fill="#ff8a6a"/>`
   return s
 }
 
+/** The damage total's colour, in the duel and on the victory panel, and its dark edge. */
+const CRIMSON = '#e0153f'
+const CRIMSON_EDGE = '#1c0208'
+const RECORD_GOLD = '#ffd76b'
+
+/** The damage dealt so far, big, between the hero and the wyrm: it jumps to the new total as the spell lands (`land` s in). */
+function dealtCounter(b: NonNullable<Quest['boss']>, before: number, land?: number): string {
+  if (b.dealt === undefined) return ''
+  const x = W / 2
+  const y = 84
+  const total = (n: number, style: string) =>
+    `<text x="${x}" y="${y}" font-size="30" font-weight="700" text-anchor="middle" fill="${CRIMSON}" stroke="${CRIMSON_EDGE}" stroke-width="5" paint-order="stroke" style="transform-box:fill-box;transform-origin:center;${style}">${bigNumber(n)}</text>`
+  // past the record, the word under the total says so
+  const word = (n: number, style = '') => {
+    const best = isRecord(n, before)
+    return `<text x="${x}" y="${y + 15}" font-size="11" font-weight="700" text-anchor="middle" fill="${best ? RECORD_GOLD : '#ffb3a0'}" stroke="${OUTLINE}" stroke-width="3" paint-order="stroke" style="transform-box:fill-box;transform-origin:center;${style}">${best ? L('NEW RECORD!', 'NOUVEAU RECORD !') : L('DAMAGE', 'DÉGÂTS')}</text>`
+  }
+  if (land === undefined) return word(b.dealt) + total(b.dealt, '')
+  const was = b.dealt - b.cast.damage
+  const words = isRecord(b.dealt, before) && !isRecord(was, before) ? word(was, once('fade', 0.05, land, 'linear')) + word(b.dealt, once('pop', 0.35, land)) : word(b.dealt)
+  return words + total(was, once('fade', 0.05, land, 'linear')) + total(b.dealt, once('pop', 0.35, land))
+}
+
+/** A shouted spell cast at the wyrm, `d` seconds in; undefined for an ordinary one. */
+function bigAtDragon(q: Quest, c: Cast, d: number): (Big & { head: string; quiet: Quiet }) | undefined {
+  if (cryTime(c) === 0) return undefined
+  const defs = new Map<string, string>()
+  const big = bigSpell(BIG, castSpell(c).fx, { o: staffTip(q), targets: [DRAGON_TARGET], from: d - cryTime(c), leaves: d, hit: d + FLY, beat: cryOf(c).beat, sp: 1, seed: q.nonce, defs, form: c.form })
+  return big && { ...big, head: bigHead(defs) + big.under, quiet: [[d - cryTime(c) - 0.05, d + FLY + cryAfter(c) + 0.55]] }
+}
+
 /** The hero's spell at the dragon, `d` seconds in: the projectile, then the dragon's damage number. */
-function spellAtDragon(q: Quest, c: Cast, d: number): string {
+function spellAtDragon(q: Quest, c: Cast, d: number, stage: Stage, big: ReturnType<typeof bigAtDragon>, word = ''): string {
+  if (big) {
+    stage.shakes.push(...big.shakes)
+    stage.over += blowNumber(c.damage, big.clear, 1, word)
+    return big.over
+  }
+  // before its head: over it, the life bar and the name hide the figure
+  const number = numberAt(DX - 20, DY + 40, `-${c.damage}`, '#ffdf6b', d + FLY)
   // the projectile stops on the dragon: it fades there, so nothing hangs in the air once it falls
-  return `<g style="${once('fade', 0.2, d + 0.9, 'linear')}">${spellFx(spellById(c.spell).fx, staffTip(q), DRAGON_TARGET, d, q.nonce)}</g>` + numberAt(DRAGON_TARGET.x, DY - 4, `-${c.damage}`, '#ffdf6b', d + FLY)
+  return `<g style="${once('fade', 0.2, d + 0.9, 'linear')}">${spellFx(castSpell(c).fx, staffTip(q), DRAGON_TARGET, d, q.nonce)}</g>` + number
 }
 
 /**
  * The duel, one move per state write (each write redraws, so each move plays
  * from its start): the entrance, the hero's spell, or the breath on the shield.
  */
-function boss(q: Quest): string {
+function boss(q: Quest, stage: Stage): string {
   const b = q.boss
   if (!b) return hero(q, [])
   const elIntro = Math.max(0, (q.at - b.at) / 1000)
-  const flinch = b.move === 'hero' ? once('hit', 0.4, FLY) : b.move === 'dragon' ? once('rear', 0.5, 0, 'ease-in-out') : ''
-  let s = `<g style="${once('approach', 1.2, -elIntro, 'cubic-bezier(.2,.7,.3,1)')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(flinch)}</g></g>`
+  const wait = b.move === 'hero' ? cryTime(b.cast) : 0
+  const big = b.move === 'hero' ? bigAtDragon(q, b.cast, wait) : undefined
+  let s =
+    b.move === 'intro'
+      ? elIntro < ENTRANCE ? wyrmArrives(elIntro) : wyrmStands(wyrmIn('stand'), q.at)
+      : wyrmStands(b.move === 'hero' ? wyrmHurt(wait + FLY, heavyBlow(b)) : posesOf([['stand', 0], ['roar', 0.04], ['breath', 0.18], ['stand', 0.72]]), q.at)
+  s = inkedBy(s, big?.inks ?? [])
   const flashes: number[] = []
   if (b.move === 'hero') {
-    flashes.push(0)
-    s += spellAtDragon(q, b.cast, 0)
-    s += typedBanner(castLabel(b.cast, `${L('SPELL', 'SORT')} ${b.casts}`), spellById(b.cast.spell).code, -0.2, 0)
+    flashes.push(wait, ...(wait > 0 ? cryBeats(b.cast, 0) : []))
+    s += spellAtDragon(q, b.cast, wait, stage, big)
+    const say = castSay(b.cast, wait > 0 ? 0 : -0.2, 0)
+    s += say.under
+    stage.over += say.over
   } else if (b.move === 'dragon') {
     // the breath crosses the screen, the shield rises as it lands
     s += `<g transform="translate(${DRAGON_MOUTH.x} ${DRAGON_MOUTH.y})"><g style="opacity:0;${once('fire', 0.6, 0.2, 'ease-in')}"><circle r="18" fill="url(#glowF)"/>${at(-9, -7, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}${at(6, -5, sprite('flame', FLAME, FIRE_MATS, P, { flip: true, outline: false }))}</g></g>`
@@ -1415,34 +2035,44 @@ function boss(q: Quest): string {
   } else {
     s += typedBanner(L('THE END-TURN WYRM APPEARS', 'LE WYRM DE FIN DE TOUR APPARAÎT'), `wyrm = Wyrm(hp=${b.max})`, 0.3 - elIntro, 0)
   }
-  s += dragonBar(b)
-  return hero(q, flashes) + s
+  const marks = dragonBar(b) + dealtCounter(b, q.prog.best ?? 0, b.move === 'hero' ? wait + FLY : undefined)
+  // the life bar waits for the landing: nothing is written over the wyrm in flight
+  s += b.move === 'intro' ? `<g style="${once('stay', 0.3, TOUCH - elIntro)}">${marks}</g>` : signs(marks, big?.quiet ?? [])
+  return (big?.head ?? '') + inkedBy(hero(q, flashes, big?.quiet), big?.inks ?? []) + s
 }
 
 // ── End of a prompt: in the lair, the final blow, the fall, then the panel ──
 
-function lootScreen(q: Quest): string {
+function lootScreen(q: Quest, stage: Stage): string {
   const l = q.loot
   if (!l) return hero(q, [])
   const el = Math.max(0, (q.at - l.at) / 1000)
   const b = q.boss
   const flashes: number[] = []
   let s = ''
+  let big: ReturnType<typeof bigAtDragon>
   let pop = 0.4
   let rain = 0.2
   if (b && b.move === 'fall') {
     // the same lair as the duel: one last spell, the dragon flinches and falls, then the panel
-    flashes.push(0.1 - el)
-    s += spellAtDragon(q, b.cast, 0.1 - el)
-    s += `<g style="${once('fall', 2, 0.9 - el, 'ease-in')}"><g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg(once('hit', 0.4, 0.1 + FLY - el))}</g></g>`
-    s += typedBanner(castLabel(b.cast, L('FINAL BLOW', 'COUP DE GRÂCE')), spellById(b.cast.spell).code, -0.2 - el, 1.7)
-    pop = 1.9
-    rain = 1.3
+    // a shouted final blow pushes all the rest back
+    const wait = cryTime(b.cast)
+    flashes.push(wait + 0.1 - el, ...(wait > 0 ? cryBeats(b.cast, 0.1 - el) : []))
+    big = bigAtDragon(q, b.cast, wait + 0.1 - el)
+    s += spellAtDragon(q, b.cast, wait + 0.1 - el, stage, big, isRecord(b.dealt ?? 0, l.wyrm?.before ?? 0) ? L('NEW RECORD!', 'NOUVEAU RECORD !') : '')
+    s = dragonFalls(s, inkedBy(wyrmDies(wait + 0.1 + FLY - el), big?.inks ?? []), wait > 0)
+    // the counter takes the final blow, then gives way to the panel
+    if (!big) s += `<g style="${once('fade', 0.2, wait + 1.7 - el, 'linear')}">${dealtCounter(b, l.wyrm?.before ?? 0, wait + 0.1 + FLY - el)}</g>`
+    const say = castSay(b.cast, (wait > 0 ? 0.1 : -0.2) - el, 1.7, L('Final blow!', 'Coup de grâce !'))
+    s += say.under
+    stage.over += say.over
+    pop = wait + 2.1
+    rain = wait + 1.3
   } else if (b) {
     // a retreat: the dragon stays, the hero goes
-    s += `<g style="${loop('fly', 1.8, q.at, 'ease-in-out')}">${dragonSvg('')}</g>`
+    s += wyrmStands(wyrmIn('stand'), q.at)
   } else if (l.win) {
-    s += dragonSvg(once('fall', 2.2, -el, 'ease-in'))
+    s += wyrmDies(0.1 - el)
   }
   if (l.win) {
     for (let i = 0; i < 18; i++) {
@@ -1455,10 +2085,18 @@ function lootScreen(q: Quest): string {
     ? L(`+${l.gold} gold · +${l.xp} XP${l.items.length ? ' · gear!' : ''}`, `+${l.gold} or · +${l.xp} XP${l.items.length ? ' · équipement !' : ''}`)
     : L(`partial loot · +${l.gold} gold`, `butin partiel · +${l.gold} or`)
   const cx = W / 2 + 50
-  s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, pop - el)}">${frame(cx - 140, 64, 280, 64, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
+  // the damage dealt to the wyrm has its own line: it is what the loot comes from
+  const extra = l.wyrm ? 22 : 0
+  s += `<g style="transform-origin:${cx}px 96px;${once('pop', 0.5, pop - el)}">${frame(cx - 140, 64, 280, 64 + extra, '#0b0f24', l.win ? '#ffd76b' : '#8f9ad0')}`
   s += `<text x="${cx}" y="95" font-size="24" font-weight="700" text-anchor="middle" fill="${l.win ? '#ffd76b' : '#c8d2ff'}">${title}</text>`
-  s += `<text x="${cx}" y="117" font-size="13" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
-  return hero(q, flashes) + s
+  if (l.wyrm) s += `<text x="${cx}" y="117" font-size="17" font-weight="700" text-anchor="middle" fill="${CRIMSON}">${L(`${bigNumber(l.wyrm.dealt)} damage`, `${bigNumber(l.wyrm.dealt)} dégâts`)}${isRecord(l.wyrm.dealt, l.wyrm.before) ? `<tspan fill="${RECORD_GOLD}">${L(' · RECORD!', ' · RECORD !')}</tspan>` : ''}</text>`
+  s += `<text x="${cx}" y="${117 + extra}" font-size="13" text-anchor="middle" fill="#e8ecff">${esc(sub)}</text></g>`
+  return (big?.head ?? '') + inkedBy(hero(q, flashes, big?.quiet), big?.inks ?? []) + s
+}
+
+/** The wyrm goes over an ordinary spell, and under a shouted one. */
+function dragonFalls(spell: string, wyrm: string, shouted: boolean): string {
+  return shouted ? wyrm + spell : spell + wyrm
 }
 
 // ── The camp: after the loot, the hero sits by a fire until the next prompt ──
@@ -1547,21 +2185,56 @@ function walk(q: Quest): string {
   return s
 }
 
+/**
+ * Writes each drawing once: a path met again becomes a reference to the first.
+ * A crossfade between two regions, a swarm or a volley repeat theirs by the dozen.
+ */
+function writtenOnce(svg: string): string {
+  const PATH = /<path (d="[^"]{40,}" fill="[^"]*"\/>)/g
+  const count = new Map<string, number>()
+  for (const [, p = ''] of svg.matchAll(PATH)) count.set(p, (count.get(p) ?? 0) + 1)
+  const ids = new Map<string, number>()
+  return svg.replace(PATH, (whole, p: string) => {
+    if ((count.get(p) ?? 0) < 2) return whole
+    const id = ids.get(p)
+    if (id !== undefined) return `<use href="#r${id}"/>`
+    ids.set(p, ids.size)
+    return `<path id="r${ids.size - 1}" ${p}`
+  })
+}
+
+/** The pane refuses an Svg over 131 072 characters; a scene is kept well under. */
+const HEAVIEST = 124_000
+
 /** `paused`: the adventure is paused in the settings, the hero waits by the fire between fights. */
 export function sceneSvg(q: Quest, paused = false): string {
+  // several big spells in one fight can go past what the pane accepts: the last ones, which finish it, keep theirs
+  for (let grand = q.phase === 'event' ? (q.ev?.casts.length ?? 0) : 0; ; grand--) {
+    const svg = drawScene(q, paused, grand)
+    if (svg.length < HEAVIEST || grand <= 0) return svg
+    // the one that ends the fight comes before a change of scenery: that one cuts instead of fading
+    if (grand === 1 && q.biome) {
+      const cut = drawScene({ ...q, biome: { ...q.biome, from: q.biome.id } }, paused, 1)
+      if (cut.length < HEAVIEST) return cut
+    }
+  }
+}
+
+function drawScene(q: Quest, paused: boolean, grand: number): string {
   // the duel and its end share the dragon's lair: the sky never changes in between
   const isBoss = q.boss !== null && (q.phase === 'boss' || q.phase === 'loot')
   const resting = q.phase === 'camp' || (paused && q.phase === 'walk')
+  const stage: Stage = { shakes: [], over: '' }
   let body = backdrop(q, isBoss, resting)
   switch (resting ? 'camp' : q.phase) {
     case 'event':
-      body += q.ev ? event(q, q.ev) : walk(q)
+      body += q.ev ? event(q, q.ev, stage, grand) : walk(q)
       break
     case 'boss':
-      body += boss(q)
+      body += boss(q, stage)
       break
     case 'loot':
-      body += lootScreen(q)
+      body += lootScreen(q, stage)
       break
     case 'camp':
       body += camp(q, paused)
@@ -1569,8 +2242,12 @@ export function sceneSvg(q: Quest, paused = false): string {
     default:
       body += walk(q)
   }
+  // in a fight they are drawn with it, under what is said
+  if (resting || q.phase !== 'event' || !q.ev) body += mates(q)
+  if (stage.shakes.length > 0) body = `<g class="bs-shaken" style="transform-origin:${W / 2}px ${H / 2}px;animation:${stage.shakes.join(',')}">${body}</g>`
+  body += stage.over
   // drawn at twice its size: the surface shrinks it to the pane's width, never past it
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(isBoss ? SKY_BOSS : SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
+  return writtenOnce(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(isBoss ? SKY_BOSS : SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`)
 }
 
 function cap(s: string): string {
@@ -1592,8 +2269,8 @@ export function townSvg(q: Quest, t: Town): string {
   const barY = HERO_Y - 12 + Math.max(0, top - 9) * P
   me += `<rect x="${HX + 6}" y="${barY}" width="40" height="6" fill="${OUTLINE}"/><rect x="${HX + 8}" y="${barY + 2}" width="36" height="2" fill="#3a0e18"/>`
   me += `<rect x="${HX + 8}" y="${barY + 2}" width="${Math.round((18 * Math.max(0, q.heroHp)) / max) * 2}" height="2" fill="${q.heroHp < max * 0.3 ? '#ff5a3c' : '#ff4a6a'}"/>`
-  const body = world({ ...q, phase: 'walk' }, false, true) + townLayer(t, { sprite, at, frame, esc, loop, W, GROUND, P, hero: me, name: cap(ch.name), at0 })
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`
+  const body = world({ ...q, phase: 'walk' }, false, true) + townLayer(t, { sprite, at, frame, esc, loop, W, GROUND, P, hero: me, name: cap(ch.name), at0 }) + mates({ ...q, phase: 'walk' })
+  return writtenOnce(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}" overflow="hidden" shape-rendering="crispEdges"><style>${CSS}</style>${defs(SKY_NIGHT)}<clipPath id="frame"><rect width="${W}" height="${H}"/></clipPath><g clip-path="url(#frame)">${body}</g></svg>`)
 }
 
 /** The town scene in words. */
@@ -1606,7 +2283,11 @@ export function townAlt(q: Quest, t: Town): string {
   )
 }
 
+/** What the scene shows, in words. */
 export function sceneAlt(q: Quest, paused = false): string {
+  return sceneWords(q, paused) + matesAlt(q)
+}
+function sceneWords(q: Quest, paused: boolean): string {
   const p = q.prog
   const who = cap(characterOf(q).name)
   const gold = p.gold + q.run.gold
@@ -1620,7 +2301,7 @@ export function sceneAlt(q: Quest, paused = false): string {
       if (!ev) return head
       if (ev.kind === 'foe') {
         const c = ev.casts[ev.casts.length - 1]
-        const sp = c ? spellById(c.spell).name : ''
+        const sp = c ? castSpell(c).name : ''
         return L(
           `${head} ${who} fights ${swarmName(ev)} (${shortTool(ev.label)}): ${sp}, ${ev.killed ? 'all defeated' : `${ev.kills} defeated, the rest flee`}.`,
           `${head} ${who} affronte ${swarmName(ev)} (${shortTool(ev.label)}) : ${sp}, ${ev.killed ? 'tous vaincus' : `${ev.kills} vaincus, les autres s’enfuient`}.`,
@@ -1635,7 +2316,7 @@ export function sceneAlt(q: Quest, paused = false): string {
       if (!b) return head
       const move =
         b.move === 'hero'
-          ? L(`${characterOf(q).name} casts ${spellById(b.cast.spell).name} (−${b.cast.damage} HP)`, `${characterOf(q).name} lance ${spellById(b.cast.spell).name} (−${b.cast.damage} PV)`)
+          ? L(`${characterOf(q).name} casts ${castSpell(b.cast).name} (−${b.cast.damage} HP)`, `${characterOf(q).name} lance ${castSpell(b.cast).name} (−${b.cast.damage} PV)`)
           : b.move === 'dragon'
             ? b.breath > 0
               ? L(`the wyrm breathes fire, ${characterOf(q).name} loses ${b.breath} HP`, `le wyrm crache du feu, ${characterOf(q).name} perd ${b.breath} PV`)

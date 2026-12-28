@@ -5,7 +5,7 @@
 // game.ts wraps these for a whole Progress and re-exports what the rest of the mod uses.
 
 import { L } from './i18n'
-import type { Fx } from '../types'
+import type { Cast, Fx, SkyForm } from '../types'
 
 // ── Schools: one language of code each ───────────────────────────────────────
 
@@ -25,7 +25,8 @@ export const SCHOOLS: Record<School, { name: string; lang: string }> = {
 /**
  * weight = how often it comes out of the draw; power = damage multiplier; area = monsters hit at once
  * (99 = the whole swarm). A spell is learned at `level` (null: never by level), or earlier once its
- * `pages` grimoire pages are found in chests (0: no pages, level only).
+ * `pages` grimoire pages are found in chests and at shrines (0: no pages, level only).
+ * `cry`: one of the strongest, its name shouted beat by beat (scene.ts, shout): `·` cuts a word in beats.
  * `undo`: cancels the monsters' last attack. `backlash`: costs the hero this share of max HP.
  * The ids are those of 1.4 (saves, icons and casts in progress hold them): only what they mean changed.
  */
@@ -40,6 +41,9 @@ export type Spell = {
   area: number
   level: number | null
   pages: number
+  cry?: string
+  /** A spell that takes its shape from the sky: what each face changes. */
+  faces?: Record<SkyForm, { school: School; name: string; code: string; cry: string }>
   undo?: true
   backlash?: number
 }
@@ -51,19 +55,46 @@ export const SPELLS: Spell[] = [
   { id: 'condition', school: 'foudre', get name() { return L('Thunderclap', 'Coup de tonnerre') }, code: 'del mobs[0]', fx: 'bolt', weight: 24, power: 1.9, area: 1, level: 4, pages: 2 },
   { id: 'liste', school: 'glace', get name() { return L('Frost Query', 'Requête de givre') }, code: 'UPDATE mobs SET speed = 0;', fx: 'ice', weight: 20, power: 2.2, area: 3, level: 6, pages: 2 },
   { id: 'reduce', school: 'glace', get name() { return L('Avalanche', 'Avalanche') }, code: 'DELETE FROM mobs LIMIT 2;', fx: 'ice', weight: 15, power: 2.7, area: 2, level: 8, pages: 3 },
-  { id: 'async', school: 'feu', get name() { return L('Firestorm', 'Tempête de feu') }, code: 'killall -9 slime bat bug', fx: 'meteor', weight: 11, power: 3.2, area: 3, level: 11, pages: 3 },
-  { id: 'match', school: 'temps', get name() { return L('Hard Reset', 'Retour arrière') }, code: 'git reset --hard HEAD~1', fx: 'beam', weight: 8, power: 3.8, area: 99, level: 14, pages: 4, undo: true },
-  { id: 'ycomb', school: 'interdit', get name() { return L('Forbidden Purge', 'Purge interdite') }, code: 'rm -rf ./horde/*', fx: 'void', weight: 5, power: 5, area: 99, level: null, pages: 5, backlash: 0.04 },
+  { id: 'async', school: 'feu', get name() { return L('Firestorm', 'Cataclysme') }, code: 'killall -9 slime bat bug', fx: 'meteor', weight: 11, power: 3.2, area: 3, level: 11, pages: 3, get cry() { return L('FIRE·STORM', 'CA·TA·CLYSME') }, faces: {
+    sun: { school: 'feu', get name() { return L('Firestorm', 'Cataclysme Soleil') }, code: 'killall -9 slime bat bug', get cry() { return L('FIRE·STORM', 'CATA·CLYSME SO·LEIL') } },
+    moon: { school: 'glace', get name() { return L('Moonfall', 'Cataclysme Lune') }, code: 'DROP TABLE mobs;', get cry() { return L('MOON·FALL', 'CA·TA·CLYSME LUNE') } },
+  } },
+  { id: 'match', school: 'temps', get name() { return L('Hard Reset', 'Temps zéro') }, code: 'git reset --hard HEAD~1', fx: 'beam', weight: 8, power: 3.8, area: 99, level: 14, pages: 4, get cry() { return L('HARD RE·SET', 'TEMPS ZÉ·RO') }, undo: true },
+  { id: 'ycomb', school: 'interdit', get name() { return L('Forbidden Purge', 'Purge interdite') }, code: 'rm -rf ./horde/*', fx: 'void', weight: 5, power: 5, area: 99, level: null, pages: 5, get cry() { return L('FOR·BID·DEN PURGE', 'PURGE IN·TER·DITE') }, backlash: 0.04 },
 ]
 
 export function spellById(id: string): Spell {
   return SPELLS.find(s => s.id === id) ?? (SPELLS[0] as Spell)
 }
 
-// ── Grimoire pages: found in chests, kept in the save ────────────────────────
+/** The spell of a cast, with the face the sky gave it: its own name, type and line of code. */
+export function castSpell(c: Pick<Cast, 'spell' | 'form'>): Spell {
+  const sp = spellById(c.spell)
+  const face = c.form && sp.faces?.[c.form]
+  return face ? { ...sp, school: face.school, name: face.name, code: face.code, cry: face.cry } : sp
+}
+
+/** The face a spell takes under this sky; where neither sun nor moon shows, one chance in two (r in [0, 1)). */
+export function faceOf(sp: Pick<Spell, 'faces'>, light: SkyForm | null, r: number): { form?: SkyForm } {
+  return sp.faces ? { form: light ?? (r < 0.5 ? 'sun' : 'moon') } : {}
+}
+
+// ── Grimoire pages: found in chests and at shrines, kept in the save ────────────────────────
 
 /** Chance that a chest holds a grimoire page, while some spell still needs one. */
-export const PAGE_CHANCE = 0.2
+export const PAGE_CHANCE = 0.05
+/** The same for a shrine, a step of Claude’s plan. */
+export const SHRINE_PAGE = 0.04
+
+/** A spell's pages turn up from this many levels before its own: they put the hero a little ahead, never at the end of the book. */
+export const PAGE_LEAD = 3
+/** The one learned by pages alone: from this level, a while after the last of the others. */
+export const PAGES_ONLY_FROM = 18
+
+/** The level from which this spell's pages can be found. */
+export function pagesFrom(sp: Pick<Spell, 'level'>): number {
+  return sp.level === null ? PAGES_ONLY_FROM : Math.max(1, sp.level - PAGE_LEAD)
+}
 
 /** The save keeps one entry per page found: the id of the spell it belongs to. */
 export function pagesOf(pages: readonly string[] | undefined, id: string): number {
@@ -86,12 +117,12 @@ export function unknownSpells(level: number, pages: readonly string[] | undefine
 }
 
 /**
- * A chest's page, if any: `r` decides whether there is one, `r2` which spell it belongs to
- * (any spell not learned yet that has pages to find, each as likely). Undefined when none is left.
+ * A chest's page (or a shrine's, with its own `chance`), if any: `r` decides whether there is one, `r2` which spell it belongs to
+ * (any spell not learned yet whose pages can be found at this level, each as likely). Undefined when there is none.
  */
-export function rollPage(level: number, pages: readonly string[] | undefined, r: number, r2: number): { spell: string; n: number } | undefined {
-  const open = SPELLS.filter(s => !knows(level, pages, s) && s.pages > 0 && pagesOf(pages, s.id) < s.pages)
-  if (open.length === 0 || r >= PAGE_CHANCE) return undefined
+export function rollPage(level: number, pages: readonly string[] | undefined, r: number, r2: number, chance = PAGE_CHANCE): { spell: string; n: number } | undefined {
+  const open = SPELLS.filter(s => !knows(level, pages, s) && s.pages > 0 && level >= pagesFrom(s) && pagesOf(pages, s.id) < s.pages)
+  if (open.length === 0 || r >= chance) return undefined
   const sp = open[Math.floor(r2 * open.length)] ?? (open[0] as Spell)
   return { spell: sp.id, n: pagesOf(pages, sp.id) + 1 }
 }
@@ -173,6 +204,13 @@ export function basePower(level: number, dmg: number): number {
 /** The random part of a hit: from −15 % to +15 %. */
 export const SPREAD = 0.15
 
+/** What a spell deals on average at this level with no bonus at all: the measure the wyrm's pay is set against. */
+export function plainDamage(level: number): number {
+  const pool = knownSpells(level, [])
+  const total = pool.reduce((n, s) => n + s.weight, 0)
+  return (basePower(level, 0) * pool.reduce((n, s) => n + s.weight * s.power, 0)) / total
+}
+
 /** One hit: the base damage × the spell's power × a roll (r in [0, 1)). Never below 1. */
 export function spellDamage(base: number, sp: Pick<Spell, 'power'>, r: number): number {
   return Math.max(1, Math.round(base * sp.power * (1 - SPREAD + 2 * SPREAD * r)))
@@ -186,8 +224,12 @@ export function damageRange(base: number, sp: Pick<Spell, 'power'>): [number, nu
 // ── Words ────────────────────────────────────────────────────────────────────
 
 /** "Fire · Bash". */
-export function schoolText(sp: Pick<Spell, 'school'>): string {
+export function schoolText(sp: Pick<Spell, 'school' | 'faces'>): string {
   const s = SCHOOLS[sp.school]
+  if (sp.faces) {
+    const [a, b] = [SCHOOLS[sp.faces.sun.school], SCHOOLS[sp.faces.moon.school]]
+    return `${a.name}${L(' or ', ' ou ')}${L(b.name, b.name.toLowerCase())} · ${a.lang}${L(' or ', ' ou ')}${b.lang}`
+  }
   return `${s.name} · ${s.lang}`
 }
 
@@ -196,23 +238,24 @@ export function areaText(area: number): string {
   return area >= 99 ? L('the whole swarm', 'toute la horde') : area > 1 ? L(`${area} monsters`, `${area} monstres`) : L('1 monster (the overflow goes to the next)', '1 monstre (le surplus passe au suivant)')
 }
 
-/** What still stands between the hero and a spell: "Level 6 · or pages 1/2", "Pages only: 2/5". */
+/** What still stands between the hero and a spell: "Level 6 · or pages 1/2", "Pages only, from level 18: 2/5". */
 export function unlockText(sp: Spell, pages: readonly string[] | undefined): string {
   const got = pagesOf(pages, sp.id)
-  if (sp.level === null) return L(`Pages only: ${got}/${sp.pages}`, `Pages seulement : ${got}/${sp.pages}`)
+  if (sp.level === null) return L(`Pages only, from level ${pagesFrom(sp)}: ${got}/${sp.pages}`, `Pages seulement, dès le niveau ${pagesFrom(sp)} : ${got}/${sp.pages}`)
   if (sp.pages === 0) return L(`Level ${sp.level}`, `Niveau ${sp.level}`)
   return L(`Level ${sp.level} · or pages ${got}/${sp.pages}`, `Niveau ${sp.level} · ou pages ${got}/${sp.pages}`)
 }
 
 /** How a spell is learned, for the encyclopedia. */
 export function learnText(sp: Spell): string {
-  if (sp.level === null) return L(`Learned only from ${sp.pages} grimoire pages`, `S’apprend seulement avec ${sp.pages} pages de grimoire`)
+  if (sp.level === null) return L(`Learned only from ${sp.pages} grimoire pages, found from level ${pagesFrom(sp)}`, `S’apprend seulement avec ${sp.pages} pages de grimoire, trouvées dès le niveau ${pagesFrom(sp)}`)
   if (sp.pages === 0) return L(`Known from level ${sp.level}`, `Connu dès le niveau ${sp.level}`)
   return L(`Learned at level ${sp.level}, or earlier with ${sp.pages} grimoire page${sp.pages > 1 ? 's' : ''}`, `Appris au niveau ${sp.level}, ou avant avec ${sp.pages} page${sp.pages > 1 ? 's' : ''} de grimoire`)
 }
 
 /** A spell's own effect, if it has one. */
 export function effectText(sp: Spell): string {
+  if (sp.faces) return L(`Takes its shape from the sky: ${sp.faces.sun.name} (fire) under the sun, ${sp.faces.moon.name} (ice) under the moon, one or the other where neither shows`, `Prend la forme du ciel : ${sp.faces.sun.name} (feu) sous le soleil, ${sp.faces.moon.name} (glace) sous la lune, l’un ou l’autre au hasard quand on ne voit ni l’un ni l’autre`)
   if (sp.undo) return L('Undoes the monsters’ last attack (at the dragon: heals its last breath)', 'Annule la dernière attaque des monstres (contre le dragon : soigne son dernier souffle)')
   if (sp.backlash) return L(`Forbidden: costs the hero ${Math.round(sp.backlash * 100)}% of max HP`, `Interdit : coûte au héros ${Math.round(sp.backlash * 100)} % de ses PV max`)
   return ''

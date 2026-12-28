@@ -1,7 +1,9 @@
 import { dec, L, pc } from './i18n'
-import { addPage, basePower, drawFrom, knownSpells, poolOf, readPages, rollPage, spellById, spellDamage } from './spells'
+import { SHRINE_PAGE, addPage, basePower, drawFrom, faceOf, knownSpells, plainDamage, poolOf, readPages, rollPage, spellById, spellDamage } from './spells'
 import type { Spell } from './spells'
-import { BIOME_FOE_NAMES, BIOME_FOE_STATS, BIOME_SWARM, biomeFoe } from './biomes'
+import { BIOME_FOE_NAMES, BIOME_FOE_STATS, BIOME_SWARM, biomeFoe, SKY_LIGHT } from './biomes'
+import { helpers, isSummon, LIGHT_DAMAGE } from './companion'
+import { TOOL_FOE_NAMES, TOOL_FOE_STATS, TOOL_FOES, TOOL_SWARM, toolFoe } from './tool-foes'
 import { effortName, effortPay } from './rhythm'
 import type { Boss, Cast, Counters, Difficulty, EventKind, Foe, Fx, Item, Loot, MapEvent, Progress, Quest, Rarity, Run, Shop, Slot, SwarmFoe, Worn } from '../types'
 
@@ -93,24 +95,33 @@ export function slotName(s: Slot): string {
 /** What a common piece adds, by slot (the rarity multiplies it): weapon % damage, head % luck, body HP, jewel % XP. */
 export const SLOT_BONUS = { arme: 25, tete: 10, corps: 30, bijou: 10 } as const
 
+/**
+ * What each forge level adds, in points, whatever the rarity. Small on purpose: a piece forged
+ * to the maximum stays below the same piece one rarity higher (checked in tests/pane.test.tsx).
+ */
+export const FORGE = { max: 5, arme: 1.5, tete: 0.7, corps: 2, bijou: 0.7 } as const
+
 /** What one piece adds, by slot: weapon = damage, head = luck, body = HP, jewel = XP. */
 export function itemStat(it: Item): { kind: 'dmg' | 'luck' | 'pv' | 'xp'; value: number; text: string } {
-  const b = baseById(it.base)
-  const m = rarityOf(it.rarity).mult
-  switch (b?.slot) {
+  const slot = baseById(it.base)?.slot ?? 'bijou'
+  // one decimal at most: the small forge levels must all show
+  const value = Math.round((Math.round(SLOT_BONUS[slot] * rarityOf(it.rarity).mult) + FORGE[slot] * (it.plus ?? 0)) * 10) / 10
+  const v = Number.isInteger(value) ? `${value}` : dec(value)
+  switch (slot) {
     case 'arme':
-      return { kind: 'dmg', value: Math.round(SLOT_BONUS.arme * m), text: L(`+${Math.round(SLOT_BONUS.arme * m)}% damage`, `+${Math.round(SLOT_BONUS.arme * m)} % de dégâts`) }
+      return { kind: 'dmg', value, text: L(`+${v}% damage`, `+${v} % de dégâts`) }
     case 'tete':
-      return { kind: 'luck', value: Math.round(SLOT_BONUS.tete * m), text: L(`+${Math.round(SLOT_BONUS.tete * m)}% luck (gold, loot)`, `+${Math.round(SLOT_BONUS.tete * m)} % de chance (or, butin)`) }
+      return { kind: 'luck', value, text: L(`+${v}% luck (gold, loot)`, `+${v} % de chance (or, butin)`) }
     case 'corps':
-      return { kind: 'pv', value: Math.round(SLOT_BONUS.corps * m), text: L(`+${Math.round(SLOT_BONUS.corps * m)} max HP`, `+${Math.round(SLOT_BONUS.corps * m)} PV max`) }
+      return { kind: 'pv', value, text: L(`+${v} max HP`, `+${v} PV max`) }
     default:
-      return { kind: 'xp', value: Math.round(SLOT_BONUS.bijou * m), text: L(`+${Math.round(SLOT_BONUS.bijou * m)}% XP`, `+${Math.round(SLOT_BONUS.bijou * m)} % d’XP`) }
+      return { kind: 'xp', value, text: L(`+${v}% XP`, `+${v} % d’XP`) }
   }
 }
 
+/** A piece's name, with its forge level: "Runic Staff +2". */
 export function itemName(it: Item): string {
-  return baseById(it.base)?.name ?? it.base
+  return (baseById(it.base)?.name ?? it.base) + (it.plus ? ` +${it.plus}` : '')
 }
 
 /** The items worn right now, slot by slot. */
@@ -247,12 +258,16 @@ export function takePage(p: Progress, page: MapEvent['page']): Progress {
   return page ? { ...p, pages: addPage(p.pages, page.spell) } : p
 }
 
+/** The hero's max HP without gear nor upgrades: a base, and what each level adds (his bag of HP must keep up with the bites, GROW_ATK). */
+export const HP_BASE = 60
+export const HP_LEVEL = 14
+
 /** The hero's base damage: level, then weapon, Arcana set and Power upgrade (spells.ts, basePower). */
 export function heroPower(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
   return basePower(p.level, stats(p).dmg)
 }
 export function heroMax(p: Pick<Progress, 'level' | 'bag' | 'worn'> & { perks?: Perks }): number {
-  return 50 + p.level * 10 + stats(p).pv
+  return HP_BASE + p.level * HP_LEVEL + stats(p).pv
 }
 /** XP for the next level: it grows a bit faster than the level, so levels stay worth a few prompts each. */
 export function xpNeeded(level: number): number {
@@ -261,14 +276,14 @@ export function xpNeeded(level: number): number {
 
 // ── Finding, wearing and selling equipment ───────────────────────────────────
 
-/** The weight of each rarity: luck multiplies every rarity but the common one. */
-function rarityWeights(luck: number): number[] {
-  return RARITIES.map(r => (r.id === 'commun' ? r.weight : r.weight * (1 + luck)))
+/** The weight of each rarity: luck multiplies every rarity but the common one. The merchant never sells a legendary piece. */
+function rarityWeights(luck: number, stall = false): number[] {
+  return RARITIES.map(r => (r.id === 'commun' ? r.weight : stall && r.id === 'legendaire' ? 0 : r.weight * (1 + luck)))
 }
 
-/** The % chance of each rarity, as the shop shows it (the same weights as the draw). */
-export function rarityOdds(luck = 0): { id: Rarity; pct: number }[] {
-  const w = rarityWeights(luck)
+/** The % chance of each rarity, as the shop shows it (the same weights as the draw); `stall`: at the merchant's. */
+export function rarityOdds(luck = 0, stall = false): { id: Rarity; pct: number }[] {
+  const w = rarityWeights(luck, stall)
   const total = w.reduce((a, b) => a + b, 0)
   return RARITIES.map((r, i) => ({ id: r.id, pct: ((w[i] ?? 0) / total) * 100 }))
 }
@@ -278,10 +293,10 @@ export function pctText(v: number): string {
   return pc(v >= 10 ? `${Math.round(v)}` : dec(v))
 }
 
-/** Rolls a new piece: any of the 12 kinds, rarer with luck (`bonus` adds to it). */
-export function rollItem(p: Progress, seed: number, bonus = 0): Item {
+/** Rolls a new piece: any of the 12 kinds, rarer with luck (`bonus` adds to it); `stall`: for sale at the merchant's, never legendary. */
+export function rollItem(p: Progress, seed: number, bonus = 0, stall = false): Item {
   const base = BASES[Math.floor(rnd(seed) * BASES.length)] ?? (BASES[0] as Base)
-  const weights = rarityWeights(stats(p).luck + bonus)
+  const weights = rarityWeights(stats(p).luck + bonus, stall)
   let pick = rnd(seed + 1) * weights.reduce((a, b) => a + b, 0)
   let rarity: Rarity = 'commun'
   for (let i = 0; i < RARITIES.length; i++) {
@@ -336,11 +351,15 @@ export function buyPrice(r: Rarity): number {
   return rarityOf(r).price * 4
 }
 
-/** The forge raises a piece to the next rarity; undefined when it is already legendary. */
-export function forgeCost(it: Item): { to: Rarity; price: number } | undefined {
-  const i = RARITIES.findIndex(r => r.id === it.rarity)
-  const next = RARITIES[i + 1]
-  return next ? { to: next.id, price: next.price * 3 } : undefined
+/** The price of a forge level: twice the sell price for +1, four times for +2, up to ten times for +5. */
+export function forgePrice(r: Rarity, to: number): number {
+  return rarityOf(r).price * 2 * to
+}
+
+/** The forge's next level for a piece (+1 to +5); undefined at the maximum. It never changes the rarity. */
+export function forgeCost(it: Item): { to: number; price: number } | undefined {
+  const to = (it.plus ?? 0) + 1
+  return to <= FORGE.max ? { to, price: forgePrice(it.rarity, to) } : undefined
 }
 
 /** The stall of the current prompt (a new prompt brings a new one). */
@@ -353,7 +372,7 @@ export function shopOffers(p: Progress): { item: Item; price: number; sold: bool
   const sh = shopNow(p)
   return [0, 1, 2].map(i => {
     // rolled at the plain odds (no luck), so the shown % is the real one and equipment does not change the stall
-    const item = rollItem({ ...p, worn: NO_WORN, perks: {} }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5)
+    const item = rollItem({ ...p, worn: NO_WORN, perks: {} }, 7001 + p.prompts * 97 + sh.roll * 13 + i * 5, 0, true)
     return { item: { ...item, uid: 0 }, price: buyPrice(item.rarity), sold: sh.sold.includes(i) }
   })
 }
@@ -404,14 +423,14 @@ export function rerollShop(p: Progress): Buy {
   return { prog: { ...p, gold: p.gold - PRICES.reroll, shop: { ...sh, roll: sh.roll + 1, sold: [] }, count: spend(p.count, PRICES.reroll, {}) }, ok: true, why: '' }
 }
 
-/** The forge: the same piece, one rarity higher (its bonus grows with it). */
+/** The forge: the same piece, one level higher (+1 to +5). A better rarity has to be found or bought. */
 export function forge(p: Progress, uid: number): Buy {
   const it = p.bag.find(x => x.uid === uid)
   const c = it && forgeCost(it)
-  if (!it || !c) return { prog: p, ok: false, why: L('already legendary', 'déjà légendaire') }
+  if (!it || !c) return { prog: p, ok: false, why: L('already at the maximum', 'déjà au maximum') }
   const why = pay(p, c.price)
   if (why) return { prog: p, ok: false, why }
-  const up = { ...it, rarity: c.to }
+  const up = { ...it, plus: c.to }
   return { prog: { ...p, gold: p.gold - c.price, bag: p.bag.map(x => (x.uid === uid ? up : x)), count: spend(p.count, c.price, { forged: 1 }) }, ok: true, why: '', item: up }
 }
 
@@ -490,13 +509,18 @@ export const FOE_STATS: Record<Foe, { hp: number; atk: number; gold: number }> =
   ghost: { hp: 32, atk: 6, gold: 4 },
   golem: { hp: 46, atk: 8, gold: 6 },
   ...BIOME_FOE_STATS,
+  ...TOOL_FOE_STATS,
 }
 
 /** How many monsters a swarm of each kind holds (they share one monster's HP). */
-export const SWARM: Record<Foe, [number, number]> = { bat: [3, 5], slime: [2, 4], bug: [2, 3], ghost: [1, 3], golem: [1, 2], ...BIOME_SWARM }
+export const SWARM: Record<Foe, [number, number]> = { bat: [3, 5], slime: [2, 4], bug: [2, 3], ghost: [1, 3], golem: [1, 2], ...BIOME_SWARM, ...TOOL_SWARM }
 
-export function foeFor(tool: string): Foe {
-  if (tool === 'Bash' || /terminal/.test(tool)) return 'slime'
+/** The monster a tool brings: one of Claude's other tools (tool-foes.ts: agents, connectors, git, tests, rm…), or a classic one. `input` is the call's arguments (Bash's command). */
+export function foeFor(tool: string, input?: unknown): Foe {
+  const own = toolFoe(tool, input)
+  if (own) return own
+  // sending someone to work brings a familiar on the mage's side: only a small swarm against him
+  if (tool === 'Bash' || /terminal/.test(tool) || isSummon(tool)) return 'slime'
   if (/^(Grep|Glob|ToolSearch)$|search|find/i.test(tool)) return 'bat'
   if (/^(Edit|Write|NotebookEdit)$/.test(tool)) return 'bug'
   if (/Web|firecrawl|Browser|navigate|chrome/i.test(tool)) return 'ghost'
@@ -518,7 +542,7 @@ export const SHRINE_HEAL = 0.1
 export const THOUGHT_HEAL = 0.04
 /** How much stronger monsters get at each level of the hero: their HP, their attack. */
 export const GROW_HP = 0.4
-export const GROW_ATK = 0.55
+export const GROW_ATK = 0.45
 /** All monster attacks, scaled; their HP, scaled (a swarm takes 2 to 4 spells, more with weak spells). */
 export const ATK = 0.28
 export const FOE_HP = 1.2
@@ -526,7 +550,7 @@ export const FOE_HP = 1.2
 export const MAX_CASTS = 4
 /** How hard the difficulty hits: monster HP and attack are each multiplied by mult^HP_POW and mult^ATK_POW. */
 export const HP_POW = 1
-export const ATK_POW = 0.7
+export const ATK_POW = 0.35
 /** What a knock-out costs: this share of the prompt's gold and of its XP. */
 export const KO_GOLD = 0.6
 export const KO_XP = 0.5
@@ -537,8 +561,8 @@ export const DIFF_LUCK = 0.5
 export function reward(mult: number): number {
   return Math.round(mult ** REWARD_POW * 100) / 100
 }
-/** Rewards grow faster than the difficulty: ×2 pays ×2,8. */
-export const REWARD_POW = 1.5
+/** Rewards grow faster than the difficulty: ×2 pays ×2.3. */
+export const REWARD_POW = 1.2
 
 /** Share of a monster's attack the swarm lands on arrival, before the first spell. */
 export const AMBUSH = 0.4
@@ -550,7 +574,8 @@ export function splitHp(total: number, n: number): number[] {
 }
 
 /** Builds what happens when the hero meets something on the map. Everything is rolled here; the scene only draws. */
-export function buildEvent(q: Quest, kind: EventKind, tool: string, label: string, at: number, speed: number): MapEvent {
+/** `own` is the tool's monster, resolved from its arguments when it was called (foeFor); without it, from the name alone. */
+export function buildEvent(q: Quest, kind: EventKind, tool: string, label: string, at: number, speed: number, own?: Foe): MapEvent {
   const seed = q.nonce * 7 + q.steps * 13
   const mult = q.diff.mult
   const p = q.prog
@@ -558,7 +583,10 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   const base: MapEvent = { kind, foe: 'slime', label, casts: [], foeHp: 0, foes: [], kills: 0, killed: true, hurt: 0, gold: 0, xp: 0, potion: false, item: null, at, speed }
   const max = heroMax(p)
   const luck = st.luck + DIFF_LUCK * Math.max(0, mult - 1)
-  if (kind === 'shrine') return { ...base, hurt: -Math.round(max * SHRINE_HEAL), xp: Math.round(4 * reward(mult)) }
+  if (kind === 'shrine') {
+    const page = rollPage(p.level, p.pages, rnd(seed + 7), rnd(seed + 8), SHRINE_PAGE)
+    return { ...base, ...(page ? { page } : {}), hurt: -Math.round(max * SHRINE_HEAL), xp: Math.round(4 * reward(mult)) }
+  }
   if (kind === 'thought') return { ...base, hurt: -Math.round(max * THOUGHT_HEAL), xp: Math.round(2 * reward(mult)) }
   if (kind === 'chest') {
     const d = drawSpell(p, rnd(seed))
@@ -570,8 +598,10 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   }
 
   // A swarm: several small monsters that share one monster's HP.
-  // in a themed biome, two swarms in three are its own monsters (biomes.ts)
-  const foe = biomeFoe(q.biome, rnd(seed + 30), rnd(seed + 31)) ?? foeFor(tool)
+  // in a themed biome, two swarms in three are its own monsters (biomes.ts);
+  // the monsters of Claude's other tools come out wherever the road runs (tool-foes.ts)
+  const mine = own ?? foeFor(tool)
+  const foe = ((TOOL_FOES as readonly Foe[]).includes(mine) ? undefined : biomeFoe(q.biome, rnd(seed + 30), rnd(seed + 31))) ?? mine
   const fs = FOE_STATS[foe]
   // monsters grow with the hero faster than his level alone makes him stronger: gear, spells and upgrades make up the gap
   const grow = 1 + GROW_HP * (p.level - 1)
@@ -589,6 +619,14 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
   // what the monsters' last attack added (a Git spell cancels it)
   let last = 0
   const roundAt = rnd(seed + 99)
+  // the familiars throw their light first: it wounds, the mage finishes (companion.ts)
+  const helps = helpers(q).flatMap((mate, i) => {
+    const target = i % n
+    const damage = Math.min((left[target] ?? 0) - 1, Math.max(1, Math.round(heroPower(p) * LIGHT_DAMAGE)))
+    if (damage < 1) return []
+    left[target] = (left[target] ?? 0) - damage
+    return [{ mate: mate.id, target, damage }]
+  })
   const alive = () => left.flatMap((h, i) => (h > 0 ? [i] : []))
   for (let i = 0; i < MAX_CASTS && alive().length > 0; i++) {
     const d = drawSpell(p, rnd(seed + 10 + i))
@@ -632,13 +670,14 @@ export function buildEvent(q: Quest, kind: EventKind, tool: string, label: strin
     raw += last + (sp.backlash ?? 0) * max
     const h = Math.floor(raw + roundAt) - hurt
     hurt += h
-    casts.push({ spell: sp.id, chance: d.chance, damage, targets, hits, hurt: h })
+    casts.push({ spell: sp.id, ...faceOf(sp, SKY_LIGHT[q.biome?.id ?? 'default'], rnd(seed + 140 + i)), chance: d.chance, damage, targets, hits, hurt: h })
   }
   const kills = foes.filter(f => f.dies >= 0).length
   const share = kills / n
   return {
     ...base,
     foe,
+    ...(helps.length > 0 ? { helps } : {}),
     casts,
     foeHp,
     foes,
@@ -689,10 +728,12 @@ export function freshRun(prompt: number): Run {
 
 export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; loot: Loot } {
   const { run, diff } = q
-  const mult = diff.mult
   const st = stats(q.prog)
-  let gold = run.gold + (win ? Math.round(15 * reward(mult) * (1 + st.gold) * effortPay(diff).gold) : 0)
-  let xp = run.xp + (win ? Math.round(25 * reward(mult) * (1 + st.xp) * effortPay(diff).xp) : 0)
+  // the wyrm pays for the damage dealt to it, the final blow included
+  const dealt = win && q.boss ? finishBoss(q.boss, q).dealt : undefined
+  const pay = wyrmPay(q, dealt)
+  let gold = run.gold + (win ? pay.gold : 0)
+  let xp = run.xp + (win ? pay.xp : 0)
   if (run.ko > 0) {
     gold = Math.round(gold * (1 - KO_GOLD))
     xp = Math.round(xp * (1 - KO_XP))
@@ -707,7 +748,7 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
   const items = [...run.found]
   let sold = run.sold
   if (drop) {
-    const got = addItem(prog, rollItem(prog, q.nonce * 17 + run.prompt, 0.5 + DIFF_LUCK * Math.max(0, mult - 1)))
+    const got = addItem(prog, rollItem(prog, q.nonce * 17 + run.prompt, pay.luck))
     prog = got.prog
     sold += got.gold
     const last = prog.bag[prog.bag.length - 1]
@@ -728,12 +769,13 @@ export function finalize(q: Quest, win: boolean, at: number): { prog: Progress; 
     prompts: Math.max(prog.prompts, run.prompt),
     kills: prog.kills + run.kills,
     bosses: prog.bosses + (win ? 1 : 0),
+    ...(dealt === undefined ? {} : { best: Math.max(prog.best ?? 0, dealt) }),
     pity: drop ? 0 : prog.pity + 1,
     count: rollUp(prog.count, run, { gold, win, items: items.length }),
     // one upgrade to choose per level gained (none once every upgrade is maxed)
     pending: perkOffer(prog).length > 0 ? prog.pending + (level - prog.level) : 0,
   }
-  const loot: Loot = { prompt: run.prompt, win, gold, xp, potions: run.potions, items, sold, levelUp: level > q.prog.level, level, ko: run.ko, kills: run.kills, diff, at }
+  const loot: Loot = { prompt: run.prompt, win, gold, xp, potions: run.potions, items, sold, levelUp: level > q.prog.level, level, ko: run.ko, kills: run.kills, diff, ...(run.pages?.length ? { pages: run.pages } : {}), ...(dealt === undefined ? {} : { wyrm: { dealt, gold: pay.gold, xp: pay.xp, before: q.prog.best ?? 0 } }), at }
   return { prog, loot }
 }
 
@@ -798,7 +840,8 @@ export function readSave(v: unknown): Progress | undefined {
       if (typeof r.base !== 'string' || !baseById(r.base)) continue
       if (typeof r.rarity !== 'string' || !rarities.includes(r.rarity)) continue
       seen.add(r.uid)
-      bag.push({ uid: r.uid, base: r.base, rarity: r.rarity as Rarity })
+      const plus = typeof r.plus === 'number' && r.plus >= 1 ? Math.min(FORGE.max, Math.floor(r.plus)) : 0
+      bag.push({ uid: r.uid, base: r.base, rarity: r.rarity as Rarity, ...(plus > 0 ? { plus } : {}) })
     }
   } else if (Array.isArray(o.gear)) {
     // v1 save: every piece it had, as a rare one
@@ -840,6 +883,8 @@ export function readSave(v: unknown): Progress | undefined {
     ...readPerks(o.perks, o.pending, level),
     // grimoire pages; a save from before 1.5 gets those of the spells its pieces gave
     pages: readPages(o.pages, bag.map(x => x.base)),
+    ...(num('best', 0) > 0 ? { best: Math.round(num('best', 0)) } : {}),
+    ...(num('era', 0) > 0 ? { era: num('era', 0) } : {}),
   }
 }
 
@@ -885,6 +930,7 @@ const FOE_NAMES: Record<Foe, [string, string, string, string]> = {
   ghost: ['Ghost', 'Ghosts', 'Fantôme', 'Fantômes'],
   golem: ['Golem', 'Golems', 'Golem', 'Golems'],
   ...BIOME_FOE_NAMES,
+  ...TOOL_FOE_NAMES,
 }
 
 export function foeName(foe: Foe, n = 1): string {
@@ -901,7 +947,7 @@ export function swarmName(ev: Pick<MapEvent, 'foe' | 'foes'>): string {
 /** One line of the journal for a map event. */
 export function logLine(ev: MapEvent): string {
   const tool = shortTool(ev.label)
-  if (ev.kind === 'shrine') return L(`Shrine · ${ev.label} · +${-ev.hurt} HP`, `Sanctuaire · ${ev.label} · +${-ev.hurt} PV`)
+  if (ev.kind === 'shrine') return L(`Shrine · ${ev.label} · +${-ev.hurt} HP`, `Sanctuaire · ${ev.label} · +${-ev.hurt} PV`) + pageLine(ev.page)
   if (ev.kind === 'thought') return L(`Thought crystal · +${-ev.hurt} HP, +${ev.xp} XP`, `Cristal de pensée · +${-ev.hurt} PV, +${ev.xp} XP`)
   if (ev.kind === 'chest') {
     const it = ev.item ? L(` · found: ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`, ` · trouvé : ${itemName(ev.item)} (${rarityOf(ev.item.rarity).name})`) : ''
@@ -918,7 +964,7 @@ export function logLine(ev: MapEvent): string {
   return `${swarmName(ev)} (${tool}) · ${casts} · ${end}${ev.hurt > 0 ? L(` · −${ev.hurt} HP`, ` · −${ev.hurt} PV`) : ''}`
 }
 
-/** A grimoire page found in a chest: " · grimoire page: Avalanche 2/3", and when it completes the spell, learned. */
+/** A grimoire page found, in a chest or at a shrine: " · grimoire page: Avalanche 2/3", and when it completes the spell, learned. */
 export function pageLine(page: MapEvent['page']): string {
   if (!page) return ''
   const sp = spellById(page.spell)
@@ -954,13 +1000,54 @@ export function dragonMax(q: Pick<Quest, 'diff'>): number {
 function strike(q: Quest, n: number): Cast {
   const d = drawSpell(q.prog, rnd(q.nonce * 5 + n))
   const damage = spellDamage(heroPower(q.prog), d.spell, rnd(q.nonce + n))
-  return { spell: d.spell.id, chance: d.chance, damage }
+  // the lair shows neither sun nor moon
+  return { spell: d.spell.id, ...faceOf(d.spell, null, rnd(q.nonce * 3 + n + 140)), chance: d.chance, damage }
 }
 
 /** The dragon comes in: full HP, the spell the hero will open with already drawn. */
 export function summonBoss(q: Quest, now: number): Boss {
   const max = dragonMax(q)
-  return { hp: max, max, cast: strike(q, 0), casts: 0, at: now, move: 'intro', breaths: 0, breath: 0 }
+  return { hp: max, max, cast: strike(q, 0), casts: 0, at: now, move: 'intro', breaths: 0, breath: 0, dealt: 0 }
+}
+
+/** How many plain spells (plainDamage) pay the usual reward: what an average duel deals (measured with tools/balance.mjs). */
+export const WYRM_USUAL = 10
+/** A duel never pays more than this many usual rewards, however long the answer. */
+export const WYRM_CAP = 5
+/** The luck a usual duel adds to the wyrm's piece (more damage, more luck, up to WYRM_LUCK_MAX). */
+export const WYRM_LUCK = 0.5
+export const WYRM_LUCK_MAX = 2
+/** The gold and XP of a usual duel at x1, before the hero's bonuses. */
+export const WYRM_GOLD = 15
+export const WYRM_XP = 25
+
+/** What the wyrm pays for the damage dealt to it so far: gold, XP and the luck of its piece all climb with that one number. */
+export function wyrmPay(q: Pick<Quest, 'prog' | 'diff'>, dealt: number | undefined): { gold: number; xp: number; luck: number } {
+  // a duel begun in an older version did not count: the usual reward
+  const share = dealt === undefined ? 1 : Math.min(WYRM_CAP, dealt / (plainDamage(q.prog.level) * WYRM_USUAL))
+  const st = stats(q.prog)
+  const e = effortPay(q.diff)
+  const m = reward(q.diff.mult)
+  return {
+    gold: Math.round(WYRM_GOLD * share * m * (1 + st.gold) * e.gold),
+    xp: Math.round(WYRM_XP * share * m * (1 + st.xp) * e.xp),
+    luck: Math.min(WYRM_LUCK_MAX, WYRM_LUCK * share) + DIFF_LUCK * Math.max(0, q.diff.mult - 1),
+  }
+}
+
+/** The chance, in %, that the wyrm's piece is better than common, if it drops one. */
+export function wyrmRare(q: Pick<Quest, 'prog' | 'diff'>, dealt: number | undefined): number {
+  return Math.round(100 - (rarityOdds(stats(q.prog).luck + wyrmPay(q, dealt).luck)[0]?.pct ?? 0))
+}
+
+/** Is this total a new record? The very first duel sets one without a fuss: there was nothing to beat. */
+export function isRecord(dealt: number, before: number): boolean {
+  return before > 0 && dealt > before
+}
+
+/** "1,284" ("1 284" in French). */
+export function bigNumber(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, L(',', '\u00a0'))
 }
 
 /** Only the first breaths get through: after that the shield blocks them all. */
@@ -981,15 +1068,15 @@ export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest 
     // near the end the dragon resists: each hit takes at most a quarter of what is left
     // above the floor, so the bar keeps moving however long the answer is
     const room = b.hp - Math.round(b.max * 0.05)
-    const damage = Math.max(1, Math.min(cast.damage, Math.round(room * 0.25)))
-    const hp = Math.max(Math.round(b.max * 0.05), b.hp - damage)
+    // (the damage shown and counted is the spell's own: only the bar resists)
+    const hp = Math.max(Math.round(b.max * 0.05), b.hp - Math.max(1, Math.min(cast.damage, Math.round(room * 0.25))))
     // a Git spell takes back the last breath; a forbidden one burns the hero too
     const sp = spellById(cast.spell)
     const self = Math.round((sp.backlash ?? 0) * heroMax(q.prog)) - (sp.undo ? b.breath : 0)
     const hit = self !== 0 ? hurtHero(q, self) : undefined
     return {
       ...q,
-      boss: { ...b, hp, cast: { ...cast, damage }, casts: n, move, breath: 0 },
+      boss: { ...b, hp, cast, casts: n, move, breath: 0, ...(b.dealt === undefined ? {} : { dealt: b.dealt + cast.damage }) },
       ...(hit ? { heroHp: hit.heroHp, prog: { ...q.prog, potions: hit.potions }, run: { ...q.run, ko: q.run.ko + hit.ko } } : {}),
       at: now,
       nonce: q.nonce + 1,
@@ -1012,5 +1099,5 @@ export function duelMove(q: Quest, move: 'hero' | 'dragon', now: number): Quest 
 /** The answer is over: the final blow takes the dragon's last HP. */
 export function finishBoss(b: Boss, q: Quest): Boss {
   const cast = strike(q, b.casts + 1)
-  return { ...b, hp: 0, cast: { ...cast, damage: Math.max(cast.damage, Math.ceil(b.hp)) }, casts: b.casts + 1, move: 'fall', breath: 0 }
+  return { ...b, hp: 0, cast, casts: b.casts + 1, move: 'fall', breath: 0, ...(b.dealt === undefined ? {} : { dealt: b.dealt + cast.damage }) }
 }

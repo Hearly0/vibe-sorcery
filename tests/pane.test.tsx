@@ -1,10 +1,13 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-import type { Quest } from '../types'
-import { sceneAlt, sceneSvg } from '../hooks/scene'
+import type { Item, Progress, Quest } from '../types'
+import { plainDamage } from '../hooks/spells'
+import { sceneWidth, heavyBlow, sceneAlt, sceneSvg } from '../hooks/scene'
+import { FOE_ACTS } from '../hooks/foe-acts'
+import { POSES, type PoseName, poseRows } from '../hooks/wyrm'
 import { langOfLocale, setLang } from '../hooks/i18n'
-import { addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, diffLabel, heroPower, hurtHero, setAutoPotion, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
+import { isRecord, duelMove, finishBoss, summonBoss, WYRM_CAP, WYRM_GOLD, WYRM_USUAL, wyrmPay, wyrmRare, FORGE, itemName, itemStat, RARITIES, addItem, BAG_MAX, book, buildEvent, choosePerk, difficulty, diffLabel, heroPower, hurtHero, setAutoPotion, perkOffer, PERKS, potionHeal, stats, finalize, heroMax, rarityOdds, restHeal, buyChest, buyOffer, buyPotion, forge, rerollShop, shopOffers, freshRun, NEUTRAL, NEW_SAVE, readSave, sell, spellPool, ownedSpells, unequip } from '../hooks/game'
 
 /** What the helpers below need of a mounted pane, whatever its surface. */
 type Mounted = {
@@ -136,18 +139,45 @@ test('the shop takes gold, never more than there is, and the stall holds until b
   expect(buyChest(poor).ok).toBe(false)
   expect(buyPotion(poor).prog).toBe(poor)
   expect(buyPotion(rich).prog.potions).toBe(rich.potions + 1)
-  // the forge: rare staff to epic for 120 gold
+  // the forge: rare staff to +1 for 30 gold, its rarity does not move
   const f = forge(rich, 1)
-  expect(f.prog.bag[0]?.rarity).toBe('epique')
-  expect(f.prog.gold).toBe(880)
-  expect(forge({ ...rich, gold: 50 }, 1).ok).toBe(false)
+  expect(f.prog.bag[0]).toEqual({ uid: 1, base: 'baton', rarity: 'rare', plus: 1 })
+  expect(f.prog.gold).toBe(970)
+  expect(f.prog.count.forged).toBe(rich.count.forged + 1)
+  expect(forge({ ...rich, gold: 29 }, 1).ok).toBe(false)
   expect(readSave(f.prog)).toEqual(f.prog)
+  // each level costs more, then the forge stops at +5
+  let top = f
+  for (let n = 2; n <= FORGE.max; n++) top = forge(top.prog, 1)
+  expect(top.prog.gold).toBe(1000 - 30 - 60 - 90 - 120 - 150)
+  expect(itemName(top.prog.bag[0] as Item)).toMatch(/ \+5$/)
+  expect(forge(top.prog, 1).ok).toBe(false)
+  // a save edited by hand cannot go past the maximum
+  expect(readSave({ ...rich, bag: [{ uid: 1, base: 'baton', rarity: 'rare', plus: 99 }] })?.bag[0]?.plus).toBe(FORGE.max)
+})
+
+test('the forge: every level shows in the stats, and the maximum stays below the next rarity', () => {
+  for (const base of ['baton', 'capuche', 'cape', 'grimoire']) {
+    RARITIES.forEach((r, i) => {
+      const at = (plus: number) => itemStat({ uid: 1, base, rarity: r.id, plus }).value
+      for (let n = 1; n <= FORGE.max; n++) expect(at(n)).toBeGreaterThan(at(n - 1))
+      const next = RARITIES[i + 1]
+      if (next) expect(at(FORGE.max)).toBeLessThan(itemStat({ uid: 1, base, rarity: next.id }).value)
+    })
+  }
 })
 
 test('the shop shows the real odds, and good pieces are rare', () => {
   const odds = rarityOdds()
   expect(odds.map(o => Math.round(o.pct))).toEqual([65, 26, 8, 1])
   expect(Math.round(odds.reduce((n, o) => n + o.pct, 0))).toBe(100)
+  // the merchant never sells a legendary piece, and his odds still add up
+  const stall = rarityOdds(0, true)
+  expect(stall.find(o => o.id === 'legendaire')?.pct).toBe(0)
+  expect(Math.round(stall.reduce((n, o) => n + o.pct, 0))).toBe(100)
+  const seen = new Set<string>()
+  for (let prompts = 1; prompts <= 2000; prompts++) for (const o of shopOffers({ ...NEW_SAVE, prompts })) seen.add(o.item.rarity)
+  expect([...seen].sort()).toEqual(['commun', 'epique', 'rare'])
   // luck from the head piece makes every rarity but the common one likelier
   expect((rarityOdds(0.5)[3]?.pct ?? 0) > (odds[3]?.pct ?? 0)).toBe(true)
 })
@@ -157,7 +187,7 @@ test('HP carry over: a prompt only rests 20 %, a knock-out costs the dragon piec
   const max = heroMax(prog)
   expect(restHeal({ prog, heroHp: 10 })).toBe(Math.round(max * 0.2))
   expect(restHeal({ prog, heroHp: max - 3 })).toBe(3)
-  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const q: Quest = { phase: 'boss', prog: { ...prog, pity: 5 }, run: { ...freshRun(6), ko: 1 }, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   expect(finalize(q, true, 0).loot.items).toEqual([])
   expect(finalize({ ...q, run: { ...q.run, ko: 0 } }, true, 0).loot.items.length).toBe(1)
   expect(readSave({ ...prog, hp: 42 })?.hp).toBe(42)
@@ -172,7 +202,7 @@ test('the stats book counts what Claude did, old saves start it at zero', () => 
   expect(readSave(old)).toEqual(old)
   // a prompt with 2 swarms, a chest, a shrine and a thought crystal, one potion found and one KO
   const run = { ...freshRun(4), events: 5, chests: 1, shrines: 1, thoughts: 1, kills: 6, gold: 12, potions: 1, ko: 1 }
-  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const q: Quest = { phase: 'boss', prog: old, run, ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 30, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   // while the prompt runs, the book already counts it
   const live = book(q)
   expect(live.live).toBe(true)
@@ -201,7 +231,7 @@ test('the stats book counts what Claude did, old saves start it at zero', () => 
 test('a swarm shares exactly the HP of one monster', () => {
   const prog = readSave(NEW) ?? NEW_SAVE
   for (let nonce = 0; nonce < 50; nonce++) {
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
     const ev = buildEvent(q, 'foe', 'Grep', 'Grep', 0, 1)
     expect(ev.foes.reduce((n, f) => n + f.max, 0)).toBe(ev.foeHp)
     expect(ev.kills).toBe(ev.foes.filter(f => f.dies >= 0).length)
@@ -209,29 +239,28 @@ test('a swarm shares exactly the HP of one monster', () => {
   }
 })
 
-test('the bottom screen draws, its tabs and buttons work, and the save follows', async ($, on) => {
+test('the bottom screen draws, its tabs and buttons work, and the save follows', { timeoutMs: 20_000 }, async ($, on) => {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   mock.env(on, { LANG: 'fr_FR.UTF-8' })
   on('tool.call', () => ({ result: {} }))
   const clock = mock.clock(on, { now: 1_000_000 })
-  mock.store(on, { save: OLD_SAVE })
+  // level 3: every tab is open (tabs.test.tsx holds how they open)
+  mock.store(on, { save: { ...OLD_SAVE, level: 3 } })
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'Edit', file_path: '/x', old_string: 'a', new_string: 'b' })
   await clock.settle()
 
-  for (const surface of ['desktop', 'mobile'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /Niv/ })).toBeTruthy()
-    await ui.unmount()
+  // the terminal and the phone only say where the game is
+  for (const surface of ['terminal', 'mobile'] as const) {
+    const away = await $.ui.mount({ ...PANE, surface })
+    expect(await away.find({ type: 'Text', text: /se joue sur ordinateur/ })).toBeTruthy()
+    expect(await away.find({ type: 'Text', text: /Niv/ })).toBeFalsy()
+    expect((await away.findAll({ type: 'Button' })).length).toBe(0)
+    await away.unmount()
   }
-  // the terminal only says where the game is
-  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await term.find({ type: 'Text', text: /se joue dans l’app Claude/ })).toBeTruthy()
-  expect(await term.find({ type: 'Text', text: /Niv/ })).toBeFalsy()
-  await term.unmount()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   // the journal shows the fight with the Edit bugs
@@ -270,7 +299,7 @@ test('the bottom screen draws, its tabs and buttons work, and the save follows',
   await ui.press({ key: 'item-3-shut' })
   await ui.press({ key: 'equip-3' })
   await ui.press({ key: 'tab-grimoire-off' })
-  expect(await ui.find({ type: 'Text', text: 'Retour arrière' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Temps zéro' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Coup de tonnerre' })).toBeTruthy()
   // the hat went back to the bag: sell it, then take the staff off
   await ui.press({ key: 'tab-inventaire-off' })
@@ -327,7 +356,7 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   const clock = mock.clock(on, { now: 1_000_000 })
-  mock.store(on, {})
+  mock.store(on, { save: { ...NEW_SAVE, level: 3 } })
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.turn.start({ text: 'salut', turnId: 't1' })
@@ -337,7 +366,7 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
   // each encounter plays its animation before the next one
   for (let i = 0; i < 10; i++) await clock.advance(3000)
 
-  for (const surface of ['desktop', 'mobile'] as const) {
+  for (const surface of ['desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     await pressStart(ui, 'tab-livre-')
     // live, before the prompt ends: 3 actions = 2 swarms + 1 chest
@@ -357,8 +386,8 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
   expect(await statOf(ui, 'bk-bosses')).toBe(1)
   await ui.unmount()
 
-  // every tab and encyclopedia page draws on desktop and on a phone
-  for (const surface of ['desktop', 'mobile'] as const) {
+  // every tab and encyclopedia page draws in the desktop app and in VS Code
+  for (const surface of ['desktop', 'vscode'] as const) {
     const m = await $.ui.mount({ ...PANE, surface })
     for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'reglages', 'encyclopedie']) {
       await pressStart(m, `tab-${tab}-`)
@@ -367,15 +396,6 @@ test('the stats book counts a whole prompt: each tool call is an action of Claud
     for (const page of ['sorts', 'objets', 'raretes', 'monstres', 'pv']) {
       await pressStart(m, `page-${page}-`)
       expect(await m.find({ type: 'Button', key: `page-${page}-on` })).toBeTruthy()
-    }
-    // a phone leaves the small repeated icons out, not one picture each
-    if (surface === 'mobile') {
-      expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
-      await pressStart(m, 'tab-livre-')
-      expect((await m.findAll({ type: 'Svg' })).length).toBe(1)
-      // the inventory keeps only the scene and the four slots
-      await pressStart(m, 'tab-inventaire-')
-      expect((await m.findAll({ type: 'Svg' })).length).toBe(5)
     }
     await m.unmount()
   }
@@ -537,7 +557,7 @@ test('a long text before tools was not the answer: the dragon leaves and the roa
   expect(h.seen[h.seen.length - 1]?.phase).toBe('walk')
 })
 
-test('the Skin button opens the chooser; switching to Claude persists through the save', async ($, on) => {
+test('the Settings show the skins; switching to Claude persists through the save', async ($, on) => {
   on('command.register', () => ({ value: { command: 'sorcery' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -551,15 +571,12 @@ test('the Skin button opens the chooser; switching to Claude persists through th
 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  // one Skin button; the chooser shows each skin, the one in play marked
+  // each skin has its row in the Settings, the one in play marked
   expect(await ui.find({ type: 'Button', key: 'skin-pick-claude-sorcier' })).toBeFalsy()
-  await ui.press({ key: 'skin-shut' })
+  await ui.press({ key: 'tab-reglages-off' })
   expect((await ui.findAll({ type: 'Svg' })).some(x => x.props.alt === 'Claude')).toBe(true)
   expect(await ui.find({ type: 'Text', text: 'en jeu' })).toBeTruthy()
   await ui.press({ key: 'skin-pick-claude-sorcier' })
-  // the pick closes the chooser
-  expect(await ui.find({ type: 'Button', key: 'skin-shut' })).toBeTruthy()
-  await ui.press({ key: 'skin-shut' })
   expect(await ui.find({ type: 'Button', key: 'skin-pick-sorcier-claude' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /Niv/ })).toBeTruthy()
   await ui.unmount()
@@ -574,7 +591,7 @@ test('the Skin button opens the chooser; switching to Claude persists through th
     { arme: 1, tete: 2, corps: 3, bijou: 0 },
   ]) {
     const prog = { ...(saved ?? NEW_SAVE), worn }
-    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+    const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
     expect(sceneAlt(q)).toMatch(/Claude marche/)
     const svg = sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1), at: 1500 })
     expect(svg.length).toBeLessThan(131072)
@@ -614,7 +631,7 @@ test('each level gained gives a choice of 1 upgrade among 3, kept in the save', 
   expect(Math.round(stats(tank).armor * 100)).toBe(60)
   expect(stats(strong).area).toBe(1)
   expect(Math.round(potionHeal(strong) * 100)).toBe(80)
-  const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const tired: Quest = { phase: 'walk', prog: { ...NEW_SAVE, perks: { regen: 3 } }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 10, at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   expect(restHeal(tired)).toBe(Math.round(heroMax(tired.prog) * 0.5))
 
   // a level gained at the end of a prompt adds a choice
@@ -649,11 +666,11 @@ test('the difficulty starts at ×1, a harder prompt hits much harder and pays mo
   expect(difficulty({ week: 0, context: 10, tokens: 0 }).mult).toBe(0.98)
   expect(difficulty({ week: 100, context: 100, tokens: 400_000 }).mult).toBe(3)
   const prog = readSave(NEW) ?? NEW_SAVE
-  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 80, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   const hard: Quest = { ...q, diff: { ...NEUTRAL, mult: 2 } }
-  // the same chest and the same win: twice the difficulty pays about 2,8 times the gold and XP
-  expect(buildEvent(hard, 'chest', 'Read', 'Read', 0, 1).gold).toBeGreaterThan(2.5 * buildEvent(q, 'chest', 'Read', 'Read', 0, 1).gold)
-  expect(finalize(hard, true, 0).loot.xp).toBeGreaterThan(2.5 * finalize(q, true, 0).loot.xp)
+  // the same chest and the same win: twice the difficulty pays about 2.3 times the gold and XP
+  expect(buildEvent(hard, 'chest', 'Read', 'Read', 0, 1).gold).toBeGreaterThan(2 * buildEvent(q, 'chest', 'Read', 'Read', 0, 1).gold)
+  expect(finalize(hard, true, 0).loot.xp).toBeGreaterThan(2 * finalize(q, true, 0).loot.xp)
   // and the monsters hit harder, the shrine heals a share of max HP
   let soft = 0
   let tough = 0
@@ -661,7 +678,7 @@ test('the difficulty starts at ×1, a harder prompt hits much harder and pays mo
     soft += buildEvent({ ...q, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
     tough += buildEvent({ ...hard, nonce: n }, 'foe', 'Bash', 'Bash', 0, 1).hurt
   }
-  expect(tough).toBeGreaterThan(soft * 2.5)
+  expect(tough).toBeGreaterThan(soft * 1.7)
   // a swarm is no longer one spell: with the starting spells it takes 2 to 4
   let casts = 0
   for (let n = 0; n < 40; n++) casts += buildEvent({ ...q, nonce: n, prog: NEW_SAVE }, 'foe', 'Bash', 'Bash', 0, 1).casts.length
@@ -730,9 +747,6 @@ test('a computer in English plays in English: no French word anywhere the player
       const ui = await $.ui.mount({ ...PANE, surface })
       words.push(...(await pageWords(ui)))
       if (surface === 'desktop') {
-        await pressStart(ui, 'skin-')
-        words.push(...(await pageWords(ui)))
-        await pressStart(ui, 'skin-')
         for (const tab of ['combat', 'butin', 'inventaire', 'grimoire', 'boutique', 'livre', 'reglages', 'encyclopedie']) {
           await pressStart(ui, `tab-${tab}-`)
           words.push(...(await pageWords(ui)))
@@ -821,7 +835,7 @@ test('every upgrade really changes what it says, measured in play before and aft
   const hero = { ...NEW_SAVE, level: 5, potions: 1 }
   const quest = (perks: Record<string, number>, heroHp: number): Quest => {
     const prog = { ...hero, perks }
-    return { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp, at: 0, steps: 3, nonce: 11, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+    return { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp, at: 0, steps: 3, nonce: 11, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   }
   // what the game itself computes, for one set of upgrades
   const measure = (perks: Record<string, number>) => {
@@ -1000,7 +1014,7 @@ test('hide the scene: only the screen below stays, the Fight tab still tells the
     kept.set(e.key, e.value)
     return { value: undefined }
   })
-  const scenes = async (ui: { findAll(q: { type: string }): Promise<{ props: Record<string, unknown> }[]> }) => (await ui.findAll({ type: 'Svg' })).filter(n => n.props.isInteractive === true).length
+  const scenes = async (ui: { findAll(q: { type: string }): Promise<{ props: Record<string, unknown> }[]> }) => (await ui.findAll({ type: 'Svg' })).filter(n => String(n.props.source).includes('id="frame"')).length
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect(await scenes(ui)).toBe(1)
@@ -1027,7 +1041,7 @@ test('hide the scene: only the screen below stays, the Fight tab still tells the
 test('automatic potions off: the hero keeps them below 30 %, a knock-out gets him back up at 40 %, the switch holds', async ($, on) => {
   const prog = { ...NEW_SAVE, potions: 3 }
   const max = heroMax(prog)
-  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: Math.round(max * 0.5), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  const q: Quest = { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: Math.round(max * 0.5), at: 0, steps: 0, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
   const low = Math.round(max * 0.35)
   // on (the default): falling under 30 % drinks one
   const auto = hurtHero(q, low)
@@ -1144,7 +1158,193 @@ test('in play: with the scene hidden, a prompt still plays and counts', { timeou
   const text = await woundedPrompt($, on, { scene: false })
   expect(text).toMatch(/en 6 prompts/)
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.findAll({ type: 'Svg' })).filter(n => n.props.isInteractive === true).length).toBe(0)
+  expect((await ui.findAll({ type: 'Svg' })).filter(n => String(n.props.source).includes('id="frame"')).length).toBe(0)
   await ui.unmount()
   setLang('fr')
+})
+
+test('in play: the forge button raises a piece from +1 to +5, then says it is at the maximum', async ($, on) => {
+  const h = await harness($, on, { LANG: 'fr_FR.UTF-8' }, { ...NEW, gold: 1000 })
+  void h
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const pressStart = async (prefix: string) => {
+    const b = (await ui.findAll({ type: 'Button' })).find(x => x.key?.startsWith(prefix))
+    expect(b?.key ?? `no button ${prefix}`).toMatch(new RegExp(`^${prefix}`))
+    await ui.press({ key: b?.key ?? prefix })
+  }
+  await pressStart('tab-inventaire-')
+  await pressStart('item-1-')
+  expect(await ui.find({ type: 'Text', text: /À \+1 : \+36,5 % de dégâts/ })).toBeTruthy()
+  for (const n of [1, 2, 3, 4, 5]) await pressStart(`forge-1-${n}`)
+  expect(await ui.find({ type: 'Text', text: /Bâton runique \+5/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Forgé au maximum/ })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Button' })).some(x => x.key?.startsWith('forge-1-'))).toBe(false)
+  await ui.unmount()
+})
+
+test('the wyrm pays for the damage dealt: one counter, and gold, XP and the piece climb with it', () => {
+  const prog: Progress = { ...NEW_SAVE, level: 16, pity: 5 }
+  let q: Quest = { phase: 'boss', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 200, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  q = { ...q, boss: summonBoss(q, 0) }
+  expect(q.boss?.dealt).toBe(0)
+
+  // the counter is the exact sum of the numbers shown, spell after spell; the wyrm still holds until the answer ends
+  let sum = 0
+  for (let i = 0; i < 24; i++) {
+    q = duelMove(q, i % 2 ? 'dragon' : 'hero', i)
+    if (i % 2 === 0) sum += q.boss?.cast.damage ?? 0
+    expect(q.boss?.dealt).toBe(sum)
+    expect((q.boss?.hp ?? 0) > 0).toBe(true)
+  }
+
+  // the end pays exactly what the final counter is worth, the final blow included
+  const end = finishBoss(q.boss as NonNullable<Quest['boss']>, q)
+  expect(end.dealt).toBe(sum + end.cast.damage)
+  const loot = finalize(q, true, 0).loot
+  const pay = wyrmPay(q, end.dealt)
+  expect(loot.wyrm).toEqual({ dealt: end.dealt ?? 0, gold: pay.gold, xp: pay.xp, before: 0 })
+  expect([loot.gold, loot.xp]).toEqual([pay.gold, pay.xp])
+  // a retreat pays nothing of it
+  expect(finalize(q, false, 0).loot.wyrm).toBe(undefined)
+  expect(finalize(q, false, 0).loot.gold).toBe(0)
+
+  // a usual duel pays the usual reward at any level; twice the damage pays twice; the cap holds
+  for (const level of [1, 16, 50]) {
+    const x = { prog: { ...NEW_SAVE, level }, diff: NEUTRAL }
+    const usual = plainDamage(level) * WYRM_USUAL
+    expect(wyrmPay(x, usual).gold).toBe(WYRM_GOLD)
+    expect(wyrmPay(x, usual * 2).gold).toBe(WYRM_GOLD * 2)
+    expect(wyrmPay(x, usual * 1000).gold).toBe(WYRM_GOLD * WYRM_CAP)
+    expect(wyrmRare(x, usual * 3) > wyrmRare(x, usual)).toBe(true)
+    // a duel begun in an older version did not count its damage: the usual reward
+    expect(wyrmPay(x, undefined).gold).toBe(WYRM_GOLD)
+  }
+})
+
+test('the damage record: kept in the save, beaten only by more, never by a retreat', () => {
+  const prog: Progress = { ...NEW_SAVE, level: 16 }
+  let q: Quest = { phase: 'boss', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 200, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  q = duelMove({ ...q, boss: summonBoss(q, 0) }, 'hero', 1)
+  // the first duel sets it, with nothing beaten
+  const first = finalize(q, true, 0)
+  const best = first.prog.best ?? 0
+  expect(best).toBe(first.loot.wyrm?.dealt ?? -1)
+  expect(isRecord(best, first.loot.wyrm?.before ?? 0)).toBe(false)
+  // it survives the save; an older save has none
+  expect(readSave(JSON.parse(JSON.stringify(first.prog)))?.best).toBe(best)
+  expect(readSave(OLD_SAVE)?.best).toBe(undefined)
+  // the same duel again is no record, a lower one leaves it, a better one takes it
+  const again = (old: number) => finalize({ ...q, prog: { ...prog, best: old } }, true, 0)
+  expect(isRecord(best, again(best).loot.wyrm?.before ?? 0)).toBe(false)
+  expect(again(best + 50).prog.best).toBe(best + 50)
+  const beaten = again(best - 1)
+  expect(beaten.prog.best).toBe(best)
+  expect(isRecord(best, beaten.loot.wyrm?.before ?? 0)).toBe(true)
+  // a retreat changes nothing, whatever was dealt
+  expect(finalize({ ...q, prog: { ...prog, best: 1 } }, false, 0).prog.best).toBe(1)
+  // both screens say it
+  const boss = finishBoss(q.boss as NonNullable<Quest['boss']>, q)
+  setLang('fr')
+  expect(sceneSvg({ ...q, phase: 'loot', boss, loot: beaten.loot, prog: beaten.prog })).toMatch(/NOUVEAU RECORD !/)
+  expect(sceneSvg({ ...q, phase: 'loot', boss: null, loot: beaten.loot, prog: beaten.prog })).toMatch(/· RECORD !/)
+  expect(/RECORD/.test(sceneSvg({ ...q, phase: 'loot', boss, loot: first.loot, prog: first.prog }))).toBe(false)
+  setLang('en')
+})
+
+test('the wyrm flies in and lands, turns its head from a heavy blow, and falls to the ground without sinking', () => {
+  // every pose keeps its feet, or its belly, on the same ground line
+  for (const name of Object.keys(POSES) as PoseName[]) {
+    const rows = poseRows(name)
+    expect(/[^.]/.test(rows[rows.length - 1] ?? '')).toBe(true)
+  }
+  const prog = { ...NEW_SAVE, level: 16 }
+  let q: Quest = { phase: 'boss', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: 1, nonce: 5, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  q = { ...q, boss: summonBoss(q, 0) }
+  const arrives = sceneSvg(q)
+  expect(/animation:swoop/.test(arrives)).toBe(true)
+  // once landed, a redraw does not make it fly in again
+  expect(/animation:swoop/.test(sceneSvg({ ...q, at: 5000 }))).toBe(false)
+
+  const struck = duelMove(q, 'hero', 0)
+  const boss = struck.boss as NonNullable<Quest['boss']>
+  const light = { ...struck, at: 0, boss: { ...boss, cast: { ...boss.cast, spell: 'print' } } }
+  const heavy = { ...struck, at: 0, boss: { ...boss, cast: { ...boss.cast, spell: 'ycomb' } } }
+  expect(heavyBlow(light.boss)).toBe(false)
+  expect(heavyBlow(heavy.boss)).toBe(true)
+  expect(/animation:reel/.test(sceneSvg(light))).toBe(false)
+  expect(/animation:reel/.test(sceneSvg(heavy))).toBe(true)
+
+  const done = finalize(heavy, true, 0)
+  const dies = sceneSvg({ ...heavy, phase: 'loot', boss: { ...finishBoss(heavy.boss, heavy), cast: heavy.boss.cast }, loot: done.loot, prog: done.prog, at: done.loot.at })
+  expect(/animation:thud/.test(dies)).toBe(true)
+  for (const svg of [arrives, sceneSvg(heavy), dies]) expect(svg.length).toBeLessThan(131072)
+})
+
+test('the slime moves, takes the blow, leaps on the hero and melts; its poses are drawn once for the swarm', () => {
+  const acts = FOE_ACTS.slime
+  if (!acts) throw new Error('no acts')
+  // the loop's shares fill it exactly
+  expect(acts.move.reduce((n, m) => n + m[1], 0)).toBe(100)
+  let q: Quest = { phase: 'event', prog: { ...NEW_SAVE, level: 12 }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 150, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  // a swarm that strikes back and dies
+  for (let nonce = 1; nonce < 300; nonce++) {
+    const ev = buildEvent({ ...q, nonce }, 'foe', 'Bash', 'Bash', 0, 1, 'slime')
+    q = { ...q, nonce, ev }
+    if (ev.killed && ev.foes.length > 1 && ev.casts.some(c => (c.hurt ?? 0) > 0)) break
+  }
+  const svg = sceneSvg(q)
+  expect(/animation:lunge/.test(svg)).toBe(true)
+  expect(svg.split('id="act0"').length - 1).toBe(1)
+  // every pose shown is one that is drawn
+  for (const m of svg.matchAll(/href="#(act\d+)"/g)) expect(svg.includes(`id="${m[1]}"`)).toBe(true)
+})
+
+test('the drawn monsters act: each loop is whole, each death ends in order, each pose shown is drawn', () => {
+  for (const foe of ['slime', 'bat', 'bug', 'ghost', 'golem', 'glitch', 'popup', 'gargoyle', 'knight', 'conflict', 'imp'] as const) {
+    const acts = FOE_ACTS[foe]
+    if (!acts) throw new Error(`no acts for ${foe}`)
+    expect(acts.move.reduce((n, m) => n + m[1], 0)).toBe(100)
+    if (acts.dieAt) {
+      expect(acts.dieAt.length).toBe(acts.die.length)
+      acts.dieAt.forEach((d, i) => expect(i === 0 || d > (acts.dieAt?.[i - 1] ?? 0)).toBe(true))
+    }
+    for (let nonce = 1; nonce <= 30; nonce++) {
+      const q: Quest = { phase: 'event', prog: { ...NEW_SAVE, level: 12 }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 150, at: 0, steps: 1, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+      const svg = sceneSvg({ ...q, ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1, foe) })
+      const drawn = new Set([...svg.matchAll(/id="(act\d+)"/g)].map(m => m[1]))
+      const shown = new Set([...svg.matchAll(/href="#(act\d+)"/g)].map(m => m[1]))
+      expect([...shown].every(id => drawn.has(id))).toBe(true)
+      // and nothing is drawn for nothing
+      expect(drawn.size).toBe(shown.size)
+    }
+  }
+})
+
+test('a pose written as changes on another one points only to drawings that are there', () => {
+  for (const foe of ['glitch', 'popup', 'gargoyle', 'knight', 'golem', 'conflict', 'imp'] as const)
+    for (let nonce = 1; nonce <= 30; nonce++) {
+      const q: Quest = { phase: 'event', prog: { ...NEW_SAVE, level: 12 }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 150, at: 0, steps: 1, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+      const svg = sceneSvg({ ...q, ev: buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1, foe) })
+      const ids = new Set([...svg.matchAll(/ id="([^"]+)"/g)].map(m => m[1]))
+      expect([...svg.matchAll(/href="#([^"]+)"/g)].every(m => ids.has(m[1] ?? ''))).toBe(true)
+    }
+})
+
+test('the scene fills the pane up to 40 % of what it shares with the chat, and stays there', () => {
+  // widths in pixels, as the desktop app turns them into cells: margins off, chat text never wider than 656 px
+  const at = (room: number, pane: number) => sceneWidth({ rows: 51, chat: Math.floor(Math.min(656, room - pane - 64) / 7.8), pane: Math.floor((pane - 32) / 7.8) })
+  // 1440 px of window: with the list of conversations open (280 px) there is less room, so the limit is lower
+  for (const room of [1440, 1160]) {
+    // the pane at 40 % of the room or less: the scene fills it, give or take the chat's unused margins
+    for (const share of [0.2, 0.3, 0.34]) expect(at(room, room * share)).toBeGreaterThan(room * share - 32)
+    // past it: never wider than 40 %, whatever the stretch
+    for (const share of [0.4, 0.45, 0.5, 0.6, 0.7]) expect(at(room, room * share)).toBeLessThanOrEqual(room * 0.4)
+    // and it does not shrink either once the chat is squeezed
+    expect(Math.abs(at(room, room * 0.55) - room * 0.4)).toBeLessThan(12)
+    expect(Math.abs(at(room, room * 0.7) - room * 0.4)).toBeLessThan(12)
+  }
+  // widths not known (another app, or the pane not laid out yet): a size of its own
+  expect([sceneWidth(), sceneWidth({ rows: 51, chat: 80, pane: 1 })]).toEqual([576, 576])
+  // a low window: 60 % of the height at most, never tiny
+  expect([sceneWidth({ rows: 25 }), sceneWidth({ rows: 5 })]).toEqual([427, 320])
 })

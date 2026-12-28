@@ -1,4 +1,4 @@
-import type { BiomeFoe, BiomeId, BiomeTrack, Foe } from '../types'
+import type { BiomeFoe, BiomeId, BiomeTrack, Foe, SkyForm } from '../types'
 import { L } from './i18n'
 
 // ── Biomes that follow what Claude does (v1.6 "Le monde bouge") ──────────────
@@ -104,7 +104,7 @@ export function biomeView(t: BiomeTrack | undefined, nowMs: number, boss: boolea
 
 /** The new monsters, by biome; the first ones come out most often. */
 export const BIOME_FOES: Record<Exclude<BiomeId, 'default'>, readonly BiomeFoe[]> = {
-  code: ['glitch', 'conflict', 'infloop'],
+  code: ['conflict', 'glitch', 'infloop'],
   jungle: ['popup', 'vine', 'crawler'],
   castle: ['gargoyle', 'knight'],
 }
@@ -112,8 +112,8 @@ export const ALL_BIOME_FOES: readonly BiomeFoe[] = [...BIOME_FOES.code, ...BIOME
 
 /** Their stats, in the range of the five classic monsters (each sits near the one it stands in for). */
 export const BIOME_FOE_STATS: Record<BiomeFoe, { hp: number; atk: number; gold: number }> = {
-  glitch: { hp: 15, atk: 3, gold: 1 },
-  conflict: { hp: 26, atk: 5, gold: 3 },
+  glitch: { hp: 26, atk: 5, gold: 3 },
+  conflict: { hp: 15, atk: 3, gold: 1 },
   infloop: { hp: 40, atk: 7, gold: 5 },
   popup: { hp: 14, atk: 3, gold: 1 },
   vine: { hp: 22, atk: 4, gold: 2 },
@@ -123,8 +123,9 @@ export const BIOME_FOE_STATS: Record<BiomeFoe, { hp: number; atk: number; gold: 
 }
 
 export const BIOME_SWARM: Record<BiomeFoe, [number, number]> = {
-  glitch: [3, 5],
-  conflict: [2, 3],
+  glitch: [1, 1],
+  // each is already two goblins
+  conflict: [1, 2],
   infloop: [1, 2],
   popup: [3, 5],
   vine: [2, 4],
@@ -226,3 +227,6 @@ export function biomeFoeFrom(foe: BiomeFoe): string {
 export function biomeFoeSources(): Record<BiomeFoe, string> {
   return Object.fromEntries(ALL_BIOME_FOES.map(f => [f, biomeFoeFrom(f)])) as Record<BiomeFoe, string>
 }
+
+/** What shines in each region's sky; neither in the code stream, nor in the wyrm's lair. */
+export const SKY_LIGHT: Record<BiomeId, SkyForm | null> = { default: 'moon', jungle: 'moon', castle: 'moon', code: null }

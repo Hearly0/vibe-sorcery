@@ -42,7 +42,7 @@ type Mounted = {
 
 /** A quest on the road, for drawing the town alone. */
 function questOf(prog: Progress): Quest {
-  return { phase: 'walk', prog, run: freshRun(6), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 20, at: 0, steps: 0, nonce: 0, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  return { phase: 'walk', prog, run: freshRun(6), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 20, at: 0, steps: 0, nonce: 0, tab: 'combat', pick: 0, log: [], page: 'sorts' }
 }
 
 /** A Button's key carries the state its press changes: presses the one whose key starts so. */

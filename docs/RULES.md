@@ -8,13 +8,49 @@ The game's rules and numbers in detail, for the curious and for development. In 
 
 | Claude's action | On the map |
 | --- | --- |
-| a tool (Bash, Edit, search, web…) | a swarm of monsters (slimes, bugs, bats, ghosts, golems) |
+| a tool (Bash, Edit, search, web, connector, subagent…) | a swarm of monsters, by tool (see below) |
 | a file or page read | a chest (gold, sometimes a potion, a piece of gear or a grimoire page) |
-| a plan step (`update_plan`, `TodoWrite`) | a shrine that heals (+10% of max HP) |
+| a plan step (`update_plan`, `TodoWrite`) | a shrine that heals (+10% of max HP), sometimes a grimoire page |
 | thinking | a thought crystal (+4% of max HP, a little XP) |
 | the answer being written | the End-Turn Wyrm (the boss) |
 
 Each prompt is a battle. Monsters come in swarms: several small monsters sharing the HP of a single one (5 bats of 5 HP rather than one of 25). The mage attacks with spells drawn at random, each with its own chance (a weighted draw). Some spells hit several monsters at once: Chain Blaze and Avalanche hit two, Frost Query and Firestorm three, Hard Reset and Forbidden Purge the whole swarm. Each swarm bites once as it arrives, then the survivors strike back after each spell.
+
+## The tools' monsters
+
+Each family of Claude's tools has its monster (since 1.7). For Bash, the command decides: a line such as `cd app && git status` is read command by command, leaving out quoted text and heredoc bodies. When a line mixes several, `rm` comes before tests, and tests before git.
+
+| What Claude does | Monster | HP | Attack | Gold | Swarm |
+| --- | --- | --- | --- | --- | --- |
+| a terminal command (Bash), other than below; sending a subagent or a session | Slime | 18 | 4 | 2 | 2 to 4 |
+| a `git` command | Branch Hydra | 42 | 7 | 5 | 1 to 2 |
+| a test run (`npm test`, `pytest`, `vitest`, `jest`, `playwright test`, `go test`…) | Flaky Test (flying, flickers) | 16 | 3 | 1 | 3 to 5 |
+| an `rm` (or `rm -rf`) | rm -rf Reaper (flying) | 46 | 8 | 6 | 1 |
+| a search (Grep, Glob…) | Bat (flying) | 14 | 3 | 1 | 3 to 5 |
+| a file edit (Edit, Write) | Bug | 26 | 5 | 3 | 2 to 3 |
+| the web and the browser (Firecrawl's scrape included) | Ghost (flying) | 32 | 6 | 4 | 1 to 3 |
+| a connector (the other MCP tools: Drive, Calendar, Gmail…) | Portal Imp | 24 | 5 | 3 | 2 to 3 |
+| computer use (screenshots, clicks) | Puppet | 28 | 5 | 3 | 1 to 3 |
+| a skill (Skill) | Mimic Grimoire | 30 | 6 | 4 | 1 to 2 |
+| everything else | Golem | 46 | 8 | 6 | 1 to 2 |
+
+The six new ones (from the hydra to the grimoire) come out in every biome: no biome takes their place. Their numbers stay in the range of the five original monsters; the Reaper, rare, sits at the top of it and comes alone. During a long tool, the swarm that comes back is the same monster (a long `npm test` brings back flaky tests).
+
+## Starting over
+
+- `/sorcery reset`: start over at level 1. The game asks to confirm (`/sorcery reset yes`) and keeps the old game aside.
+- `/sorcery restore`: take back the game kept aside. The two games trade places, nothing is lost.
+
+No command gives levels, gold or items: everything is earned by playing.
+
+## Familiars
+
+When Claude sends a subagent, or a session beside this one, a familiar joins the mage (since 1.7). It stays until that work is done, even if the prompt ends first. Three at most are drawn, the others are counted.
+
+- **Its light**: one per fight, before the first spell, for 30% of the mage's power. It wounds and never finishes a monster. Each tool its subagent uses recharges it (3 held at most); a session's comes back every third step of the road.
+- **On the road**: out of a fight, it picks up a coin every other tool, 5 at most.
+- **Its return**: 2 gold, plus 1 for every two tools its subagent used (12 at most), plus the coins picked up. For a session, a minute counts as a tool. The mage's gold bonus applies, except to the coins picked up.
+- **Work cut short or failed**: its light goes out, it brings nothing back.
 
 ## Biomes
 
@@ -34,13 +70,13 @@ In a themed biome, 2 swarms out of 3 are its own monsters; the third is the tool
 
 | Biome | Monster | HP | Attack | Gold | Swarm |
 | --- | --- | --- | --- | --- | --- |
-| Code Flux | Glitch (flying) | 15 | 3 | 1 | 3 to 5 |
-| Code Flux | Merge Conflict | 26 | 5 | 3 | 2 to 3 |
+| Code Flux | Glitch (flying) | 26 | 5 | 3 | 1 |
+| Code Flux | Merge Conflict (two goblins) | 15 | 3 | 1 | 1 to 2 |
 | Code Flux | Infinite Loop | 40 | 7 | 5 | 1 to 2 |
 | Jungle | Pop-up (flying) | 14 | 3 | 1 | 3 to 5 |
 | Jungle | 404 Vine | 22 | 4 | 2 | 2 to 4 |
 | Jungle | Web Crawler | 32 | 6 | 4 | 1 to 3 |
-| Castle | Gargoyle (flying) | 30 | 6 | 4 | 1 to 3 |
+| Castle | Gargoyle | 30 | 6 | 4 | 1 to 3 |
 | Castle | Deprecated Knight | 46 | 8 | 6 | 1 to 2 |
 
 Their numbers stay in the range of the five usual monsters (from the bat to the golem) and grow the same way with the level and the difficulty. They have their icon in the journal and their entry in the Encyclopedia (Monsters page).
@@ -49,7 +85,7 @@ With the scene hidden (Settings), the biome still changes: the monsters depend o
 
 ## Heroes and items
 
-To change hero, click **Skin** next to the level in the pane, then pick a skin; the worn gear follows. The choice is kept in the save.
+To change hero, open the **Settings** tab of the pane and pick a skin; the worn gear follows. The choice is kept in the save.
 
 Each item has its own little drawing (hat, crown, hood, staff, wand, scepter, cape, amulet, orb, grimoire…), hung in the right place on the hero: the head, the hand, the back or the neck. The same drawing works on both heroes. Body pieces dress the hero in their colour: the sorcerer's robe, Claude's tunic.
 
@@ -87,7 +123,10 @@ If several levels come at once, the picks stack up. A game started before upgrad
 
 ## The bottom screen
 
-As on a two-screen console, the game is on top and the info below, with eight clickable tabs (above them, the HP and XP bars, each in a frame of its colour):
+As on a two-screen console, the game is on top and the info below, with up to eight clickable tabs (above them, the HP and XP bars, each in a frame of its colour).
+
+A new game starts with three tabs: Fight, Grimoire and Settings. The others open when they are of use, with an announcement, and stay open: Loot at the end of the first prompt, Inventory with the first piece found (or if automatic potions are off), Shop from 20 gold, Encyclopedia at level 2, Book of requests at level 3. At level 3, everything is open.
+
 
 - **Fight**: what is happening, the icon and code line of the spell cast, and the log of the last fights.
 - **Loot**: at the end of each prompt, the gold, XP, potions and gear won, with the prompt's difficulty formula.
@@ -96,15 +135,15 @@ As on a two-screen console, the game is on top and the info below, with eight cl
 - **Shop**: spend the gold you won (see below).
 - **Encyclopedia**: every detail, page by page: spells (name, school and language, code line, power, how many monsters they hit, how to learn them), items, rarities and sets, monsters and what brings them, the HP and potion rules, and the level upgrades.
 - **Book of requests**: the game's counters. Each of Claude's actions (a tool it uses) brings something onto the map, so swarms fought + chests + shrines = Claude's actions. The book also counts monsters defeated, prompts, dragons defeated or fled, thought crystals, potions drunk, gold earned and spent, KOs, and pieces found, sold and forged. These counters start with version 2 (an older game keeps its prompts, monsters and dragons).
-- **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire) automatic potions (off, the hero keeps his potions below 30% and is knocked out at 0 HP), hide the scene (only the screen below stays), open the pane at startup or not (`/sorcery` always opens it; the game goes on with the pane closed) and the game's language (Automatic, Français, English). All are kept for every session.
+- **Settings**: pause the adventure (your messages to Claude then start no fight and change nothing in the game; the hero waits by the campfire), automatic potions (off, the hero keeps his potions below 30% and is knocked out at 0 HP), hide the scene (only the screen below stays), open the pane at startup or not (`/sorcery` always opens it; the game goes on with the pane closed) and the game's language (Automatic, Français, English). All are kept for every session.
 
-The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license (public domain): thanks to him. Some are recoloured to fit the game and outlined in a dark edge. On mobile, long lists leave the small icons out.
+The bottom screen's icons come from Kenney's [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) ([kenney.nl](https://www.kenney.nl)), under the [CC0](https://creativecommons.org/publicdomain/zero/1.0/) license (public domain): thanks to him. Some are recoloured to fit the game and outlined in a dark edge.
 
 ## Gear and spells
 
 The mage has four slots: weapon, head, body and jewel. Chests and the dragon give gear, kept in a 20-slot bag. A piece found is worn at once if its slot is empty; otherwise it waits in the bag, and the inventory lets you equip it in place of the old one or sell it.
 
-Each piece has a rarity that multiplies its bonus. The chance says how often a piece comes out in that rarity, for chests and the shop (the dragon does a bit better); luck from head pieces makes the rarities above Common more frequent:
+Each piece has a rarity that multiplies its bonus. The chance says how often a piece comes out in that rarity in a chest (the dragon does a bit better, and the merchant's stall never has a legendary); luck from head pieces makes the rarities above Common more frequent:
 
 | Rarity | Chance | Bonus | Sell price |
 | --- | --- | --- | --- |
@@ -141,13 +180,14 @@ Each school of magic casts in a real programming language: fire in Bash, ice in 
 | Thunderclap | Lightning · Python | `del mobs[0]` | ×1.9 | 24 | 1 | level 4, or 2 pages |
 | Frost Query | Ice · SQL | `UPDATE mobs SET speed = 0;` | ×2.2 | 20 | 3 | level 6, or 2 pages |
 | Avalanche | Ice · SQL | `DELETE FROM mobs LIMIT 2;` | ×2.7 | 15 | 2 | level 8, or 3 pages |
-| Firestorm | Fire · Bash | `killall -9 slime bat bug` | ×3.2 | 11 | 3 | level 11, or 3 pages |
+| Firestorm | Fire or Ice · Bash or SQL | `killall -9 slime bat bug` | ×3.2 | 11 | 3 | level 11, or 3 pages |
 | Hard Reset | Time · Git | `git reset --hard HEAD~1` | ×3.8 | 8 | the whole swarm | level 14, or 4 pages |
 | Forbidden Purge | Forbidden · shell | `rm -rf ./horde/*` | ×5 | 5 | the whole swarm | 5 pages only |
 
 - **The draw**: each strike draws a known spell at random, by its weight. The more powerful a spell, the rarer it is. A single-target spell passes its overflow damage to the next monster.
 - **Levels**: a spell is learned as soon as the mage reaches its level. The mage knows 2 spells at level 1, 6 at level 8 and 8 at level 14.
-- **Grimoire pages**: about one chest in five (20%) holds a page, as long as a spell is left to learn by pages. Each page goes to one of those spells, drawn at random. Once all of its pages are found, the spell is learned, even long before its level. Forbidden Purge can only be learned that way. The log notes each page ("grimoire page: Avalanche 2/3").
+- **Grimoire pages**: one chest in twenty (5%) holds a page, and one shrine in twenty-five (4%) too. A spell's pages only turn up from 3 levels before its own: they put the mage a little ahead, never the whole grimoire at once. Those of Forbidden Purge, which can only be learned that way, turn up from level 18. Once all of its pages are found, the spell is learned. Pages already found are kept. The log notes each page ("grimoire page: Avalanche 2/3").
+- **Firestorm** follows the sky: it stays **Firestorm** (fire, Bash) under the sun and becomes **Moonfall** (ice, SQL: `DROP TABLE mobs;`) under the moon, one chance in two where neither shows (the Code Flux, the wyrm's lair). Same damage, same odds.
 - **Hard Reset** (Git): undoes the monsters' last attack, as if it never happened. Cast first, it undoes the bite of their arrival. Against the dragon, it heals the HP of its last breath.
 - **Forbidden Purge**: hits the whole swarm, but costs the mage 4% of their max HP each time (against the dragon too).
 - **Damage**: (8 + 2 × level) × (1 + damage bonus) × the spell's power, then ±15% at random. Damage bonuses come from the weapon, the Arcana set and the Power upgrade. The grimoire shows each spell's weakest and strongest possible hit. At level 1 with no weapon, Fire Signal deals 9 to 11 damage.
@@ -157,11 +197,11 @@ Each school of magic casts in a real programming language: fire in Bash, ice in 
 
 Gold won during a prompt reaches the purse at the end of the prompt, and is spent in the Shop tab:
 
-- **The merchant's stall**: three pieces of gear for sale, a new stall each prompt. A piece costs four times its sell price (20 gold as a common, 60 as rare, 160 as epic, 400 as legendary). The shop shows each rarity's chance (65% Common, 26% Rare, 8% Epic, 1% Legendary) and each stall piece's.
+- **The merchant's stall**: three pieces of gear for sale, a new stall each prompt. A piece costs four times its sell price (20 gold as a common, 60 as rare, 160 as epic). He never sells a legendary piece: those come from chests and the dragon. The shop shows each rarity's chance (66% Common, 26% Rare, 8.1% Epic) and each stall piece's.
 - **New stall** (15 gold): replaces the three pieces without waiting for the next prompt.
 - **Mystery chest** (50 gold): a random piece. Luck from head pieces improves its rarities, and the shop shows the odds you get.
 - **Potion** (25 gold).
-- **The forge**, in the inventory: pick a piece and raise it one rarity, which raises its bonus (45 gold to rare, 120 to epic, 300 to legendary).
+- **The forge**, in the inventory: pick a piece and raise it from +1 to +5. Each level adds a little: +1.5% damage for a weapon, +0.7% luck for a head piece, +2 max HP for a body piece, +0.7% XP for a jewel. The rarity never changes, and a +5 piece stays below the same piece one rarity higher: for more, find or buy a better rarity (a legendary can only be found). Price of the five levels: 10/20/30/40/50 gold as a common, 30/60/90/120/150 as rare, 80/160/240/320/400 as epic, 200/400/600/800/1000 as legendary.
 
 ## The town
 
@@ -186,10 +226,12 @@ The town never touches the save: it lasts as long as the wait, and an old game l
 
 The result stays between ×0.8 and ×3. It is measured at the start of each prompt. Next to the difficulty, the pane shows the conversation's input tokens (for example "45k input tokens"): that is the number the player controls most. A fresh session runs around ×1; a week half used with a full context gets close to ×2.
 
-- **Harder**: monsters' HP are multiplied by the difficulty, and their attack by difficulty^0.7. At ×2, a swarm lasts longer and hits harder: it costs about three times as much HP as at ×1. The dragon has 120 HP × difficulty, and its first three breaths each take 5% of max HP × difficulty.
-- **More rewarding**: the gold and XP of each encounter and of the dragon are multiplied by difficulty^1.5 (×2 pays ×2.8). Above ×1, the loot is also rarer (+50% luck per point).
+- **Harder**: monsters' HP are multiplied by the difficulty, and their attack by difficulty^0.35 (since 1.7; ^0.7 before). At ×2, a swarm lasts longer and hits harder: it costs about twice as much HP as at ×1. The dragon has 120 HP × difficulty, and its first three breaths each take 5% of max HP × difficulty.
+- **More rewarding**: the gold and XP of each encounter and of the dragon are multiplied by difficulty^1.2 (×2 pays ×2.3). Above ×1, the loot is also rarer (+50% luck per point).
+- **Damage to the wyrm makes the loot**: each spell of the duel adds to a damage counter, final blow included. Gold, XP and the piece's rarity follow that number. A usual duel (ten plain spells of this level, no bonus) gives 15 gold, 25 XP and +50% luck for the piece, before the difficulty and bonuses. Twice the damage gives twice as much, up to 5 times for gold and XP and +200% for luck. So a higher level needs more damage for the same loot. The wyrm's bar holds until the answer ends, but the counter counts everything.
+- **The damage record**: the best total of a duel won is kept in the save and shown in the Book of requests. A retreat does not count.
 
-Monsters grow with the mage's level faster than the level alone makes the mage strong: +40% HP and +55% attack per level. A swarm takes 2 to 4 spells. To move on without a KO, you need better pieces (forge, shop, the dragon's loot), more powerful spells (levels and grimoire pages) and good upgrades. With the starting gear, a ×1.5 difficulty leads to a KO almost every prompt.
+Monsters grow with the mage's level faster than the level alone makes the mage strong: +40% HP and +45% attack per level. Without gear, the mage has 60 HP, plus 14 per level. A swarm takes 2 to 4 spells. To move on without a KO, you need better pieces (forge, shop, the dragon's loot), more powerful spells (levels and grimoire pages) and good upgrades.
 
 ## Fight rhythm and Claude's effort
 
@@ -199,7 +241,7 @@ Monsters grow with the mage's level faster than the level alone makes the mage s
 | --- | --- | --- | --- | --- | --- |
 | Gold and XP | 100% | 50% | 35% | 20% | 10% |
 
-So a 2-minute command pays at most 2.15 swarms, not 30. Swarms that come back bite as hard as the first: staying long in one place wears the HP down. They do not count as Claude's actions in the Book of requests (the log marks them "wave 2/5"…). Nothing comes back for a read (chest), a plan step (shrine), a question to the person (`AskUserQuestion`, a plan to approve), during the duel with the wyrm, or while the adventure is paused (even when paused in the middle of a command). Hiding the scene changes nothing: the swarms fight and count, only the drawing is hidden.
+So a 2-minute command pays at most 2.15 swarms, not 30. A swarm that pays less bites less, by the same share: the five swarms of a long command wound together like 2.15 swarms. They do not count as Claude's actions in the Book of requests (the log marks them "wave 2/5"…). Nothing comes back for a read (chest), a plan step (shrine), a question to the person (`AskUserQuestion`, a plan to approve), during the duel with the wyrm, or while the adventure is paused (even when paused in the middle of a command). Hiding the scene changes nothing: the swarms fight and count, only the drawing is hidden.
 
 **Claude's effort weighs on the difficulty.** The game reads the effort of each of Claude's steps and shows it small next to the difficulty ("high effort"). It always counts from the difficulty measured at the start of the prompt, never on top of the last one:
 

@@ -38,7 +38,6 @@ const quest = (over: Partial<Quest> = {}): Quest => ({
   pick: 0,
   log: [],
   page: 'sorts',
-  skins: false,
   ...over,
 })
 const settled = (id: BiomeTrack['id']): BiomeTrack => ({ id, from: id, at: 1, n: 5, quiet: 0, lastAt: 1 })
@@ -238,7 +237,7 @@ async function session($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], 
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const look = async () => {
     const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-    const svg = (await ui.findAll({ type: 'Svg' })).find(n => n.props.isInteractive === true)
+    const svg = (await ui.findAll({ type: 'Svg' })).find(n => String(n.props.source).includes('id="frame"'))
     const chip = await ui.find({ key: 'now' })
     await ui.unmount()
     return { alt: String(svg?.props.alt ?? ''), source: String(svg?.props.source ?? ''), chip: JSON.stringify(chip ?? '') }
@@ -325,7 +324,7 @@ test('in play: a dragon sent back (its text was not the answer) leaves the road 
   for (let i = 0; i < 14; i++) await s.clock.advance(500)
   // the dragon did come, and went back
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toMatch(/Le dragon se retire/)
+  expect(JSON.stringify(await ui.findAll({ type: 'Text' }))).toMatch(/Le wyrm se retire/)
   await ui.unmount()
   const v = await s.look()
   expect(v.alt).toMatch(/Le mage marche dans le Flux de code/)
@@ -362,7 +361,7 @@ test('in English: the biomes and their monsters have English names', { timeoutMs
   setLang('fr')
 })
 
-test('no scene goes past the size the pane accepts, a crossfade under a full swarm included', () => {
+test('no scene goes past the size the pane accepts, a crossfade under a full swarm included', { timeoutMs: 20_000 }, () => {
   // the pane refuses an Svg over 131072 characters; 1.6.0 went past it on every road between the plains and the jungle
   const bag = (['baton', 'chapeau', 'cape', 'amulette'] as const).map((base, i) => ({ uid: i + 1, base, rarity: 'rare' as const }))
   const prog = { ...NEW_SAVE, prompts: 10, level: 14, bag, worn: { arme: 1, tete: 2, corps: 3, bijou: 4 }, uid: 5 }
@@ -370,10 +369,14 @@ test('no scene goes past the size the pane accepts, a crossfade under a full swa
   let max = 0
   for (const from of ids)
     for (const id of ids)
-      for (const tool of ['Bash', 'Edit', 'WebFetch', 'Grep', 'Other'])
-        for (let nonce = 1; nonce <= 12; nonce++) {
-          const q = quest({ prog, nonce, biome: { id, from, at: T - 100, n: 1, quiet: 0, lastAt: T } })
-          max = Math.max(max, sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', tool, tool, T, 1) }).length)
+      for (const foe of Object.keys(FOE_STATS) as Foe[])
+        for (let nonce = 1; nonce <= 6; nonce++) {
+          // the sky changes with the hour: each draw is at another one
+          const now = T + nonce * 199_853_000
+          const q = quest({ prog, at: now, nonce, biome: { id, from, at: now - 100, n: 1, quiet: 0, lastAt: now },
+            // three familiars beside the hero, one of them just called
+            mates: ['a', 'b', 'c'].map((m, i) => ({ id: m, from: 'agent' as const, slot: i, at: now - i * 4000, acts: 3, light: 1, coins: 0 })) })
+          max = Math.max(max, sceneSvg({ ...q, phase: 'event', ev: buildEvent(q, 'foe', 'WebFetch', 'WebFetch', now, 1, foe) }).length)
         }
   expect(max).toBeGreaterThan(60_000)
   expect(max).toBeLessThan(125_000)

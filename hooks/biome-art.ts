@@ -1,6 +1,8 @@
 import type { BiomeFoe, BiomeId } from '../types'
 import { FADE_S } from './biomes'
+import { BIOME_ACT_MATS, GARGOYLE, GLITCH, KNIGHT, POPUP } from './biome-acts'
 import { boxes } from './boxes'
+import { GOBLINS, GOBLIN_MATS } from './goblin-acts'
 
 // ── The art of the three themed biomes and of their monsters ─────────────────
 //
@@ -12,7 +14,8 @@ import { boxes } from './boxes'
 export type Ramp = readonly [string, string, string]
 export type Mats = Record<string, string | Ramp>
 /** A monster's sprite, as scene.ts's FOES holds them (facing left, toward the hero). */
-export type FoeArt = { rows: string[]; mats: Mats; fly?: boolean; p?: number }
+/** `flicker`: it blinks in and out of sight, there then gone (the flaky test). */
+export type FoeArt = { rows: string[]; mats: Mats; fly?: boolean; p?: number; flicker?: boolean }
 
 /** The scene's pixel tools. */
 export type Kit = {
@@ -65,62 +68,16 @@ function loopRows(): string[] {
 
 export const BIOME_FOE_ART: Record<BiomeFoe, FoeArt> = {
   // ── the Code Flux ──
-  glitch: {
-    rows: [
-      '....MMMMMMMM',
-      '...MMMMMMMMMMc',
-      '..MwwMMMMMMMMc',
-      '.....MwMMMMMMMMM',
-      '..MMeeEMMMeeEMMc',
-      '..MMeeeMMMeeeMM',
-      'rMMMMMMMMMMMM',
-      '..MMMmmmmmmMMMc',
-      '...MMMMMMMMMMMM',
-      '..MMMMMMMMMMMr',
-      '....M.MM.MM',
-      '.....c..r',
-    ],
-    mats: { M: ['#ff9af0', '#d94ad0', '#8a2088'], w: '#ffe0fa', c: '#4ff0ff', r: '#ff3c5a', e: '#0d0618', E: '#ffffff', m: '#0d0618' },
-    fly: true,
-  },
-  conflict: {
-    rows: [
-      '...GGGGGG',
-      '..GGwGGGGGG',
-      '.GeEGGeEGGGGG',
-      '.GeeGGeeGGGGGG',
-      'GGGGGGGGGGGGGGG',
-      'GGmmmmGGGGGGGGGG',
-      '-=-=-=-=-=-=-=-=-=-',
-      'RRRRRRRRRRRRRRRRRRRR',
-      'RReERReERRRRRRRRRRRR',
-      'RReeRReeRRRRRRRRRRRR',
-      'RRRmmmmRRRRRRRRRRRR',
-      '.RRRRRRRRRRRRRRRRRR',
-      '..RRR.RRRRR.RRRR.RR',
-    ],
-    mats: { G: ['#a6f5a8', '#3fc060', '#1f7a3a'], R: ['#ff9a8a', '#e0505a', '#902838'], '=': '#f0f4ff', '-': '#5a6090', w: '#e0ffe0', e: '#0d1b14', E: '#ffffff', m: '#0d1b14' },
-  },
+  // a crack in the scenery, eyes behind it (all four's poses: biome-acts.ts)
+  glitch: { rows: GLITCH, mats: BIOME_ACT_MATS.glitch, fly: true },
+  // two goblins and one file (goblin-acts.ts)
+  conflict: { rows: GOBLINS, mats: GOBLIN_MATS },
   infloop: {
     rows: loopRows(),
     mats: { S: ['#a8b8ff', '#5a6ae0', '#2e3890'], s: '#7df9ff', b: ['#ffe9a0', '#f2c14e', '#a8741f'], e: '#0d0618', E: '#ffdf6b', T: '#ffffff', m: '#3a0a20' },
   },
   // ── the jungle ──
-  popup: {
-    rows: [
-      '...tttttttttttttXX',
-      'v..BwwwwwwwwwwwwwB..v',
-      'vv.BweEwwwweEwwwwB.vv',
-      'vvvBweewwwweewwwwBvvv',
-      'vvvBwwwwwwwwwwwwwBvvv',
-      '.vvBwmTmTmTmwwwwwBvv',
-      '..vBwwmmmmmwwwwwwBv',
-      '...BwwwwwwwwwwwwwB',
-      '...BBBBBBBBBBBBBBB',
-    ],
-    mats: { t: ['#8ab0ff', '#4a78e0', '#2a4a9a'], X: '#ff3c5a', B: ['#c8d2ff', '#8f9ad0', '#5a6290'], w: '#f0f4ff', e: '#120a18', E: '#ff3c5a', m: '#120a18', T: '#ffffff', v: ['#b49ae8', '#8b6bd6', '#5a42a0'] },
-    fly: true,
-  },
+  popup: { rows: POPUP, mats: BIOME_ACT_MATS.popup, fly: true },
   vine: {
     rows: [
       '......HHHHHHHH',
@@ -163,63 +120,31 @@ export const BIOME_FOE_ART: Record<BiomeFoe, FoeArt> = {
     mats: { B: ['#9a7ae0', '#5a3a9a', '#341e5e'], g: '#8af0b4', H: ['#7a6aaa', '#3e3070', '#241a46'], e: '#ff3c5a', E: '#ffdf6b', m: '#ffffff', L: '#9a8ac8' },
   },
   // ── the castle ──
-  gargoyle: {
-    rows: [
-      'W.......h...h.......W',
-      'WW......hKKKh......WW',
-      'WWW....KKKKKKK....WWW',
-      'WWWW..KKeKKKeKK..WWWW',
-      'WWWWWWKKKKKKKKKWWWWWW',
-      '.WWWWWKKmTmTmKKWWWWW',
-      '..WWWWWKKKKKKKWWWWW',
-      '...WW.KKKKKKKKK.WW',
-      '......KKKKKKKKK',
-      '.....KKK.KKK.KKK',
-      '.....cc..c.c..cc',
-    ],
-    mats: { K: ['#c8ccdc', '#7a8098', '#4a4e66'], W: ['#8a8ea8', '#5a5e78', '#363a50'], h: '#e8e2cc', e: '#ff7a59', m: '#1a1a28', T: '#e8e2cc', c: '#2a2a38' },
-    fly: true,
-  },
-  knight: {
-    rows: [
-      '..........ppp',
-      '.........pp.pp',
-      '.......AAAAA..p',
-      '......AAAAAAA',
-      '......AvvvvAA',
-      '......AAAAAAA',
-      '.......AAAAA',
-      '....AAAAAAAAAAA',
-      'S..AAAArAAAAAAAA',
-      'S.gAAAAAAAAAAAAA',
-      'SggAAAAAAyAAAAAA',
-      'S..AAAAAAAAArAAA',
-      'S...AAAAAAAAAAA',
-      'S....AAAAAAAAA',
-      '.....AAAA.AAAA',
-      '.....AAAA.AAAA',
-      '....AAAAA.AAAAA',
-    ],
-    mats: { A: ['#d8dce8', '#9aa0b8', '#5a6078'], r: '#b8642a', v: '#7df9ff', p: ['#ff8aa0', '#d03a5a', '#8a1a3a'], S: ['#ffffff', '#c8d2ff', '#8f9ad0'], g: '#f2c14e', y: '#f2c14e' },
-    p: 3,
-  },
+  gargoyle: { rows: GARGOYLE, mats: BIOME_ACT_MATS.gargoyle },
+  knight: { rows: KNIGHT, mats: BIOME_ACT_MATS.knight },
 }
 
 /** The letters left as holes in a monster's journal icon: eyes, mouths, teeth, the conflict's seam, the knight's visor. */
 const HOLES = 'eEmT='
 
-/** One-colour icons for the journal and the encyclopedia, cut from the sprites themselves. */
-export const BIOME_FOE_ICONS: Record<BiomeFoe, { tile: number; color: string; rows: string[] }> = Object.fromEntries(
-  (Object.keys(BIOME_FOE_ART) as BiomeFoe[]).map(f => {
-    const a = BIOME_FOE_ART[f]
-    const main = Object.values(a.mats).find(m => typeof m !== 'string')
-    const color = main && typeof main !== 'string' ? main[1] : '#ffffff'
-    const w = Math.max(...a.rows.map(r => r.length))
-    const holes = HOLES + (f === 'knight' ? 'v' : '')
-    const rows = a.rows.map(r => r.padEnd(w, '.').replace(/./g, c => (c === '.' || holes.includes(c) ? '.' : '#')))
-    return [f, { tile: 0, color, rows }]
-  }),
-) as Record<BiomeFoe, { tile: number; color: string; rows: string[] }>
+export type FoeIcon = { tile: number; color: string; rows: string[] }
+
+/** One-colour icons for the journal and the encyclopedia, cut from the sprites themselves (`extra`: more letters left as holes). */
+export function iconsOf<K extends string>(art: Record<K, FoeArt>, extra: Partial<Record<K, string>> = {}): Record<K, FoeIcon> {
+  return Object.fromEntries(
+    (Object.keys(art) as K[]).map(f => {
+      const a = art[f]
+      const main = Object.values(a.mats).find(m => typeof m !== 'string')
+      const color = main && typeof main !== 'string' ? main[1] : '#ffffff'
+      const w = Math.max(...a.rows.map(r => r.length))
+      const holes = HOLES + (extra[f] ?? '')
+      const rows = a.rows.map(r => r.padEnd(w, '.').replace(/./g, c => (c === '.' || holes.includes(c) ? '.' : '#')))
+      return [f, { tile: 0, color, rows }]
+    }),
+  ) as Record<K, FoeIcon>
+}
+
+export const BIOME_FOE_ICONS: Record<BiomeFoe, FoeIcon> = iconsOf(BIOME_FOE_ART, { glitch: 'Wwijv', conflict: 'bgryz', popup: 'zX', gargoyle: 'w', knight: 'vkz' })
 
 // ── Drawing helpers ──────────────────────────────────────────────────────────
 
@@ -303,6 +228,7 @@ export const BIOME_CSS = `
 @keyframes bm-up{0%{opacity:0;transform:translate(0,0)}15%{opacity:1}85%{opacity:.9}100%{opacity:0;transform:translate(var(--bx),-180px)}}
 @keyframes bm-flick{0%,100%{opacity:1}40%{opacity:.7}70%{opacity:.9}}
 @keyframes bm-sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
+@keyframes bm-flaky{0%,52%,58%,64%,100%{opacity:1}54%,56%{opacity:0}66%,86%{opacity:.08}88%{opacity:1}92%{opacity:0}94%{opacity:1}}
 `
 
 // ── The Code Flux: black void, code going by, glyphs flying up ───────────────

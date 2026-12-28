@@ -26,7 +26,7 @@ export type PromptProfile = {
   answerChars: number
   /** Durée du prompt en secondes (étapes et réponse). */
   seconds: number
-  /** L'effort de raisonnement demandé. Pas encore lu par le moteur (chantier « rythme »). */
+  /** L'effort de raisonnement demandé. Il pèse sur la difficulté (engine.ts). */
   effort: Effort
   /** Ce que $.session.usage() donnerait au début du prompt : en %, et les tokens en entrée. */
   usage: { week: number; context: number; tokens: number }

@@ -200,6 +200,19 @@ test('a 2-minute command: five swarms in all, the ones that come back pay less, 
   expect(xp).toBeLessThanOrEqual(25 + Math.ceil(6 * 2.15) + MAX_HORDES)
 })
 
+test('a long test run brings Flaky Tests, and its swarms that come back are Flaky Tests too', { timeoutMs: 30_000 }, async ($, on) => {
+  const h = await slowTools($, on)
+  await $.turn.start({ text: 'test', turnId: 't1' })
+  await h.clock.settle()
+  await (await runFor($, h.clock, { tool: 'Bash', command: 'npm test; sleep 20' }, 30_000))
+  const lines = swarms(await h.journal())
+  expect(lines.length).toBeGreaterThan(2)
+  for (const l of lines) expect(l).toMatch(/Tests? instables?/)
+  // a plain command is the slime, as before
+  await (await runFor($, h.clock, { tool: 'Bash', command: 'sleep 1' }, 10_000))
+  expect(swarms(await h.journal()).at(-1)).toMatch(/Slime/)
+})
+
 test('a quick command brings its one swarm; a question to the person brings none back', { timeoutMs: 30_000 }, async ($, on) => {
   const h = await slowTools($, on)
   await $.turn.start({ text: 'go', turnId: 't1' })
@@ -252,7 +265,7 @@ test('Claude’s effort shows beside the difficulty and moves it; a step with no
   let text = await h.pane()
   expect(text).toMatch(/Difficulté ×1,2/)
   expect(text).toMatch(/effort max/)
-  expect(text).toMatch(/or et XP ×1,3/)
+  expect(text).toMatch(/or et XP ×1,2/)
   for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude', messageCount: 2, effort: 'medium' })) void _
   await h.clock.advance(500)
   text = await h.pane()

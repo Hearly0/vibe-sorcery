@@ -82,7 +82,7 @@ function main(): void {
     `Semaine : ${pr.promptsPerWeek} prompts, la jauge hebdo monte jusqu'à ~${pr.weekFill} % puis repart de 0. Contexte : fenêtre de ${pr.window / 1000}k tokens, ${pr.contextStart} % au début d'une session, +${pr.tokensPerStep[0] / 1000} à ${pr.tokensPerStep[1] / 1000}k par étape, compacté à ${pr.compactAt} %. Nouvelle session : ${Math.round(pr.newSessionRate * 100)} % des prompts.`,
     `Le boss ne se perd pas au combat : il est gagné quand Claude répond, perdu quand le prompt est coupé (${Math.round(pr.interruptRate * 100)} % des prompts ici). Son taux est donc une hypothèse du profil, pas un résultat d'équilibrage.`,
     `Le duel dure le temps d'afficher la réponse (${o.sim.play.cps} caractères/s), avec l'horloge du mod : un coup toutes les 1,3 s, 0,75 s quand la réponse presse. Seuls les 3 premiers souffles blessent.`,
-    `Potions automatiques : ${o.sim.play.autoPotion ? 'oui' : 'non'}. L'effort (bas, moyen, élevé) est tiré pour chaque prompt mais pas encore lu par le moteur.`,
+    `Potions automatiques : ${o.sim.play.autoPotion ? 'oui' : 'non'}. L'effort (bas, moyen, élevé) pèse sur la difficulté. Les outils longs ramènent des vagues.`,
     `Cristaux de pensée : ${Math.round(pr.crystalRate * 100)} % des réflexions en donnent un (le mod n’en donne que quand la route est libre ; estimation). Avec un cristal à chaque réflexion, les KO sont environ 3 fois moins nombreux.`,
     'Approximation : le renvoi du dragon quand un long texte précède des outils n’est pas simulé.',
   ]

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Difficulty, Effort, EventKind, Foe, Item, LangState, Page, Progress, Quest, Settings, Slot, Tab } from '../types'
+import type { Difficulty, Effort, EventKind, Foe, Item, LangState, Mate, Page, Progress, Quest, Settings, Slot, Tab } from '../types'
 import {
   ARMOR_CAP,
   PERKS,
@@ -13,14 +13,17 @@ import {
   book,
   buyPrice,
   FOE_STATS,
+  foeFor,
   foeName,
   RARITIES,
   SWARM,
   buyChest,
   buyOffer,
   buyPotion,
+  FORGE,
   forge,
   forgeCost,
+  forgePrice,
   PRICES,
   rerollShop,
   shopNow,
@@ -46,6 +49,11 @@ import {
   duelMove,
   finishBoss,
   summonBoss,
+  bigNumber,
+  isRecord,
+  WYRM_CAP,
+  wyrmPay,
+  wyrmRare,
   buildEvent,
   finalize,
   diffLabel,
@@ -88,21 +96,29 @@ import {
 } from './game'
 import type { Buy, SetId } from './game'
 import { heroPower, takePage } from './game'
-import { areaText, damageRange, effectText, learnText, pagesOf, schoolText, unknownSpells, unlockText } from './spells'
+import { areaText, castSpell, damageRange, effectText, learnText, pagesOf, schoolText, unknownSpells, unlockText } from './spells'
 import { beatEnd, beatReset, beatSpawn, beatStart, CALM, hordeMark, MAX_HORDES, payEvent, payText, readEffort, respawnDue, RESPAWN_MS, withEffort } from './rhythm'
 import type { Beat } from './rhythm'
 import { foeIcon, iconById, itemIcon, miscIcon, slotIcon, spellIcon } from './icons'
 import type { Misc } from './icons'
-import { biomeName, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg, townAlt, townSvg } from './scene'
+import { isOpen, looked, tabNews, withNews } from './tabs'
+import { biomeName, cryAfter, cryTime, ENTRANCE, eventSeconds, gaugeSvg, heroPortraitSvg, SKINS, sceneAlt, sceneSvg, sceneWidth, townAlt, townSvg } from './scene'
 import { claudeMoves, endRoad, enterTown, innHeal, innPrice, inTown, isQuestionTool, leaveTown, NO_TOWN, startRoad, townNote, townRest, townRestNote, tradeLock, TOWN_REST } from './town'
 import type { Town } from './town'
 import { dec, L, lang, langOfLocale, pc, plural, setLang } from './i18n'
 import type { Lang } from './i18n'
+import { COINS_MAX, join, leave, LEAVE_MS, LIGHT_DAMAGE, mateLine, PAID_ACTS, sessionsDone, settled, spend, startedSession, work } from './companion'
+import { addLine, logbookLine, readOrder, startOver } from './restart'
+import type { Order } from './restart'
 import { ALL_BIOME_FOES, biomeFoeSources, biomeVote, enterBiome, stepBiome } from './biomes'
+import { TOOL_FOES, toolFoeSources } from './tool-foes'
 
 const PANE = 'vibe-sorcery'
 const TITLE = 'Vibe Sorcery'
 const SAVE_KEY = 'save'
+/** The game a reset replaced, and one line per prompt played (restart.ts). */
+const BEFORE_KEY = 'save-before-reset'
+const LOGBOOK_KEY = 'logbook'
 
 const INITIAL: Quest = {
   phase: 'walk',
@@ -120,7 +136,6 @@ const INITIAL: Quest = {
   pick: 0,
   log: [],
   page: 'sorts',
-  skins: false,
 }
 
 // Change the tag when Quest's fields change: it declines what an older version stored.
@@ -302,12 +317,61 @@ async function sync($: EngineInterface): Promise<void> {
   if (!stored) return
   await update($, quest, q => ({
     ...q,
+    // another game (a reset) in another session: what this prompt gathered belongs to the old one
+    ...(stored.era !== q.prog.era ? { run: freshRun(stored.prompts + 1), loot: null } : {}),
     prog: stored,
     heroHp: stored.hp > 0 ? Math.min(stored.hp, heroMax(stored)) : heroMax(stored),
   }))
 }
 
 /** Saves the progress with the hero's current HP (every change runs `sync` first). */
+/** Puts another game in the place of this one, at once and in every open session. */
+async function swap($: EngineInterface, prog: Progress): Promise<void> {
+  const now = await $.clock.now()
+  queue.length = 0
+  duelGen += 1
+  bossShown = false
+  beat = beatReset(beat)
+  busyUntil = 0
+  await update($, quest, q => ({
+    ...q,
+    phase: 'walk' as const,
+    prog,
+    run: freshRun(prog.prompts + 1),
+    ev: null,
+    boss: null,
+    loot: null,
+    mates: [],
+    log: [],
+    heroHp: prog.hp > 0 ? Math.min(prog.hp, heroMax(prog)) : heroMax(prog),
+    at: now,
+  }))
+  await save($)
+}
+
+/** `/sorcery reset` and `restore` (restart.ts): what was done, in words. */
+async function obey($: EngineInterface, o: Order): Promise<string> {
+  await sync($)
+  const now = await $.clock.now()
+  const q = await read($, quest)
+  const kept = readSave(await $.store.get(BEFORE_KEY))
+  if (o.kind === 'restore') {
+    if (!kept) return L('No game to bring back.', 'Aucune partie à restaurer.')
+    // the two games trade places: a restore can be undone too
+    await $.store.set(BEFORE_KEY, { ...q.prog, hp: q.heroHp })
+    await swap($, { ...kept, era: now })
+    return L(`Your level ${kept.level} game is back.`, `Ta partie de niveau ${kept.level} est revenue.`)
+  }
+  if (!o.sure)
+    return L(
+      `Start over from level 1? Your level ${q.prog.level} mage, ${q.prog.gold} gold and ${q.prog.bag.length} items will be set aside${kept ? `, replacing the level ${kept.level} game already kept there` : ''}.\nTo confirm: /sorcery reset yes`,
+      `Recommencer au niveau 1 ? Ton mage de niveau ${q.prog.level}, ses ${q.prog.gold} or et ses ${q.prog.bag.length} objets seront mis de côté${kept ? `, à la place de la partie de niveau ${kept.level} qui y est déjà` : ''}.\nPour confirmer : /sorcery reset oui`,
+    )
+  await $.store.set(BEFORE_KEY, { ...q.prog, hp: q.heroHp })
+  await swap($, startOver(q.prog, now))
+  return L('A new game begins at level 1. To take the old one back: /sorcery restore', 'Une nouvelle partie commence au niveau 1. Pour reprendre l’ancienne : /sorcery restaurer')
+}
+
 async function save($: EngineInterface): Promise<void> {
   const q = await read($, quest)
   const data = { ...q.prog, hp: q.heroHp }
@@ -319,7 +383,7 @@ async function save($: EngineInterface): Promise<void> {
 
 type Action =
   | { kind: 'start'; diff: Difficulty }
-  | { kind: 'event'; ev: EventKind; tool: string; label: string; vote?: ReturnType<typeof biomeVote>; horde?: number }
+  | { kind: 'event'; ev: EventKind; tool: string; label: string; vote?: ReturnType<typeof biomeVote>; horde?: number; foe?: Foe }
   | { kind: 'boss' }
   | { kind: 'end'; win: boolean }
   | { kind: 'settle' }
@@ -391,6 +455,8 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           phase: q.phase === 'loot' || q.phase === 'camp' ? ('walk' as const) : q.phase,
           boss: null,
           tab: 'combat' as const,
+          // the loot opened by itself at the end of the last prompt: no longer news
+          fresh: looked(q.fresh, 'butin'),
           log: pushLog(q.log, L(`Prompt #${q.prog.prompts + 1} · difficulty ×${dec(diff.mult)} (${diffLabel(diff)})${rest > 0 ? ` · rest +${rest} HP` : ''}`, `Prompt #${q.prog.prompts + 1} · difficulté ×${dec(diff.mult)} (${diffLabel(diff)})${rest > 0 ? ` · repos +${rest} PV` : ''}`), 'play'),
           run: freshRun(q.prog.prompts + 1),
           diff,
@@ -407,11 +473,11 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       if ((await read($, quest)).boss) {
         await update($, quest, q => {
           if (!q.boss) return q
-          const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, 1), a.horde ?? 1, q.diff, rnd(q.nonce * 3 + 11))
+          const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, 1, a.foe), a.horde ?? 1, q.diff, rnd(q.nonce * 3 + 11))
           const hit = hurtHero(q, ev.hurt)
           const got = ev.item ? addItem({ ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) }, ev.item) : undefined
           const kept = got?.kept ? got.prog.bag[got.prog.bag.length - 1] : undefined
-          return {
+          return withNews(q, {
             ...q,
             prog: takePage(got ? got.prog : { ...q.prog, potions: hit.potions + (ev.potion ? 1 : 0) }, ev.page),
             heroHp: hit.heroHp,
@@ -428,10 +494,12 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
               ko: q.run.ko + hit.ko,
               found: kept ? [...q.run.found, kept] : q.run.found,
               sold: q.run.sold + (got?.gold ?? 0),
+              ...(ev.page ? { pages: [...(q.run.pages ?? []), ev.page] } : {}),
             },
-            log: pushLog(q.log, `${logLine(ev)} · pendant le duel`, logIcon(ev)),
+            log: pushLog(q.log, logLine(ev) + L(' · during the duel', ' · pendant le duel'), logIcon(ev)),
             steps: q.steps + 1,
-          }
+            mates: spend(q.mates, ev.helps, q.steps + 1),
+          })
         })
         await save($)
         return 0
@@ -442,7 +510,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       await update($, quest, q => {
         // a swarm that came back while the tool lasts pays less (rhythm.ts)
         const horde = a.horde ?? 1
-        const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, speed), horde, q.diff, rnd(q.nonce * 3 + 11))
+        const ev = payEvent(buildEvent(q, a.ev, a.tool, a.label, now, speed, a.foe), horde, q.diff, rnd(q.nonce * 3 + 11))
         ms = Math.round(eventSeconds(ev) * 1000)
         const hit = hurtHero(q, ev.hurt)
         const potions = hit.potions + (ev.potion ? 1 : 0)
@@ -464,13 +532,14 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           ko: q.run.ko + hit.ko,
           found: kept ? [...q.run.found, kept] : q.run.found,
           sold: q.run.sold + (got?.gold ?? 0),
+          ...(ev.page ? { pages: [...(q.run.pages ?? []), ev.page] } : {}),
         }
-        return {
+        return withNews(q, {
           ...q,
           phase: 'event' as const,
           ev,
           run,
-          log: pushLog(q.log, logLine(ev) + hordeMark(horde) + (got && !got.kept ? ` · sac plein, vendu +${got.gold} or` : '') + (hit.ko ? ' · KO !' : ''), logIcon(ev)),
+          log: pushLog(q.log, logLine(ev) + hordeMark(horde) + (got && !got.kept ? L(` · bag full, sold for ${got.gold} gold`, ` · sac plein, vendu +${got.gold} or`) : '') + (hit.ko ? L(' · KO!', ' · KO !') : ''), logIcon(ev)),
           prog: takePage(nextProg, ev.page),
           heroHp: hit.heroHp,
           at: now,
@@ -478,7 +547,8 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           nonce: q.nonce + 1,
           // the road follows what Claude does (biomes.ts); this swarm came from the biome it leaves
           biome: stepBiome(q.biome, a.vote, now),
-        }
+          mates: spend(q.mates, ev.helps, q.steps + 1),
+        })
       })
       await save($)
       queue.push({ kind: 'settle' })
@@ -488,7 +558,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
       // the text was a preamble, not the answer: the dragon leaves, the road comes back
       duelGen += 1
       await update($, quest, q =>
-        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, 'Le dragon se retire : Claude n’a pas fini', 'dragon'), at: now } : q,
+        q.phase === 'boss' && q.boss ? { ...q, phase: 'walk' as const, boss: null, log: pushLog(q.log, L('The wyrm withdraws: Claude is not done', 'Le wyrm se retire : Claude n’a pas fini'), 'dragon'), at: now } : q,
       )
       return 0
     case 'settle':
@@ -514,11 +584,13 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
     }
     case 'end': {
       duelGen += 1
+      let cry = 0
       await update($, quest, q => {
         // the final blow and the fall play in the dragon's lair, under the victory panel
         const boss = q.boss && q.phase === 'boss' ? (a.win ? finishBoss(q.boss, q) : { ...q.boss, move: 'intro' as const }) : null
+        cry = boss?.move === 'fall' ? (cryTime(boss.cast) + cryAfter(boss.cast)) * 1000 : 0
         const done = finalize(q, a.win, now)
-        return {
+        return withNews(q, {
           ...q,
           phase: 'loot' as const,
           ev: null,
@@ -530,12 +602,18 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
           run: { ...q.run, gold: 0, xp: 0 },
           at: now,
           nonce: q.nonce + 1,
-        }
+        })
       })
       await save($)
+      try {
+        const x = await read($, quest)
+        if (x.loot) await $.store.set(LOGBOOK_KEY, addLine(await $.store.get(LOGBOOK_KEY), logbookLine(x.prog, x.loot, x.heroHp, x.run.events)))
+      } catch {
+        // the logbook is a bonus
+      }
       // once the victory panel is read, the hero sits by a campfire until the next prompt
       queue.push({ kind: 'camp' })
-      return LOOT_MS
+      return LOOT_MS + cry
     }
     case 'camp':
       await update($, quest, q => (q.phase === 'loot' ? { ...q, phase: 'camp' as const, boss: null, at: now, biome: enterBiome(q.biome, 'default', now, false) } : q))
@@ -546,7 +624,7 @@ async function apply($: EngineInterface, a: Action, now: number): Promise<number
 // ── The duel: a clock drives it, move after move, while the dragon is up ────
 
 /** The dragon's entrance, one move of the duel, the same move when the answer hurries it. */
-const INTRO_MS = 1200
+const INTRO_MS = ENTRANCE * 1000
 const MOVE_MS = 1300
 const HASTE_MS = 750
 /** The final blow, the fall and the victory panel. */
@@ -568,19 +646,73 @@ async function duelTick($: EngineInterface, gen: number): Promise<void> {
   const now = await $.clock.now()
   let up = false
   let breathed = false
+  let cry = 0
   await sync($)
   await update($, quest, q => {
     if (q.phase !== 'boss' || !q.boss) return q
     up = true
     const move = q.boss.move === 'hero' ? ('dragon' as const) : ('hero' as const)
     breathed = move === 'dragon'
-    return duelMove(q, move, now)
+    const next = duelMove(q, move, now)
+    // a shouted spell takes the time to say its name before it leaves
+    cry = move === 'hero' && next.boss ? (cryTime(next.boss.cast) + cryAfter(next.boss.cast)) * 1000 : 0
+    return next
   })
   if (!up || gen !== duelGen) return
   if (breathed) await save($)
   const fast = haste > 0
   if (fast) haste -= 1
-  $.clock.after(fast ? HASTE_MS : MOVE_MS, () => void duelTick($, gen))
+  // and the time to be seen: even a hurried duel lets it end
+  $.clock.after(cry > 0 ? MOVE_MS + cry : fast ? HASTE_MS : MOVE_MS, () => void duelTick($, gen))
+}
+
+// ── The familiars: one per subagent or session at work (companion.ts) ───────
+
+/** Whether an agent's work shows here: not in the terminal, nor while the adventure is paused. */
+const matesOn = async ($: EngineInterface): Promise<boolean> => !offHere && !(await read($, pauseState))
+
+/** A familiar comes, or its subagent goes on working. Never throws: Claude is never held up. */
+async function mateMoves($: EngineInterface, id: string, how: 'join' | 'work', from: Mate['from'] = 'agent'): Promise<void> {
+  try {
+    if (!(await matesOn($))) return
+    const now = await $.clock.now()
+    await update($, quest, q => {
+      const before = settled(q.mates ?? [], now)
+      const known = before.some(m => m.id === id && !m.left)
+      const after = how === 'join' ? join(before, id, from, now) : work(before, id, now, q.phase !== 'event' && !q.boss)
+      if (after === q.mates) return q
+      const log = known ? q.log : pushLog(q.log, mateLine('join', from), 'familiar')
+      return { ...q, mates: after, log, at: now }
+    })
+  } catch {
+    // a companion is a bonus
+  }
+}
+
+/** Its work ended: the familiar leaves, its loot goes straight into the purse. */
+async function mateLeaves($: EngineInterface, id: string, ok: boolean): Promise<void> {
+  try {
+    if (!(await read($, quest)).mates?.some(m => m.id === id && !m.left)) return
+    await sync($)
+    const now = await $.clock.now()
+    await update($, quest, q => {
+      const from = q.mates?.find(m => m.id === id)?.from ?? 'agent'
+      const { mates, gold } = leave(q.mates ?? [], id, ok, now, stats(q.prog).gold)
+      if (mates === q.mates) return q
+      const prog = gold > 0 ? { ...q.prog, gold: q.prog.gold + gold, count: { ...q.prog.count, gold: q.prog.count.gold + gold } } : q.prog
+      return { ...q, prog, mates, log: pushLog(q.log, mateLine(ok ? 'done' : 'lost', from, gold), 'familiar'), at: now }
+    })
+    await save($)
+    $.clock.after(LEAVE_MS + 50, async () => {
+      const t = await $.clock.now()
+      await update($, quest, q => {
+        const left = settled(q.mates ?? [], t)
+        return left === q.mates ? q : { ...q, mates: left }
+      })
+    })
+  } catch {
+    // a companion is a bonus
+  }
 }
 
 // ── The rhythm: a tool that lasts brings its swarm back (rhythm.ts) ──────────
@@ -591,8 +723,8 @@ let beat: Beat = CALM
 let effortNow: Effort | undefined
 
 /** A tool call starts: a new state, and a clock that brings its swarm back while it lasts. */
-function beatOn($: EngineInterface, tool: string, label: string, kind: EventKind): void {
-  beat = beatStart(beat, tool, label, kind)
+function beatOn($: EngineInterface, tool: string, label: string, kind: EventKind, foe?: Foe): void {
+  beat = beatStart(beat, tool, label, kind, foe)
   const gen = beat.gen
   if (beat.on) $.clock.after(RESPAWN_MS, () => void respawnTick($, gen))
 }
@@ -612,7 +744,7 @@ async function respawnTick($: EngineInterface, gen: number): Promise<void> {
   if (gen !== beat.gen) return
   if (due) {
     beat = beatSpawn(beat)
-    enqueue($, { kind: 'event', ev: 'foe', tool: beat.tool, label: beat.label, horde: beat.hordes })
+    enqueue($, { kind: 'event', ev: 'foe', tool: beat.tool, label: beat.label, horde: beat.hordes, ...(beat.foe ? { foe: beat.foe } : {}) })
   }
   if (beat.live > 0 && beat.hordes < MAX_HORDES) $.clock.after(RESPAWN_MS, () => void respawnTick($, gen))
 }
@@ -641,7 +773,7 @@ export const register: Register = on => {
     if (ls.lang !== had.lang || ls.from !== had.from) await update($, langState, () => ls)
     await $.command.register({
       name: 'sorcery',
-      description: L('Opens the Vibe Sorcery pane and shows the mage’s progress (/sorcery en or fr: language)', 'Ouvre le panneau de Vibe Sorcery et affiche la progression du mage (/sorcery en ou fr : langue)'),
+      description: L('Opens the Vibe Sorcery pane and shows the mage’s progress (/sorcery en or fr: language; /sorcery reset: start over)', 'Ouvre le panneau de Vibe Sorcery et affiche la progression du mage (/sorcery en ou fr : langue ; /sorcery reset : recommencer)'),
     })
     // Load the save; a reload keeps the scene but never a fight whose queue was lost.
     const raw = await $.store.get(SAVE_KEY)
@@ -649,7 +781,7 @@ export const register: Register = on => {
     const stored = readSave(raw)
     const now = await $.clock.now()
     await update($, quest, q => {
-      const prog = stored && stored.prompts >= q.prog.prompts ? stored : q.prog
+      const prog = stored && (stored.prompts >= q.prog.prompts || stored.era !== q.prog.era) ? stored : q.prog
       const stale = q.phase === 'event' || q.phase === 'boss'
       return {
         ...q,
@@ -657,6 +789,8 @@ export const register: Register = on => {
         phase: stale ? ('walk' as const) : q.phase,
         ev: stale ? null : q.ev,
         boss: stale ? null : q.boss,
+        // a familiar whose end was missed must not stay for ever: one still at work comes back at its next tool
+        mates: [],
         // the saved HP win over a fresh engine's full bar: wounds carry over between sessions too
         heroHp: stored && prog === stored ? (stored.hp > 0 ? Math.min(stored.hp, heroMax(prog)) : heroMax(prog)) : Math.min(q.heroHp, heroMax(prog)) || heroMax(prog),
         at: now,
@@ -670,7 +804,7 @@ export const register: Register = on => {
     // the game is played in the app's pane only: the terminal gets none of it
     offHere = e.surface === 'terminal'
     // the pane opens by itself unless turned off in Settings; /sorcery always opens it, and the game runs either way
-    if (!offHere && set.autoOpen) void $.ui.open({ id: PANE, title: TITLE })
+    if (!offHere && e.surface !== 'mobile' && set.autoOpen) void $.ui.open({ id: PANE, title: TITLE })
 
     return next(e)
   })
@@ -679,8 +813,10 @@ export const register: Register = on => {
     // /sorcery en or /sorcery fr: the language for this session; /sorcery auto: the computer's again
     const arg = e.args.trim().toLowerCase()
     if (arg === 'en' || arg === 'fr' || arg === 'auto') await chooseLang($, arg)
-    if (offHere) return { text: L('Vibe Sorcery plays in the Claude app (desktop or mobile), not in the terminal.', 'Vibe Sorcery se joue dans l’app Claude (bureau ou mobile), pas dans le terminal.') }
+    if (offHere) return { text: L('Vibe Sorcery plays on a computer: in the Claude desktop app or in VS Code.', 'Vibe Sorcery se joue sur ordinateur : dans l’app de bureau Claude ou dans VS Code.') }
     await $.ui.open({ id: PANE, title: TITLE })
+    const order = readOrder(e.args)
+    if (order) return { text: await obey($, order) }
     const paused = await readPause($)
     const q = await read($, quest)
     const ls = await read($, langState)
@@ -702,7 +838,7 @@ export const register: Register = on => {
             `Améliorations : ${perks}${p.pending > 0 ? ` · ${p.pending} à choisir dans le panneau` : ''}`,
             `Livre des requêtes : ${bk.actions} actions de Claude, ${bk.swarms} hordes, ${bk.kills} monstres vaincus, ${bk.drunk} potions bues`,
             `Difficulté actuelle ×${dec(q.diff.mult)} (${diffLabel(q.diff)})${paused ? ' · aventure en pause (onglet Réglages)' : ''}`,
-            `Skin : ${skin}, à changer avec le bouton « Skin » du panneau, à côté du niveau.`,
+            `Skin : ${skin}, à changer dans l’onglet Réglages du panneau.`,
             `${langSource(ls)} · à changer dans l’onglet Réglages du panneau (ou /sorcery en, fr, auto).`,
           ]
         : [
@@ -712,7 +848,7 @@ export const register: Register = on => {
             `Upgrades: ${perks}${p.pending > 0 ? ` · ${p.pending} to choose in the pane` : ''}`,
             `Book of requests: ${bk.actions} Claude actions, ${bk.swarms} swarms, ${bk.kills} monsters defeated, ${bk.drunk} potions drunk`,
             `Current difficulty ×${dec(q.diff.mult)} (${diffLabel(q.diff)})${paused ? ' · adventure paused (Settings tab)' : ''}`,
-            `Skin: ${skin}, change it with the “Skin” button in the pane, next to the level.`,
+            `Skin: ${skin}, change it in the pane’s Settings tab.`,
             `${langSource(ls)} · change it in the pane’s Settings tab (or /sorcery en, fr, auto).`,
           ]
     return { text: lines.join('\n') }
@@ -720,6 +856,10 @@ export const register: Register = on => {
 
   // Each prompt sends the mage into battle on the same, endless map.
   on('turn.start', async ($, e, next) => {
+    // a subagent sets to work: its familiar joins the hero
+    if (e.agentId !== undefined) await mateMoves($, e.agentId, 'join')
+    // the app says that sessions started from here have finished
+    else for (const id of sessionsDone((await read($, quest)).mates ?? [], e.text ?? '')) await mateLeaves($, id, true)
     if (e.agentId === undefined) {
       skipTurn = offHere || (await readPause($))
       await readSettings($)
@@ -800,6 +940,7 @@ export const register: Register = on => {
 
   // Each tool call is something on the road: a monster, a chest, or a plan shrine.
   on('tool.call', async ($, e, next) => {
+    if (e.agentId !== undefined) await mateMoves($, e.agentId, 'work')
     const main = e.agentId === undefined && !skipTurn
     // a question to the player: the hero waits in town until it is answered (no monster for it)
     if (main && isQuestionTool(e.tool)) {
@@ -816,13 +957,19 @@ export const register: Register = on => {
       else {
         const kind = kindFor(e.tool)
         const label = kind === 'shrine' ? planLabel(e) : e.tool
-        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label, vote: biomeVote(e.tool, e) })
+        // the monster is read from the call's arguments now (Bash: git, a test run, rm…), and kept for the swarms that come back
+        const foe = kind === 'foe' ? foeFor(e.tool, e) : undefined
+        enqueue($, { kind: 'event', ev: kind, tool: e.tool, label, vote: biomeVote(e.tool, e), ...(foe ? { foe } : {}) })
         // while it runs, its swarm comes back every 4 s (rhythm.ts)
-        beatOn($, e.tool, label, kind)
+        beatOn($, e.tool, label, kind, foe)
       }
     }
     try {
-      return await next(e)
+      const answer = await next(e)
+      // a session started beside this one gets its familiar too
+      const session = e.agentId === undefined && /__start_session$/.test(e.tool) ? startedSession(answer) : undefined
+      if (session) await mateMoves($, session, 'join', 'session')
+      return answer
     } finally {
       if (main && !/wrap_up/.test(e.tool)) beat = beatEnd(beat)
     }
@@ -830,6 +977,7 @@ export const register: Register = on => {
 
   // The end of a prompt: the loot screen (partial loot if the turn was cut short).
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId !== undefined) await mateLeaves($, e.agentId, e.reason === 'answer')
     if (e.agentId === undefined) beat = beatReset(beat)
     // the prompt is over: out of town, off the road
     if (e.agentId === undefined) await moveTown($, () => endRoad())
@@ -857,16 +1005,21 @@ export const register: Register = on => {
     // reading the language subscribes the pane: a change of language redraws it
     const langNow = await read($, langState)
     setLang(langNow.lang)
-    const q = await read($, quest)
+    const state = await read($, quest)
     const paused = await read($, pauseState)
     const set = await read($, settingsState)
     const town = await read($, townState)
+    // the tabs open one by one (tabs.ts); with the automatic potions off, the inventory is where to drink
+    const open = (t: Tab) => isOpen(state.prog, t) || (t === 'inventaire' && !set.autoPotion)
+    // a tab may close again under the player: the game started over
+    const q: Quest = open(state.tab) ? state : { ...state, tab: 'combat' }
     // on the road during a prompt: no buying, selling, forging nor change of gear (town.ts)
     const lock = tradeLock(town)
-    // the game lives in the app's pane: the terminal only says where to find it
-    if (e.surface === 'terminal') {
+    // the game is played beside the chat, on a computer: the terminal and the phone only say where to find it
+    // (a session followed from the phone still counts: only the drawing stops here)
+    if (e.surface === 'terminal' || e.surface === 'mobile') {
       const { Text } = $.ui.resolve(e)
-      return <Text dimColor>{L('Vibe Sorcery plays in the Claude app (desktop or mobile), not in the terminal.', 'Vibe Sorcery se joue dans l’app Claude (bureau ou mobile), pas dans le terminal.')}</Text>
+      return <Text dimColor>{L('Vibe Sorcery plays on a computer: in the Claude desktop app or in VS Code.', 'Vibe Sorcery se joue sur ordinateur : dans l’app de bureau Claude ou dans VS Code.')}</Text>
     }
 
     // Like a DS: the game on top, the info below, in the surface's own readable text.
@@ -875,10 +1028,11 @@ export const register: Register = on => {
     const max = heroMax(p)
     const d = q.diff
     const diffColor = d.mult < 1.2 ? 'green' : d.mult < 1.8 ? 'yellow' : 'red'
-    const setTab = (tab: Tab) => () => update($, quest, x => ({ ...x, tab }))
+    const gear = looks(p)
+    const setTab = (tab: Tab) => () => update($, quest, x => ({ ...x, tab, fresh: looked(x.fresh, tab) }))
     const keep = async (fn: (x: Quest) => Quest) => {
       await sync($)
-      await update($, quest, fn)
+      await update($, quest, x => withNews(x, fn(x)))
       await save($)
     }
     // buying, selling and changing gear: refused if the hero set out on the road meanwhile
@@ -904,14 +1058,12 @@ export const register: Register = on => {
       ['reglages', L('Settings', 'Réglages'), 'gear'],
     ]
 
-    // Pixel icons. Mobile draws each Svg in its own web view: there, small repeated icons are left out.
-    const rich = e.surface !== 'mobile'
-    const icon = (source: string, alt: string, size: number, small = false) =>
-      small && !rich ? null : <Svg source={source} alt={alt} width={size} height={size} />
-    // the small icons beside a text, a button or a stat: left out on a phone
+    // Pixel icons.
+    const icon = (source: string, alt: string, size: number) => <Svg source={source} alt={alt} width={size} height={size} />
+    // the small icons beside a text, a button or a stat
     const ic = (id: string, size = 16) => {
       const src = iconById(id)
-      return src ? icon(src, id, size, true) : null
+      return src ? icon(src, id, size) : null
     }
     const pct = (v: number) => Math.round(v * 100)
     const heading = (text: string) => (
@@ -934,19 +1086,12 @@ export const register: Register = on => {
       </Box>
     )
     // a bar drawn as a framed gauge: the figure above, the fill inside a thin border of its colour.
-    // A phone draws each Svg in its own web view: there, the surface's own bar.
     const meter = (key: string, label: string, value: number, top: number, color: string) => (
       <Box key={key} flexDirection="column" gap="xs" flexGrow={1} flexShrink={1} minWidth={0} width={150}>
-        {rich ? (
-          <>
-            <Text>
-              {label} <Text dimColor>{`${value}/${top}`}</Text>
-            </Text>
-            <Svg source={gaugeSvg(top > 0 ? value / top : 0, color)} alt={`${label} ${value}/${top}`} height={12} />
-          </>
-        ) : (
-          <Progress label={label} value={Math.min(value, top)} max={top} valueText={`${value}/${top}`} color={color} />
-        )}
+        <Text>
+          {label} <Text dimColor>{`${value}/${top}`}</Text>
+        </Text>
+        <Svg source={gaugeSvg(top > 0 ? value / top : 0, color)} alt={`${label} ${value}/${top}`} height={12} />
       </Box>
     )
     // a Button holds only text: its icon goes beside it. Every key carries the state the press
@@ -989,6 +1134,24 @@ export const register: Register = on => {
       )
     }
 
+    // the damage dealt to the wyrm so far, and what it is worth: every number climbs with each spell
+    const duelScore = (dealt: number) => {
+      const pay = wyrmPay(q, dealt)
+      return (
+        <Box flexDirection="column" gap="xs">
+          <Text size="heading" weight="bold" color="red">
+            {L(`${bigNumber(dealt)} damage`, `${bigNumber(dealt)} dégâts`)}
+          </Text>
+          {chips('duel-pay', [
+            chip('d-gold', 'coin', L(`+${pay.gold} gold`, `+${pay.gold} or`)),
+            chip('d-xp', 'xp', `+${pay.xp} XP`),
+            chip('d-rare', 'chest', L(`rare piece or better: ${pc(wyrmRare(q, dealt))}`, `pièce rare ou mieux : ${pc(wyrmRare(q, dealt))}`)),
+            ...(p.best ? [chip('d-best', 'trophy', isRecord(dealt, p.best) ? L('new record!', 'nouveau record !') : L(`record: ${bigNumber(p.best)}`, `record : ${bigNumber(p.best)}`), isRecord(dealt, p.best) ? 'yellow' : undefined)] : []),
+          ])}
+        </Box>
+      )
+    }
+
     let body
     if (q.tab === 'combat') {
       const ev = q.ev
@@ -996,7 +1159,7 @@ export const register: Register = on => {
       const c = q.phase === 'boss' ? b?.cast : q.phase === 'event' ? ev?.casts[ev.casts.length - 1] : undefined
       const [nowIcon, now] =
         q.phase === 'boss' && b
-          ? ['dragon', L(`End-Turn Wyrm · ${Math.round(b.hp)}/${b.max} HP`, `Wyrm de fin de tour · ${Math.round(b.hp)}/${b.max} PV`)]
+          ? ['dragon', L('End-Turn Wyrm: the more damage, the better the loot', 'Wyrm de fin de tour : plus de dégâts, plus de butin')]
           : q.phase === 'event' && ev
             ? [logIcon(ev), logLine(ev)]
             : q.phase === 'loot'
@@ -1011,13 +1174,17 @@ export const register: Register = on => {
       body = (
         <Box flexDirection="column" gap="sm">
           {chip('now', nowIcon, now, undefined, true)}
-          {q.phase === 'boss' && b && <Progress label="Dragon" value={b.hp} max={b.max} valueText={L(`${Math.round(b.hp)} HP`, `${Math.round(b.hp)} PV`)} color="red" />}
+          {p.prompts === 0 && q.run.prompt === 0 && !paused && (
+            <Text dimColor>{L('You play by talking to Claude: each of its actions brings monsters, a chest or a shrine. The mage fights on his own.', 'Tu joues en parlant à Claude : chacune de ses actions amène des monstres, un coffre ou un sanctuaire. Le mage se bat tout seul.')}</Text>
+          )}
+          {q.phase === 'boss' && b && <Progress label="Dragon" value={b.hp} max={b.max} valueText={pc(Math.round((100 * b.hp) / b.max))} color="red" />}
+          {q.phase === 'boss' && b?.dealt !== undefined && duelScore(b.dealt)}
           {c !== undefined && (
             <Box flexDirection="row" gap="sm" alignItems="center">
               {icon(spellIcon(c.spell), L('spell cast', 'sort lancé'), 28)}
               <Box flexDirection="column" flexShrink={1} minWidth={0}>
                 <Text mono wrap="truncate-end">
-                  {spellById(c.spell).code}
+                  {castSpell(c).code}
                 </Text>
                 <Text color="cyan">
                   {L(`${pc(c.chance)} chance${c.damage > 0 ? ` · ${c.damage} damage` : ''}`, `${pc(c.chance)} de chance${c.damage > 0 ? ` · ${c.damage} dégâts` : ''}`)}
@@ -1051,7 +1218,15 @@ export const register: Register = on => {
             chip('l-pot', 'potion', `+${plural(l.potions, 'potion', 'potions', 'potion', 'potions')}`),
             chip('l-kills', 'skull', plural(l.kills, 'monster', 'monsters', 'monstre', 'monstres')),
           ])}
+          {l.wyrm && chip('l-wyrm', 'dragon', L(`${bigNumber(l.wyrm.dealt)} damage to the wyrm: +${l.wyrm.gold} gold, +${l.wyrm.xp} XP`, `${bigNumber(l.wyrm.dealt)} dégâts au wyrm : +${l.wyrm.gold} or, +${l.wyrm.xp} XP`), 'red', true)}
+          {l.wyrm && isRecord(l.wyrm.dealt, l.wyrm.before) && chip('l-record', 'trophy', L(`New damage record! The old one: ${bigNumber(l.wyrm.before)}`, `Nouveau record de dégâts ! L’ancien : ${bigNumber(l.wyrm.before)}`), 'yellow', true)}
           {l.levelUp && chip('l-up', 'up', L(`Level ${l.level}! More max HP and damage.${p.pending > 0 ? ' Choose your upgrade at the top, above the tabs.' : ''}`, `Niveau ${l.level} ! PV max et dégâts en hausse.${p.pending > 0 ? ' Choisis ton amélioration en haut, au-dessus des onglets.' : ''}`), 'cyan', true)}
+          {(l.pages ?? []).length > 0 && heading(L('GRIMOIRE PAGES', 'PAGES DE GRIMOIRE'))}
+          {(l.pages ?? []).map((g, i) => {
+            const sp = spellById(g.spell)
+            const learned = g.n >= sp.pages
+            return chip(`l-page-${i}`, 'scroll', learned ? L(`${sp.name} ${g.n}/${sp.pages} · spell learned!`, `${sp.name} ${g.n}/${sp.pages} · sort appris !`) : `${sp.name} ${g.n}/${sp.pages}`, learned ? 'yellow' : 'cyan', learned)
+          })}
           {l.items.length > 0 && heading(L('GEAR FOUND', 'ÉQUIPEMENT TROUVÉ'))}
           {l.items.map(it => card(it, `loot-${it.uid}`))}
           {l.sold > 0 && <Text dimColor>{L(`Bag full: items sold, +${l.sold} gold.`, `Sac plein : objets vendus, +${l.sold} or.`)}</Text>}
@@ -1066,8 +1241,8 @@ export const register: Register = on => {
             )}
           </Text>
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {iconButton('go-inv', 'bag', L('Open the inventory', 'Voir l’inventaire'), setTab('inventaire'))}
-            {iconButton('go-livre', 'scroll', L('Book of requests', 'Livre des requêtes'), setTab('livre'))}
+            {open('inventaire') && iconButton('go-inv', 'bag', L('Open the inventory', 'Voir l’inventaire'), setTab('inventaire'))}
+            {open('livre') && iconButton('go-livre', 'scroll', L('Book of requests', 'Livre des requêtes'), setTab('livre'))}
           </Box>
         </Box>
       )
@@ -1079,7 +1254,9 @@ export const register: Register = on => {
       const pickedBase = picked ? baseById(picked.base) : undefined
       const pickedWorn = picked ? isWorn(p, picked.uid) : false
       const current = pickedBase ? p.bag.find(x => x.uid === p.worn[pickedBase.slot]) : undefined
-      const commons = p.bag.filter(x => x.rarity === 'commun' && !isWorn(p, x.uid))
+      // a forged common piece was chosen by the player: "sell all" leaves it alone
+      const spare = (pr: Progress) => pr.bag.filter(x => x.rarity === 'commun' && !x.plus && !isWorn(pr, x.uid))
+      const commons = spare(p)
       const pick = (id: number) => () => update($, quest, x => ({ ...x, pick: x.pick === id ? 0 : id }))
       // changing equipment changes max HP: the hero keeps what he has, up to the new max
       const wear = (fn: (pr: Progress) => Progress, text: string, icon: Misc) =>
@@ -1119,12 +1296,18 @@ export const register: Register = on => {
                     return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, L(`${itemName(it)} sold · +${r.gold} gold`, `${itemName(it)} vendu · +${r.gold} or`), 'coin') }
                   }),
                 )}
-              {c &&
-                (p.gold >= c.price
-                  ? iconButton(`forge-${it.uid}-${it.rarity}`, 'hammer', L(`Forge to ${rarityOf(c.to).name} (${c.price} gold)`, `Forger en ${rarityOf(c.to).name} (${c.price} or)`), () =>
-                      shop(pr => forge(pr, it.uid), b => L(`${itemName(it)} forged to ${rarityOf(b.item?.rarity ?? 'rare').name}`, `${itemName(it)} forgé en ${rarityOf(b.item?.rarity ?? 'rare').name}`), 'hammer'),
+              {c
+                ? p.gold >= c.price
+                  ? iconButton(`forge-${it.uid}-${c.to}`, 'hammer', L(`Forge to +${c.to} (${c.price} gold)`, `Forger en +${c.to} (${c.price} or)`), () =>
+                      shop(pr => forge(pr, it.uid), b => L(`Forged: ${itemName(b.item ?? it)}`, `Forgé : ${itemName(b.item ?? it)}`), 'hammer'),
                     )
-                  : chip(`forge-${it.uid}`, 'hammer', L(`Forge to ${rarityOf(c.to).name}: ${c.price} gold`, `Forge en ${rarityOf(c.to).name} : ${c.price} or`), undefined))}
+                  : chip(`forge-${it.uid}`, 'hammer', L(`Forge to +${c.to}: ${c.price} gold`, `Forge en +${c.to} : ${c.price} or`), undefined)
+                : chip(`forge-${it.uid}`, 'hammer', L(`Forged to the maximum (+${FORGE.max})`, `Forgé au maximum (+${FORGE.max})`), 'gray')}
+              {c && (
+                <Text size="footnote" dimColor>
+                  {L(`At +${c.to}`, `À +${c.to}`)} : {itemStat({ ...it, plus: c.to }).text}
+                </Text>
+              )}
             </Box>}
           </Box>
         )
@@ -1213,7 +1396,7 @@ export const register: Register = on => {
               return (
                 <Box key={`row-${it.uid}`} flexDirection="column">
                   <Box flexDirection="row" gap="sm" alignItems="center">
-                    {icon(itemIcon(it.base), itemName(it), 24, true)}
+                    {icon(itemIcon(it.base), itemName(it), 24)}
                     <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
                       <Text color={r.color} weight="semibold" wrap="truncate-end">
                         {itemName(it)}
@@ -1248,7 +1431,7 @@ export const register: Register = on => {
                   trade(x => {
                     const r = sell(
                       x.prog,
-                      x.prog.bag.filter(it => it.rarity === 'commun' && !isWorn(x.prog, it.uid)).map(it => it.uid),
+                      spare(x.prog).map(it => it.uid),
                     )
                     return { ...x, prog: r.prog, pick: 0, log: pushLog(x.log, L(`Common items sold · +${r.gold} gold`, `Objets communs vendus · +${r.gold} or`), 'coin') }
                   })
@@ -1274,12 +1457,15 @@ export const register: Register = on => {
           {heading(L(`THE MERCHANT’S STALL · a new stall each prompt · bag ${p.bag.length}/${BAG_MAX}`, `L’ÉTAL DU MARCHAND · un nouvel étal à chaque prompt · sac ${p.bag.length}/${BAG_MAX}`))}
           <Text>
             {L('Odds per item:', 'Chances par objet :')}{' '}
-            {rarityOdds().map((o, i) => (
+            {rarityOdds(0, true).filter(o => o.pct > 0).map((o, i) => (
               <Text key={`odds-${o.id}`} color={rarityOf(o.id).color}>
                 {i > 0 ? ' · ' : ''}
                 {rarityOf(o.id).name} {pctText(o.pct)}
               </Text>
             ))}
+          </Text>
+          <Text size="footnote" dimColor>
+            {L('The merchant has no legendary gear: it comes from chests and the wyrm.', 'Le marchand n’a pas de légendaire : elles viennent des coffres et du wyrm.')}
           </Text>
           {offers.map((o, i) =>
             o.sold ? (
@@ -1347,7 +1533,7 @@ export const register: Register = on => {
               {iconButton('go-inv-shop', 'bag', L('Equip it in the inventory', 'L’équiper dans l’inventaire'), setTab('inventaire'))}
             </Box>
           )}
-          {chip('forge-note', 'hammer', L(`The forge is in the inventory: open an item to raise it one rarity.${sh.roll > 0 ? ` Stalls rerolled this prompt: ${sh.roll}.` : ''}`, `La forge est dans l’inventaire : ouvre un objet pour le monter d’une rareté.${sh.roll > 0 ? ` Étals rachetés ce prompt : ${sh.roll}.` : ''}`), 'gray')}
+          {chip('forge-note', 'hammer', L(`The forge is in the inventory: open an item to raise it, from +1 to +${FORGE.max}.${sh.roll > 0 ? ` Stalls rerolled this prompt: ${sh.roll}.` : ''}`, `La forge est dans l’inventaire : ouvre un objet pour le monter, de +1 à +${FORGE.max}.${sh.roll > 0 ? ` Étals rachetés ce prompt : ${sh.roll}.` : ''}`), 'gray')}
         </Box>
       )
     } else if (q.tab === 'grimoire') {
@@ -1360,8 +1546,8 @@ export const register: Register = on => {
         <Box flexDirection="column" gap="sm">
           <Text size="footnote" dimColor>
             {L(
-              'Each strike draws a known spell by these odds. New spells come with levels, or sooner with the grimoire pages found in chests. Damage grows with the level, the weapon and the upgrades.',
-              'Chaque coup tire un sort connu selon ces chances. Les nouveaux sorts viennent avec les niveaux, ou plus tôt avec les pages de grimoire trouvées dans les coffres. Les dégâts montent avec le niveau, l’arme et les améliorations.',
+              'Each strike draws a known spell by these odds. New spells come with levels, or sooner with the grimoire pages found in chests and at shrines. Damage grows with the level, the weapon and the upgrades.',
+              'Chaque coup tire un sort connu selon ces chances. Les nouveaux sorts viennent avec les niveaux, ou plus tôt avec les pages de grimoire trouvées dans les coffres et aux sanctuaires. Les dégâts montent avec le niveau, l’arme et les améliorations.',
             )}
           </Text>
           {heading(L(`KNOWN SPELLS · ${owned.length}`, `SORTS CONNUS · ${owned.length}`))}
@@ -1386,7 +1572,7 @@ export const register: Register = on => {
           {locked.length > 0 && heading(L(`TO LEARN · ${locked.length} spell${locked.length > 1 ? 's' : ''} still unknown`, `À APPRENDRE · ${locked.length} sort${locked.length > 1 ? 's' : ''} encore inconnu${locked.length > 1 ? 's' : ''}`))}
           {locked.map(sp => (
             <Box key={`lk-${sp.id}`} flexDirection="row" gap="sm" alignItems="center">
-              {icon(spellIcon(sp.id), sp.name, 28, true)}
+              {icon(spellIcon(sp.id), sp.name, 28)}
               <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
                 <Text dimColor wrap="truncate-end">
                   {sp.name} · {schoolText(sp)}
@@ -1397,9 +1583,11 @@ export const register: Register = on => {
           ))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
             {chip('pages', 'scroll', plural(found, 'grimoire page found', 'grimoire pages found', 'page de grimoire trouvée', 'pages de grimoire trouvées'), 'gray')}
-            <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const }))}>
-              {L('Open the Encyclopedia', 'Voir l’Encyclopédie')}
-            </Button>
+            {open('encyclopedie') && (
+              <Button key="go-ency-sorts" dimColor onPress={() => update($, quest, x => ({ ...x, tab: 'encyclopedie' as const, page: 'sorts' as const, fresh: looked(x.fresh, 'encyclopedie') }))}>
+                {L('Open the Encyclopedia', 'Voir l’Encyclopédie')}
+              </Button>
+            )}
           </Box>
         </Box>
       )
@@ -1440,7 +1628,7 @@ export const register: Register = on => {
             {SPELLS.map(sp =>
               entry(
                 `ency-sp-${sp.id}`,
-                icon(spellIcon(sp.id), sp.name, 28, true),
+                icon(spellIcon(sp.id), sp.name, 28),
                 sp.name,
                 [
                   schoolText(sp),
@@ -1465,34 +1653,31 @@ export const register: Register = on => {
             {SLOTS.map(sl => (
               <Box key={`ency-slot-${sl.id}`} flexDirection="column" gap="xs">
                 {heading(sl.name.toUpperCase())}
-                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28, true), b.name, [`Set ${SETS[b.set].name} · ${itemStat({ uid: 0, base: b.id, rarity: 'commun' }).text}`]))}
+                {BASES.filter(b => b.slot === sl.id).map(b => entry(`ency-it-${b.id}`, icon(itemIcon(b.id), b.name, 28), b.name, [`Set ${SETS[b.set].name} · ${itemStat({ uid: 0, base: b.id, rarity: 'commun' }).text}`]))}
               </Box>
             ))}
           </Box>
         )
       } else if (q.page === 'raretes') {
+        const forgeList = (gold: string) => RARITIES.map(r => `${r.name} ${Array.from({ length: FORGE.max }, (_, n) => forgePrice(r.id, n + 1)).join('/')} ${gold}`).join(', ')
         page = (
           <Box flexDirection="column" gap="sm">
-            {heading(L('RARITIES · odds (chests, shop) · bonus · price', 'RARETÉS · chance de sortir (coffres, boutique) · bonus · prix'))}
+            {heading(L('RARITIES · odds (chests) · bonus · price', 'RARETÉS · chance de sortir (coffres) · bonus · prix'))}
             {RARITIES.map(r => {
               const odds = rarityOdds().find(o => o.id === r.id)?.pct ?? 0
               return (
                 <Text key={`ency-r-${r.id}`} color={r.color}>
                   {L(
-                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · sells ${r.price} gold · buys ${buyPrice(r.id)} gold`,
-                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · vente ${r.price} or · achat ${buyPrice(r.id)} or`,
+                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · sells ${r.price} gold · ${r.id === 'legendaire' ? 'not for sale' : `buys ${buyPrice(r.id)} gold`}`,
+                    `${r.name} · ${pctText(odds)} · bonus ×${dec(r.mult)} · vente ${r.price} or · ${r.id === 'legendaire' ? 'jamais à l’étal' : `achat ${buyPrice(r.id)} or`}`,
                   )}
                 </Text>
               )
             })}
             <Text size="footnote" dimColor>
               {L(
-                `Luck (head pieces) makes the rarities above Common more frequent, and so does a difficulty above ×1 (+${pc(pct(DIFF_LUCK))} luck per point). The dragon does a bit better than a chest. The forge raises a piece one rarity: ${RARITIES.slice(1)
-                  .map(r => `${r.name} ${r.price * 3} gold`)
-                  .join(', ')}.`,
-                `La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes, et la difficulté aussi au-dessus de ×1 (+${pc(pct(DIFF_LUCK))} de chance par point). Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce d’une rareté : ${RARITIES.slice(1)
-                  .map(r => `${r.name} ${r.price * 3} or`)
-                  .join(', ')}.`,
+                `Luck (head pieces) makes the rarities above Common more frequent, and so does a difficulty above ×1 (+${pc(pct(DIFF_LUCK))} luck per point). The dragon does a bit better than a chest. The forge raises a piece from +1 to +${FORGE.max} (weapon +${dec(FORGE.arme)}% damage per level, head +${dec(FORGE.tete)}% luck, body +${FORGE.corps} HP, jewel +${dec(FORGE.bijou)}% XP), never its rarity. Price of each level: ${forgeList('gold')}.`,
+                `La chance (pièces de tête) rend les raretés au-dessus de Commun plus fréquentes, et la difficulté aussi au-dessus de ×1 (+${pc(pct(DIFF_LUCK))} de chance par point). Le dragon fait un peu mieux qu’un coffre. La forge monte une pièce de +1 à +${FORGE.max} (arme +${dec(FORGE.arme)} % de dégâts par niveau, tête +${dec(FORGE.tete)} % de chance, corps +${FORGE.corps} PV, bijou +${dec(FORGE.bijou)} % d’XP), jamais sa rareté. Prix de chaque niveau : ${forgeList('or')}.`,
               )}
             </Text>
             {heading(L('SETS · bonus with 2 and 4 pieces worn', 'SETS · bonus à 2 et à 4 pièces portées'))}
@@ -1531,14 +1716,15 @@ export const register: Register = on => {
         )
       } else if (q.page === 'monstres') {
         const FROM: Record<Foe, string> = {
-          slime: L('terminal commands (Bash)', 'les commandes du terminal (Bash)'),
+          slime: L('the other terminal commands (Bash)', 'les autres commandes du terminal (Bash)'),
           bat: L('searches (Grep, Glob…)', 'les recherches (Grep, Glob…)'),
           bug: L('file edits (Edit, Write)', 'les modifications de fichiers (Edit, Write)'),
           ghost: L('the web and the browser', 'le web et le navigateur'),
           golem: L('every other tool', 'tous les autres outils'),
           ...biomeFoeSources(),
+          ...toolFoeSources(),
         }
-        const FOES: Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...ALL_BIOME_FOES]
+        const FOES: Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...TOOL_FOES, ...ALL_BIOME_FOES]
         page = (
           <Box flexDirection="column" gap="sm">
             <Text size="footnote" dimColor>
@@ -1550,7 +1736,7 @@ export const register: Register = on => {
             {FOES.map(f => {
               const s = FOE_STATS[f]
               const [lo, hi] = SWARM[f]
-              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28, true), foeName(f, 2), [
+              return entry(`ency-foe-${f}`, icon(foeIcon(f), foeName(f), 28), foeName(f, 2), [
                 L(`Come from ${FROM[f]}`, `Viennent de ${FROM[f]}`),
                 L(
                   `Swarms of ${lo} to ${hi} · ${Math.round(s.hp * FOE_HP * (1 + GROW_HP * (p.level - 1)))} HP in all at your level (×1) · ${s.gold} gold`,
@@ -1559,22 +1745,31 @@ export const register: Register = on => {
               ])
             })}
             {heading(L('ALSO ON THE ROAD', 'SUR LA ROUTE AUSSI'))}
-            {entry('ency-chest', icon(miscIcon('chest'), L('chest', 'coffre'), 28, true), L('Chest', 'Coffre'), [L('A file or page read: gold, sometimes a potion or a piece', 'Une lecture de fichier ou de page : de l’or, parfois une potion ou une pièce')])}
-            {entry('ency-shrine', icon(miscIcon('shrine'), L('shrine', 'sanctuaire'), 28, true), L('Shrine', 'Sanctuaire'), [L(`A plan step: +${pc(pct(SHRINE_HEAL))} of max HP, a little XP`, `Une étape du plan : +${pc(pct(SHRINE_HEAL))} des PV max, un peu d’XP`)])}
-            {entry('ency-crystal', icon(miscIcon('crystal'), L('crystal', 'cristal'), 28, true), L('Thought crystal', 'Cristal de pensée'), [L(`When Claude thinks: +${pc(pct(THOUGHT_HEAL))} of max HP, a little XP`, `Quand Claude réfléchit : +${pc(pct(THOUGHT_HEAL))} des PV max, un peu d’XP`)])}
-            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28, true), L('End-Turn Wyrm', 'Wyrm de fin de tour'), [
+            {entry('ency-chest', icon(miscIcon('chest'), L('chest', 'coffre'), 28), L('Chest', 'Coffre'), [L('A file or page read: gold, sometimes a potion, a piece or a grimoire page', 'Une lecture de fichier ou de page : de l’or, parfois une potion, une pièce ou une page de grimoire')])}
+            {entry('ency-shrine', icon(miscIcon('shrine'), L('shrine', 'sanctuaire'), 28), L('Shrine', 'Sanctuaire'), [L(`A plan step: +${pc(pct(SHRINE_HEAL))} of max HP, a little XP, sometimes a grimoire page`, `Une étape du plan : +${pc(pct(SHRINE_HEAL))} des PV max, un peu d’XP, parfois une page de grimoire`)])}
+            {entry('ency-crystal', icon(miscIcon('crystal'), L('crystal', 'cristal'), 28), L('Thought crystal', 'Cristal de pensée'), [L(`When Claude thinks: +${pc(pct(THOUGHT_HEAL))} of max HP, a little XP`, `Quand Claude réfléchit : +${pc(pct(THOUGHT_HEAL))} des PV max, un peu d’XP`)])}
+            {entry('ency-familiar', icon(miscIcon('familiar'), L('familiar', 'familier'), 28), L('Familiar', 'Familier'), [
+              L('Joins the mage when Claude sends a subagent or a session, and stays until that work is done', 'Rejoint le mage quand Claude lance un sous-agent ou une session, et reste jusqu’à la fin de ce travail'),
+              L(`Each tool its subagent uses recharges its light: one thrown per fight, ${pc(pct(LIGHT_DAMAGE))} of the mage’s power`, `Chaque outil de son sous-agent recharge sa lumière : une lancée par combat, ${pc(pct(LIGHT_DAMAGE))} de la puissance du mage`),
+              L(`Its work done, it brings back 2 to ${2 + PAID_ACTS / 2} gold, plus up to ${COINS_MAX} picked up on the road; nothing if it was cut short`, `Son travail fini, il rapporte 2 à ${2 + PAID_ACTS / 2} or, plus ${COINS_MAX} au maximum ramassés en route ; rien s’il est interrompu`),
+            ])}
+            {entry('ency-dragon', icon(miscIcon('dragon'), 'dragon', 28), L('End-Turn Wyrm', 'Wyrm de fin de tour'), [
               L(
                 `The answer being written: 120 HP × difficulty; its first ${BREATHS_THAT_HURT} breaths each take ${pc(pct(BREATH))} of your max HP × difficulty`,
                 `La réponse qui s’écrit : 120 PV × difficulté ; ses ${BREATHS_THAT_HURT} premiers souffles retirent chacun ${pc(pct(BREATH))} de tes PV max × difficulté`,
               ),
               L('Defeating it gives gold, XP and often a piece (at least one every 3 prompts)', 'Le vaincre donne de l’or, de l’XP et souvent une pièce (au moins une tous les 3 prompts)'),
+              L(
+                `Every spell adds to the damage counter, and the counter sets the loot: at your level, 1,000 damage gives ${wyrmPay({ prog: p, diff: NEUTRAL }, 1000).gold} gold and ${wyrmPay({ prog: p, diff: NEUTRAL }, 1000).xp} XP at ×1, and makes the piece rarer (${WYRM_CAP} times the usual reward at most)`,
+                `Chaque sort fait monter le compteur de dégâts, et le compteur fixe le butin : à ton niveau, 1 000 dégâts donnent ${wyrmPay({ prog: p, diff: NEUTRAL }, 1000).gold} or et ${wyrmPay({ prog: p, diff: NEUTRAL }, 1000).xp} XP à ×1, et rendent la pièce plus rare (${WYRM_CAP} fois la récompense habituelle au plus)`,
+              ),
             ])}
           </Box>
         )
       } else {
         page = (
           <Box flexDirection="column" gap="sm">
-            {entry('ency-hp', icon(miscIcon('heart'), L('HP', 'PV'), 28, true), L('HP don’t come back by themselves', 'Les PV ne remontent pas tout seuls'), [
+            {entry('ency-hp', icon(miscIcon('heart'), L('HP', 'PV'), 28), L('HP don’t come back by themselves', 'Les PV ne remontent pas tout seuls'), [
               L(
                 `+${pc(Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100))} of max HP from resting at the start of each prompt`,
                 `+${pc(Math.round((REST + 0.1 * (p.perks.regen ?? 0)) * 100))} des PV max de repos au début de chaque prompt`,
@@ -1582,21 +1777,21 @@ export const register: Register = on => {
               L(`+${pc(pct(SHRINE_HEAL))} at shrines, +${pc(pct(THOUGHT_HEAL))} at thought crystals`, `+${pc(pct(SHRINE_HEAL))} aux sanctuaires, +${pc(pct(THOUGHT_HEAL))} aux cristaux de pensée`),
               L('HP carry over from one session to the next', 'Les PV restent d’une session à l’autre'),
             ])}
-            {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28, true), 'Potion', [
+            {entry('ency-potion', icon(miscIcon('potion'), 'potion', 28), 'Potion', [
               L(`Restores ${pc(Math.round(potionHeal(p) * 100))} of max HP`, `Rend ${pc(Math.round(potionHeal(p) * 100))} des PV max`),
               set.autoPotion
                 ? L('The mage drinks one alone below 30% HP (Settings)', 'Le mage en boit une tout seul sous 30 % de ses PV (Réglages)')
                 : L('Automatic potions are off: drink them from the Inventory', 'Potions automatiques coupées : à boire depuis l’Inventaire'),
               L(`Chests sometimes give some; the shop sells them (${PRICES.potion} gold)`, `Les coffres en donnent parfois ; la boutique en vend (${PRICES.potion} or)`),
             ])}
-            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28, true), 'KO', [
+            {entry('ency-ko', icon(miscIcon('ko'), 'KO', 28), 'KO', [
               L('At 0 HP, the mage gets back up with 40% HP', 'À 0 PV, le mage se relève avec 40 % de ses PV'),
               L(
                 `The prompt then brings ${pc(pct(KO_GOLD))} less gold and ${pc(pct(KO_XP))} less XP, and the dragon drops no piece`,
                 `Le prompt rapporte alors ${pc(pct(KO_GOLD))} d’or et ${pc(pct(KO_XP))} d’XP en moins, et le dragon ne lâche pas de pièce`,
               ),
             ])}
-            {entry('ency-diff', icon(miscIcon('dice'), L('difficulty', 'difficulté'), 28, true), L('Difficulty', 'Difficulté'), [
+            {entry('ency-diff', icon(miscIcon('dice'), L('difficulty', 'difficulté'), 28), L('Difficulty', 'Difficulté'), [
               L(
                 `${dec(DIFF.base)} + ${dec(DIFF.week)} × week + ${dec(DIFF.context)} × context + ${dec(DIFF.input)} × input − ${dec(DIFF.light)} if the context is light, between ×${dec(DIFF.min)} and ×${dec(DIFF.max)}`,
                 `${dec(DIFF.base)} + ${dec(DIFF.week)} × semaine + ${dec(DIFF.context)} × contexte + ${dec(DIFF.input)} × entrée − ${dec(DIFF.light)} si contexte léger, bornée entre ×${dec(DIFF.min)} et ×${dec(DIFF.max)}`,
@@ -1642,6 +1837,33 @@ export const register: Register = on => {
       )
       body = (
         <Box flexDirection="column" gap="sm">
+          {heading('SKIN')}
+          {/* one compact row per skin, like the bag: a small portrait, the name, one short button */}
+          {SKINS.map(s => {
+            const playing = s.id === p.hero
+            return (
+              <Box key={`skin-row-${s.id}`} flexDirection="row" gap="sm" alignItems="center">
+                <Svg source={heroPortraitSvg(s.id, gear, 2)} alt={s.label} height={36} />
+                <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
+                  <Text weight="semibold" color={playing ? 'cyan' : undefined} wrap="truncate-end">
+                    {s.label}
+                  </Text>
+                </Box>
+                {playing ? (
+                  <Text size="footnote" color="cyan">
+                    {L('playing', 'en jeu')}
+                  </Text>
+                ) : (
+                  <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, prog: { ...x.prog, hero: s.id } }))}>
+                    {L('Play', 'Jouer')}
+                  </Button>
+                )}
+              </Box>
+            )
+          })}
+          <Text size="footnote" dimColor>
+            {L('Your gear follows on every skin.', 'Ton équipement suit sur chaque skin.')}
+          </Text>
           {heading(L('ADVENTURE', 'AVENTURE'))}
           <Box flexDirection="row" flexWrap="wrap" gap="sm" alignItems="center">
             <Button key={`pause-${paused ? 'on' : 'off'}`} variant={paused ? 'primary' : 'secondary'} onPress={() => setPause($, !paused)}>
@@ -1728,6 +1950,7 @@ export const register: Register = on => {
             {stat('bk-kills', 'skull', bk.kills, L('monsters defeated', 'monstres vaincus'))}
             {stat('bk-prompts', 'bubble', bk.prompts, L('prompts (your messages)', 'prompts (tes messages)'))}
             {stat('bk-bosses', 'dragon', bk.bosses, L('dragons defeated', 'dragons vaincus'), 'yellow')}
+            {stat('bk-best', 'trophy', p.best ?? 0, L('damage record (wyrm)', 'record de dégâts (wyrm)'), 'red')}
             {stat('bk-retreats', 'flag', bk.retreats, L('dragons fled', 'dragons enfuis'))}
             {stat('bk-chests', 'chest', bk.chests, L('chests opened (reads)', 'coffres ouverts (lectures)'))}
             {stat('bk-shrines', 'shrine', bk.shrines, L('shrines (plan steps)', 'sanctuaires (étapes du plan)'))}
@@ -1772,8 +1995,8 @@ export const register: Register = on => {
                         return { ...x, prog: r.prog, heroHp: r.heroHp, log: pushLog(x.log, L(`Night at the inn: HP full · −${r.price} gold`, `Nuit à l’auberge : PV au max · −${r.price} or`), 'heart') }
                       }),
                     )}
-              {iconButton('town-shop', 'shop', L('Merchant', 'Marchand'), setTab('boutique'))}
-              {iconButton('town-inv', 'bag', L('Armory', 'Armurerie'), setTab('inventaire'))}
+              {open('boutique') && iconButton('town-shop', 'shop', L('Merchant', 'Marchand'), setTab('boutique'))}
+              {open('inventaire') && iconButton('town-inv', 'bag', L('Armory', 'Armurerie'), setTab('inventaire'))}
             </Box>
             <Text size="footnote" dimColor>
               {townRestNote(town)}
@@ -1793,57 +2016,30 @@ export const register: Register = on => {
       )
     }
 
-    const skin = SKINS.find(x => x.id === p.hero) ?? SKINS[0]
-    const gear = looks(p)
+    const fresh = (q.fresh ?? []).filter(open)
+    // an image, not an interactive frame: the desktop app gives such a frame 150 px of height whatever the pane's width
+    // only the desktop app's viewport is the chat's column, beside a pane that is not alone on the window
+    const beside = e.surface === 'desktop' && e.props.placement !== 'full'
+    const wide = sceneWidth({ rows: e.viewport?.rows, ...(beside ? { chat: e.viewport?.columns, pane: e.props.bodyColumns } : {}) })
     return (
       <Box flexDirection="column" gap="md">
         {/* the scene can be hidden in Settings: the screen below tells the same story in words */}
-        {set.scene ? inTown(town) ? <Svg source={townSvg(q, town)} alt={townAlt(q, town)} isInteractive /> : <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} isInteractive /> : null}
+        {set.scene ? (
+          <Box key="scene" flexDirection="column" alignItems="center">
+            {inTown(town) ? <Svg source={townSvg(q, town)} alt={townAlt(q, town)} width={wide} /> : <Svg source={sceneSvg(q, paused)} alt={sceneAlt(q, paused)} width={wide} />}
+          </Box>
+        ) : null}
         <Box flexDirection="column" gap="sm" paddingX="md">
           <Box flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs" justifyContent="space-between" alignItems="center">
-            <Box flexDirection="row" gap="sm" alignItems="center">
-              <Text size="heading" weight="bold">
-                {L('Level', 'Niveau')} {p.level}
-              </Text>
-              {/* one button for every playable skin: it opens the chooser below */}
-              {iconButton(`skin-${q.skins ? 'open' : 'shut'}`, 'person', 'Skin', () => update($, quest, x => ({ ...x, skins: !x.skins })), q.skins ? 'primary' : 'secondary')}
-            </Box>
+            <Text size="heading" weight="bold">
+              {L('Level', 'Niveau')} {p.level}
+            </Text>
             {chips('purse-top', [
               chip('top-gold', 'coin', L(`${p.gold + q.run.gold} gold`, `${p.gold + q.run.gold} or`), undefined, true),
               chip('top-pots', 'potion', `${p.potions}`, undefined, true),
               chip('top-bag', 'bag', `${p.bag.length}/${BAG_MAX}`, undefined, true),
             ])}
           </Box>
-          {q.skins && (
-            <Box flexDirection="column" gap="xs" borderStyle="round" borderColor="cyan" paddingX="sm" paddingY="xs">
-              <Text size="footnote" dimColor>
-                {L(`Skin: ${skin?.label ?? ''} · your gear follows on every skin`, `Skin : ${skin?.label ?? ''} · l’équipement suit sur chaque skin`)}
-              </Text>
-              {/* one compact row per skin, like the bag: a small portrait, the name, one short button */}
-              {SKINS.map(s => {
-                const playing = s.id === p.hero
-                return (
-                  <Box key={`skin-row-${s.id}`} flexDirection="row" gap="sm" alignItems="center">
-                    <Svg source={heroPortraitSvg(s.id, gear, 2)} alt={s.label} height={36} />
-                    <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-                      <Text weight="semibold" color={playing ? 'cyan' : undefined} wrap="truncate-end">
-                        {s.label}
-                      </Text>
-                    </Box>
-                    {playing ? (
-                      <Text size="footnote" color="cyan">
-                        {L('playing', 'en jeu')}
-                      </Text>
-                    ) : (
-                      <Button key={`skin-pick-${s.id}-${p.hero}`} onPress={() => keep(x => ({ ...x, skins: false, prog: { ...x.prog, hero: s.id } }))}>
-                        {L('Play', 'Jouer')}
-                      </Button>
-                    )}
-                  </Box>
-                )
-              })}
-            </Box>
-          )}
           {/* HP and XP side by side (one above the other on a narrow pane): the figure, then the bar in its own frame */}
           <Box key="bars" flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="sm">
             {meter('bar-hp', L('HP', 'PV'), Math.max(0, q.heroHp), max, '#e0505a')}
@@ -1883,8 +2079,13 @@ export const register: Register = on => {
               </Box>
             </Box>
           )}
+          {fresh.length > 0 && (
+            <Box key="tab-news" flexDirection="column" gap="xs" borderStyle="round" borderColor="yellow" paddingX="md" paddingY="sm">
+              {TABS.filter(([id]) => fresh.includes(id)).map(([id, label, art]) => chip(`news-${id}`, art, L(`New tab: ${label} · ${tabNews(id)}`, `Nouvel onglet : ${label} · ${tabNews(id)}`), 'yellow', true))}
+            </Box>
+          )}
           <Box flexDirection="row" flexWrap="wrap" gap="sm">
-            {TABS.map(([id, label, art]) => iconButton(`tab-${id}-${q.tab === id ? 'on' : 'off'}`, art, label, setTab(id), q.tab === id ? 'primary' : 'secondary'))}
+            {TABS.filter(([id]) => open(id)).map(([id, label, art]) => iconButton(`tab-${id}-${q.tab === id ? 'on' : 'off'}`, art, label, setTab(id), q.tab === id ? 'primary' : 'secondary'))}
           </Box>
           <Box flexDirection="column" borderStyle="round" paddingX="md" paddingY="sm">
             {body}

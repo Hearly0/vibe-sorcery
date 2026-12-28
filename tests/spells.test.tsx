@@ -5,6 +5,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { Progress, Quest } from '../types'
 import { setLang } from '../hooks/i18n'
 import { iconById } from '../hooks/icons'
+import { sceneSvg } from '../hooks/scene'
 import { BASES, buildEvent, duelMove, equip, freshRun, heroMax, heroPower, logLine, NEUTRAL, NEW_SAVE, ownedSpells, readSave, spellPool, summonBoss, takePage } from '../hooks/game'
 import { addPage, basePower, damageRange, knownSpells, knows, PAGE_CHANCE, pagesOf, readPages, rollPage, SCHOOLS, spellById, spellDamage, SPELLS, unknownSpells } from '../hooks/spells'
 
@@ -25,7 +26,7 @@ const PANE = {
 } as const
 
 function quest(prog: Progress, nonce = 1): Quest {
-  return { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts', skins: false }
+  return { phase: 'walk', prog, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: heroMax(prog), at: 0, steps: nonce, nonce, tab: 'combat', pick: 0, log: [], page: 'sorts' }
 }
 
 /** Every page of these spells, as the save keeps them. */
@@ -115,18 +116,25 @@ test('grimoire pages: only for spells still to learn, never more than they need'
 test('chests drop pages: the save keeps them, the journal says so', () => {
   let found = 0
   let prog: Progress = { ...NEW_SAVE }
-  for (let n = 0; n < 200; n++) {
+  for (let n = 0; n < 3000; n++) {
+    // twenty levels, 150 chests at each
+    prog = { ...prog, level: 1 + Math.floor(n / 150) }
     const ev = buildEvent(quest(prog, n), 'chest', 'Read', 'Read', 0, 1)
     if (!ev.page) continue
     found += 1
+    // never the page of a spell more than three levels ahead, nor of the forbidden one before level 18
+    expect(prog.level).toBeGreaterThanOrEqual((spellById(ev.page.spell).level ?? 21) - 3)
     expect(ev.page.n).toBe(pagesOf(prog.pages, ev.page.spell) + 1)
     expect(logLine(ev)).toMatch(/page de grimoire : .+ \d\/\d/)
     if (ev.page.n === spellById(ev.page.spell).pages) expect(logLine(ev)).toMatch(/sort appris/)
     prog = takePage(prog, ev.page)
   }
-  // about one chest in five while pages are left
-  expect(found).toBeGreaterThan(15)
-  expect(knownSpells(1, prog.pages).length).toBeGreaterThan(2)
+  expect(found).toBeGreaterThan(10)
+  expect(knownSpells(20, prog.pages).length).toBe(SPELLS.length)
+  // a young hero, however many chests he opens, never learns the whole book
+  let young: Progress = { ...NEW_SAVE, level: 7 }
+  for (let n = 0; n < 3000; n++) young = takePage(young, buildEvent(quest(young, n), 'chest', 'Read', 'Read', 0, 1).page)
+  expect(unknownSpells(7, young.pages).map(s => s.id)).toEqual(['async', 'match', 'ycomb'])
   // a swarm never drops a page
   for (let n = 0; n < 20; n++) expect(buildEvent(quest(NEW_SAVE, n), 'foe', 'Bash', 'Bash', 0, 1).page).toBeUndefined()
 })
@@ -174,7 +182,7 @@ test('damage: level, weapon and upgrades, with ±15 % at random', () => {
 
 test('Git undoes the last attack, the forbidden spell burns the hero too', () => {
   // a hero who knows Hard Reset and the Purge from their pages
-  const prog = { ...NEW_SAVE, level: 3, pages: allPages('match', 'ycomb') }
+  const prog = { ...NEW_SAVE, level: 3, potions: 0, pages: allPages('match', 'ycomb') }
   let undo = 0
   let burn = 0
   for (let n = 0; n < 300; n++) {
@@ -230,7 +238,7 @@ test('the grimoire shows the spells known, the pages found and what is left to l
   // to learn: the level, or the pages already found
   expect(await ui.find({ type: 'Text', text: /6 sorts encore inconnus/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: 'Niveau 4 · ou pages 1/2' })).toBeTruthy()
-  expect(await ui.find({ type: 'Text', text: 'Pages seulement : 2/5' })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: 'Pages seulement, dès le niveau 18 : 2/5' })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /3 pages de grimoire trouvées/ })).toBeTruthy()
   // the code lines stay in the Encyclopedia
   expect(await ui.find({ type: 'Text', text: /kill -9/ })).toBeFalsy()
@@ -280,4 +288,23 @@ test('in play: the page of a chest goes into the save at once, and the journal s
   await ui.press({ key: 'tab-grimoire-off' })
   expect(await ui.find({ type: 'Text', text: /1 page de grimoire trouvée/ })).toBeTruthy()
   await ui.unmount()
+})
+
+test('the three strongest spells are shouted across the screen, the others stay in the bubble', () => {
+  const byPower = [...SPELLS].sort((a, b) => b.power - a.power).map(s => s.id)
+  expect(SPELLS.filter(s => s.cry).map(s => s.id).sort()).toEqual(byPower.slice(0, 3).sort())
+  const q: Quest = { phase: 'event', prog: { ...NEW_SAVE, level: 16 }, run: freshRun(1), ev: null, boss: null, loot: null, diff: NEUTRAL, heroHp: 200, at: 0, steps: 1, nonce: 1, tab: 'combat', pick: 0, log: [], page: 'sorts' }
+  const ev = buildEvent(q, 'foe', 'Bash', 'Bash', 0, 1)
+  for (const sp of SPELLS) {
+    const casts = ev.casts.slice(0, 1).map(c => ({ ...c, spell: sp.id }))
+    const swarm = sceneSvg({ ...q, ev: { ...ev, casts } })
+    const boss = { ...summonBoss(q, 0), move: 'hero' as const, casts: 1, cast: { spell: sp.id, chance: 0.1, damage: 90 }, dealt: 90 }
+    for (const svg of [swarm, sceneSvg({ ...q, phase: 'boss', boss })]) {
+      expect(svg.includes('animation:slam')).toBe(sp.cry !== undefined)
+      // every beat of the name, or the bubble
+      for (const word of sp.cry ? sp.cry.split(/[· ]/) : [sp.name]) expect(svg.includes(`>${word}<`)).toBe(true)
+      // the letters are the spell's own name
+      if (sp.cry) expect(sp.cry.replaceAll('·', '')).toBe(sp.name.toUpperCase())
+    }
+  }
 })

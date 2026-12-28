@@ -7,7 +7,7 @@
 // `sense` (et un joueur plus avare ou plus dépensier si besoin) ; les fonctions d'achat elles-mêmes
 // restent celles de game.ts.
 
-import { buyPotion, choosePerk, equip, forge, forgeCost, perkOffer, rarityOf, sell, baseById, isWorn, heroMax, PRICES, BAG_MAX } from '../../hooks/game'
+import { rnd, buyOffer, shopOffers, buyPotion, choosePerk, equip, forge, forgeCost, perkOffer, rarityOf, sell, baseById, isWorn, heroMax, PRICES, BAG_MAX } from '../../hooks/game'
 import type { Item, Progress, Quest } from '../../types'
 
 export type Player = { id: string; label: string; between(q: Quest): Quest }
@@ -40,7 +40,8 @@ export const passif: Player = {
   between: q => keepHp(q, takePerks(q.prog, offer => offer[0])),
 }
 
-const rank = (it: Item) => rarityOf(it.rarity).mult
+/** La rareté d'abord, la forge départage (une pièce +5 reste sous la rareté suivante). */
+const rank = (it: Item) => rarityOf(it.rarity).mult + 0.01 * (it.plus ?? 0)
 
 /** Pour chaque emplacement, porte la pièce la plus rare du sac. */
 function wearBest(p: Progress): Progress {
@@ -54,10 +55,10 @@ function wearBest(p: Progress): Progress {
   return prog
 }
 
-/** Joueur sensé : améliorations dans un ordre fixe, meilleure pièce portée, vend le surplus, garde 3 potions, forge. */
+/** Joueur sensé : améliorations dans un ordre fixe, meilleure pièce portée, vend le surplus, garde 3 potions, achète à l'étal, forge. */
 export const sense: Player = {
   id: 'sense',
-  label: 'sensé (améliorations au choix, meilleure pièce portée, revente, 3 potions, forge)',
+  label: 'sensé (améliorations au choix, meilleure pièce portée, revente, 3 potions, étal, forge)',
   between: q => {
     let prog = takePerks(q.prog, offer => PERK_ORDER.find(id => offer.includes(id)) ?? offer[0])
     prog = wearBest(prog)
@@ -65,6 +66,13 @@ export const sense: Player = {
     if (prog.bag.length >= BAG_MAX - 4) prog = sell(prog, prog.bag.filter(x => !isWorn(prog, x.uid)).map(x => x.uid)).prog
     // trois potions d'avance
     while (prog.potions < 3 && prog.gold >= PRICES.potion) prog = buyPotion(prog).prog
+    // l'étal : une pièce d'une rareté au-dessus de celle portée, s'il reste de quoi acheter 2 potions après
+    shopOffers(prog).forEach((o, i) => {
+      const slot = baseById(o.item.base)?.slot
+      const cur = slot && prog.bag.find(x => x.uid === prog.worn[slot])
+      if (o.sold || (cur && rarityOf(o.item.rarity).mult <= rarityOf(cur.rarity).mult) || prog.gold - o.price < 2 * PRICES.potion) return
+      prog = wearBest(buyOffer(prog, i).prog)
+    })
     // la forge : la pièce portée la moins chère à monter, s'il reste de quoi acheter 2 potions après
     for (let guard = 0; guard < 8; guard++) {
       const worn = prog.bag.filter(x => isWorn(prog, x.uid))
@@ -78,4 +86,31 @@ export const sense: Player = {
   },
 }
 
-export const PLAYERS: Record<string, Player> = { passif, sense }
+/**
+ * Joueur moyen, la base de l'équilibrage : il regarde le jeu un prompt sur six environ, et l'oublie
+ * complètement 20 prompts sur 60 (il travaille). Entre deux visites, ni amélioration, ni équipement, ni potion.
+ * Une visite : ses améliorations, sa meilleure pièce, 2 potions, un achat à l'étal s'il est meilleur, un niveau de forge.
+ */
+export const moyen: Player = {
+  id: 'moyen',
+  label: 'moyen (regarde le jeu un prompt sur six, l’oublie par périodes)',
+  between: q => {
+    const n = q.prog.prompts
+    if (n % 60 >= 40 || rnd(n * 3 + 1) >= 1 / 6) return q
+    let prog = wearBest(takePerks(q.prog, offer => offer[Math.floor(rnd(n + 7) * offer.length)] ?? offer[0]))
+    if (prog.bag.length >= BAG_MAX - 4) prog = sell(prog, prog.bag.filter(x => !isWorn(prog, x.uid)).map(x => x.uid)).prog
+    while (prog.potions < 2 && prog.gold >= PRICES.potion) prog = buyPotion(prog).prog
+    const i = shopOffers(prog).findIndex(o => {
+      const slot = baseById(o.item.base)?.slot
+      const cur = slot && prog.bag.find(x => x.uid === prog.worn[slot])
+      return !o.sold && prog.gold >= o.price && (!cur || rarityOf(o.item.rarity).mult > rarityOf(cur.rarity).mult)
+    })
+    if (i >= 0) prog = wearBest(buyOffer(prog, i).prog)
+    const worn = prog.bag.filter(x => isWorn(prog, x.uid)).map(it => ({ it, c: forgeCost(it) })).filter(x => x.c && prog.gold >= x.c.price)
+    worn.sort((a, b) => (a.c?.price ?? 0) - (b.c?.price ?? 0))
+    if (worn[0]) prog = forge(prog, worn[0].it.uid).prog
+    return keepHp(q, prog)
+  },
+}
+
+export const PLAYERS: Record<string, Player> = { passif, sense, moyen }

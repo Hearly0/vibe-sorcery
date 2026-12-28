@@ -9,7 +9,10 @@
 // `icon()` returns a whole <svg> document for the Svg element.
 
 import type { Foe, Slot } from '../types'
-import { BIOME_FOE_ICONS } from './biome-art'
+import { BIOME_FOE_ICONS, iconsOf } from './biome-art'
+import { FAMILIAR_MATS, FAMILIAR_ROWS } from './familiar-acts'
+import { TOOL_FOE_ICONS } from './tool-foe-art'
+import { TOOL_FOES } from './tool-foes'
 import { ALL_BIOME_FOES } from './biomes'
 
 type Tile = { tile: number; color: string; rows: readonly string[] }
@@ -49,6 +52,8 @@ const K: Record<string, Tile> = {
   chest: { tile: 302, color: '#bf7958', rows: ['.############.', '##.########.##', '#.##########.#', '#.##########.#', '#.##########.#', '#............#', '#####....#####', '#.....##.....#', '#.###.##.###.#', '#.###....###.#', '#.##########.#', '##..........##', '.############.'] },
   shrine: { tile: 560, color: '#e6482e', rows: ['#............#', '##############', '##############', '.############.', '..............', '..#...##...#..', '.############.', '..............', '..#........#..', '..#........#..', '.##........##.', '.##........##.', '.##........##.', '.##........##.'] },
   crystal: { tile: 523, color: '#3cacd7', rows: ['.....##.....', '....##.#....', '...####.#...', '..####.#.#..', '.######.#.#.', '######.#.#.#', '#.#.#......#', '.#.#.#....#.', '..#.#....#..', '...#.#..#...', '....#..#....', '.....##.....'] },
+  // the mage's companion: the scene's own drawing
+  familiar: iconsOf({ familiar: { rows: FAMILIAR_ROWS, mats: FAMILIAR_MATS } }, { familiar: 'z' }).familiar,
   dragon: { tile: 421, color: '#c0323a', rows: ['.........####.', '...........###', '....######..##', '..#########.##', '.#############', '.###.......##.', '####.##.##....', '######.#.#.#.#', '##############', '.#############', '#######.#.#.#.', '###..##......#', '.###..#######.', '..###.........'] },
   heart: { tile: 582, color: '#e6482e', rows: ['....######....', '..###....###..', '.####....####.', '.####....####.', '#####....#####', '#............#', '#............#', '#............#', '#............#', '#####....#####', '.####....####.', '.####....####.', '..###....###..', '....######....'] },
   coin: { tile: 188, color: '#f4b41b', rows: ['....####....', '..##....##..', '.#...##...#.', '.#.######.#.', '#..##..##..#', '#.###..###.#', '#.###..###.#', '#..##..##..#', '.#.######.#.', '.#...##...#.', '..##....##..', '....####....'] },
@@ -146,19 +151,19 @@ export function spellIcon(id: string): string {
 }
 
 export function foeIcon(foe: Foe): string {
-  return svg(`foe:${foe}`, K[foe] ?? BIOME_FOE_ICONS[foe as keyof typeof BIOME_FOE_ICONS])
+  return svg(`foe:${foe}`, K[foe] ?? BIOME_FOE_ICONS[foe as keyof typeof BIOME_FOE_ICONS] ?? TOOL_FOE_ICONS[foe as keyof typeof TOOL_FOE_ICONS])
 }
 
 export type Misc =
   | 'potion' | 'chest' | 'shrine' | 'crystal' | 'dragon' | 'heart' | 'coin' | 'ko'
   | 'sword' | 'bag' | 'shop' | 'ency' | 'scroll' | 'clover' | 'shield' | 'up' | 'hammer' | 'dice' | 'skull'
   | 'trophy' | 'flag' | 'bubble' | 'gear' | 'fire' | 'arrows' | 'flask' | 'key' | 'play' | 'nope' | 'xp' | 'person'
-  | 'book'
+  | 'book' | 'familiar'
 export function miscIcon(id: Misc): string {
   return svg(`misc:${id}`, K[id === 'book' ? 'grimoire' : id])
 }
 
-const FOES: readonly Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...ALL_BIOME_FOES]
+const FOES: readonly Foe[] = ['slime', 'bat', 'bug', 'ghost', 'golem', ...TOOL_FOES, ...ALL_BIOME_FOES]
 
 /** Any icon by its id: a misc one (`coin`), a monster (`foe:bat`), a spell (`spell:pew`), a piece (`item:cape`); '' when unknown. */
 export function iconById(id: string): string {

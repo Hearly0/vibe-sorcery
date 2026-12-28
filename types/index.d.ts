@@ -5,9 +5,11 @@ export type Tab = 'combat' | 'butin' | 'inventaire' | 'grimoire' | 'boutique' | 
 /** The page open in the encyclopedia. */
 export type Page = 'sorts' | 'objets' | 'raretes' | 'monstres' | 'pv' | 'niveaux'
 export type EventKind = 'foe' | 'chest' | 'shrine' | 'thought'
-export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem' | BiomeFoe
+export type Foe = 'slime' | 'bat' | 'bug' | 'ghost' | 'golem' | BiomeFoe | ToolFoe
 /** The monsters of the three themed biomes (see hooks/biomes.ts). */
 export type BiomeFoe = 'glitch' | 'conflict' | 'infloop' | 'popup' | 'vine' | 'crawler' | 'gargoyle' | 'knight'
+/** The monsters of Claude's other tools (see hooks/tool-foes.ts): connectors, computer use, skills, and git, tests and rm in Bash. */
+export type ToolFoe = 'imp' | 'puppet' | 'mimic' | 'hydra' | 'flaky' | 'reaper'
 /** Where the road runs: the default scenery, or a biome that follows what Claude does. */
 export type BiomeId = 'default' | 'code' | 'jungle' | 'castle'
 /**
@@ -20,8 +22,8 @@ export type Fx = 'orb' | 'fire' | 'bolt' | 'ice' | 'beam' | 'meteor' | 'void'
 /** Where a piece of equipment is worn. */
 export type Slot = 'arme' | 'tete' | 'corps' | 'bijou'
 export type Rarity = 'commun' | 'rare' | 'epique' | 'legendaire'
-/** One piece of equipment found on the road: `base` names its kind (see BASES in game.ts). */
-export type Item = { uid: number; base: string; rarity: Rarity }
+/** One piece of equipment found on the road: `base` names its kind (see BASES in game.ts), `plus` its forge level (none: never forged). */
+export type Item = { uid: number; base: string; rarity: Rarity; plus?: number }
 /** The uid worn in each slot, 0 when empty. */
 export type Worn = { arme: number; tete: number; corps: number; bijou: number }
 
@@ -30,7 +32,9 @@ export type Worn = { arme: number; tete: number; corps: number; bijou: number }
  * In a swarm fight, `targets` are the monsters it hit, `hits` the damage each took,
  * and `hurt` what the survivors struck back with (below 0 when a Git spell undid more than that).
  */
-export type Cast = { spell: string; chance: number; damage: number; targets?: number[]; hits?: number[]; hurt?: number }
+/** The two faces of the spell that takes its shape from the sky: the sun is fire, the moon is ice. */
+export type SkyForm = 'sun' | 'moon'
+export type Cast = { spell: string; form?: SkyForm; chance: number; damage: number; targets?: number[]; hits?: number[]; hurt?: number }
 
 /** One monster of a swarm: its HP, and the cast that finished it (-1 if it fled). */
 export type SwarmFoe = { max: number; dies: number }
@@ -49,6 +53,8 @@ export type MapEvent = {
   kills: number
   /** True when the whole swarm went down (otherwise the rest flee). */
   killed: boolean
+  /** The lights the familiars threw before the first spell (1.7): whose, at which monster, for how much. */
+  helps?: { mate: string; target: number; damage: number }[]
   /** Damage the hero took during this event. */
   hurt: number
   gold: number
@@ -74,7 +80,8 @@ export type DuelMove = 'intro' | 'hero' | 'dragon' | 'fall'
  * The dragon of the answer. `cast` is the hero's last spell at it; `breaths`
  * counts its fire breaths, `breath` what the last one cost the hero (0 = blocked).
  */
-export type Boss = { hp: number; max: number; cast: Cast; casts: number; at: number; move: DuelMove; breaths: number; breath: number }
+/** `dealt`: the full damage of every spell cast at it, before its resistance (absent on a duel begun in an older version). */
+export type Boss = { hp: number; max: number; cast: Cast; casts: number; at: number; move: DuelMove; breaths: number; breath: number; dealt?: number }
 
 /** How hard the current prompt is, and why. */
 export type Difficulty = {
@@ -162,6 +169,10 @@ export type Progress = {
   pending: number
   /** Grimoire pages found in chests, one entry per page: the id of its spell (1.5; older saves: read as []). */
   pages?: string[]
+  /** The damage record: the most dealt to the wyrm in one duel won (1.7; older saves: none yet). */
+  best?: number
+  /** When this game was started over or taken back (restart.ts): two saves of different eras are never compared. */
+  era?: number
 }
 
 /** What this prompt has gathered so far. */
@@ -180,7 +191,12 @@ export type Run = {
   found: Item[]
   /** Gold from items sold because the bag was full. */
   sold: number
+  /** Grimoire pages found during this prompt, in chests and at shrines (1.7). */
+  pages?: PageFound[]
 }
+
+/** A grimoire page found: its spell, and how many of that spell's pages the hero then has. */
+export type PageFound = { spell: string; n: number }
 
 export type Loot = {
   prompt: number
@@ -197,8 +213,31 @@ export type Loot = {
   ko: number
   kills: number
   diff: Difficulty
+  /** The duel won: all the damage dealt to the wyrm, and the gold and XP it paid (before a knock-out's cut), and the record it had to beat (0: none yet). Absent without one. */
+  /** The grimoire pages found during the prompt, in chests and at shrines (1.7; absent: none). */
+  pages?: PageFound[]
+  wyrm?: { dealt: number; gold: number; xp: number; before: number }
   /** Clock time the loot screen opened. */
   at: number
+}
+
+/** A familiar: the spirit of a subagent, or of a session started beside this one (hooks/companion.ts). */
+export type Mate = {
+  id: string
+  from: 'agent' | 'session'
+  /** Its place beside the hero; past the ones drawn, it is only counted. */
+  slot: number
+  /** Clock time it came. */
+  at: number
+  /** The tools its subagent used. */
+  acts: number
+  /** The lights it can still throw. */
+  light: number
+  /** The coins it picked up, and when it took the last one. */
+  coins: number
+  pickAt?: number
+  /** Its work ended: when, how, and what it brought back. */
+  left?: { at: number; ok: boolean; gold: number }
 }
 
 export type Quest = {
@@ -222,10 +261,12 @@ export type Quest = {
   log: string[]
   /** The page open in the encyclopedia. */
   page: Page
-  /** Whether the skin chooser is open under the header. */
-  skins: boolean
+  /** The tabs just opened, until the player looks at them (hooks/tabs.ts). */
+  fresh?: readonly Tab[]
   /** The biome the road is in (absent in a state from before 1.6: the default scenery). */
   biome?: BiomeTrack
+  /** The familiars with the hero, one per subagent or session at work (1.7; absent: none). */
+  mates?: readonly Mate[]
 }
 
 /** The town (1.6): why the hero waits there while Claude waits for the player. */

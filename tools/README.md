@@ -33,6 +33,20 @@ node tools/simulate.mjs --prompts 500 --seeds 10 --player sense
 
 Pour comparer un réglage : lancer une fois, changer une constante dans `hooks/game.ts`, relancer avec `--out tools/out/apres`, ouvrir les deux rapports.
 
+## Suivre l'équilibrage d'une version à l'autre
+
+Après chaque changement de stats, de prix, de monstres ou de butin :
+
+```bash
+node tools/balance.mjs --label "1.8 · ce qui change"
+```
+
+La mesure (10 graines, toujours les mêmes prompts, les trois joueurs) s'ajoute à `tools/balance/mesures.json`, et la page `tools/out/equilibrage.html` se redessine avec l'avant et l'après. Un nom déjà pris est remplacé. `--page` redessine sans mesurer. Les fourchettes visées, une série par joueur, sont dans `tools/balance/cibles.json`.
+
+- **La base est le joueur `moyen`** : il regarde le jeu un prompt sur six et l'oublie 20 prompts sur 60. `sense` et `passif` donnent les deux extrêmes.
+- Une nouvelle façon de dépenser l'or doit être ajoutée à `moyen` et à `sense` (`sim/player.ts`), sinon la courbe ne bouge pas.
+- Si le simulateur lui-même change, remesurer aussi les anciennes versions (`git archive <tag>`, puis y copier `tools/`), sinon elles ne se comparent plus.
+
 ## Comment c'est fait
 
 | Fichier | Rôle |
@@ -60,9 +74,11 @@ Tests : `tests/simulate.test.ts` (lancés avec les autres par `claude plugin tes
 - **Sorts** : rien à faire si les nouveaux sorts sont dans `SPELLS` / `BASES` (le moteur les tire lui-même). Un nouvel effet hors de `buildEvent` / `duelMove` se branche dans `engine.ts`.
 - **Biomes** : si `buildEvent` prend un biome (ou le lit du `Quest`), le passer dans `takeEvent` ; si le biome dépend du prompt, l'ajouter au profil (`profile.ts`).
 - **Ville** : les nouveaux achats et services sont des décisions du joueur : les ajouter à `sense` dans `player.ts` (et un joueur plus avare ou plus dépensier si utile). Une nouvelle phase entre deux prompts se joue dans `simulateSeed` (`run.ts`), après `player.between`.
-- **Rythme (réapparition, effort)** : l'effort est déjà tiré pour chaque prompt (`PromptProfile.effort`) mais pas encore lu ; la durée (`seconds`) aussi. Les passer au moteur dans `playPrompt` (`engine.ts`). Une nouvelle règle de KO ou de réapparition dans `hurtHero` est prise d'office.
+- **Rythme (réapparition, effort)** : l'effort pèse sur la difficulté et les outils longs ramènent des vagues (`WAVES` dans `engine.ts` : Bash relevé dans de vraies sessions, le reste estimé). Une nouvelle règle de KO ou de réapparition dans `hurtHero` est prise d'office.
 - **Nouvelles mesures** : ajouter le champ à `PromptRecord` (`engine.ts`), sa moyenne à `summarize` (`run.ts`) et, si besoin, une courbe à `CHARTS` (`report.ts`).
 
 ## Les aperçus du README
 
 `node tools/apercus.mjs` redessine les images animées du README (`docs/*.svg` en français, `docs/*-en.svg` en anglais) avec le vrai code de la scène, en boucle. À relancer après un changement de dessin ou de texte.
+
+`node tools/galerie.mjs` écrit `tools/out/galerie.html` : une page qui joue à la demande chaque monstre, chaque sort crié et les pages de grimoire, hors du jeu.

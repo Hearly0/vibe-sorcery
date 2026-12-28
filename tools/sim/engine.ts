@@ -10,12 +10,13 @@
 //   endPrompt    ↔ apply() case 'end'
 // Le test « parité » de tests/simulate.test.ts joue un prompt dans le vrai mod et ici, et compare.
 
-import { duelMove, finalize, freshRun, heroMax, hurtHero, kindFor, NEUTRAL, NEW_SAVE, restHeal, setAutoPotion, summonBoss, buildEvent, addItem, difficulty } from '../../hooks/game'
+import { foeFor, rnd, duelMove, finalize, freshRun, heroMax, hurtHero, kindFor, NEUTRAL, NEW_SAVE, restHeal, setAutoPotion, summonBoss, buildEvent, addItem, takePage, difficulty } from '../../hooks/game'
+import { payEvent, respawns, withEffort } from '../../hooks/rhythm'
 import type { Difficulty, EventKind, Loot, Quest } from '../../types'
 import type { PromptProfile } from './profile'
 
 /** Les durées du duel dans register.tsx (en ms) : l'entrée, un coup, un coup pressé, les caractères qui pressent un coup. */
-export const DUEL = { intro: 1200, move: 1300, haste: 750, bossMin: 1200 + 2 * 1300, charsPerHaste: 300, maxHaste: 4 }
+export const DUEL = { intro: 2300, move: 1300, haste: 750, bossMin: 2300 + 2 * 1300, charsPerHaste: 300, maxHaste: 4 }
 /** Vitesse d'affichage d'une réponse (caractères par seconde) : elle règle combien de coups dure le duel. */
 export const STREAM_CPS = 250
 
@@ -37,7 +38,6 @@ export function newQuest(nonce = 0): Quest {
     pick: 0,
     log: [],
     page: 'sorts',
-    skins: false,
   }
 }
 
@@ -50,14 +50,41 @@ export function startPrompt(q: Quest, diff: Difficulty, now: number): { q: Quest
   }
 }
 
+/**
+ * La commande d'un Bash fictif : 12 % de git, 12 % de tests, 4 % de rm (proportions relevées dans de
+ * vraies sessions), le reste ordinaire. Tirée du nonce, à part du hasard du profil : les prompts ne changent pas.
+ */
+function bashCommand(nonce: number): string {
+  const r = rnd(nonce * 7 + 3)
+  return r < 0.12 ? 'git status' : r < 0.24 ? 'npm test' : r < 0.28 ? 'rm -r build' : 'ls'
+}
+
+/**
+ * Les vagues qui reviennent pendant un outil long (toutes les 4 s, 4 au plus après la première).
+ * Pour chaque outil, la chance de durer plus de 4, 8, 12 puis 16 secondes. Bash : relevé dans de vraies
+ * sessions. Les autres, trop rares pour être relevés, sont des estimations.
+ */
+const WAVES: Record<string, readonly number[]> = {
+  Bash: [0.23, 0.145, 0.094, 0.064],
+  Agent: [0.9, 0.85, 0.8, 0.75],
+  WebSearch: [0.6, 0.35, 0.25, 0.2],
+  WebFetch: [0.5, 0.25, 0.1, 0.05],
+  mcp: [0.25, 0.12, 0.06, 0.04],
+  autre: [0.05, 0.02, 0.01, 0],
+}
+function extraWaves(tool: string, nonce: number): number {
+  const r = rnd(nonce * 11 + 5)
+  return (WAVES[tool] ?? WAVES[tool.startsWith('mcp__') ? 'mcp' : 'autre'] ?? []).filter(p => r < p).length
+}
+
 /** case 'event' : un monstre, un coffre, un sanctuaire ou un cristal ; cumulé dans le Run. */
-export function takeEvent(q: Quest, kind: EventKind, tool: string, now: number): Quest {
+export function takeEvent(q: Quest, kind: EventKind, tool: string, now: number, input?: unknown, horde = 1): Quest {
   const duel = q.boss !== null
-  const ev = buildEvent(q, kind, tool, tool, now, 1)
+  const ev = payEvent(buildEvent(q, kind, tool, tool, now, 1, kind === 'foe' ? foeFor(tool, input) : undefined), horde, q.diff, rnd(q.nonce * 3 + 11))
   const hit = hurtHero(q, ev.hurt)
   const potions = hit.potions + (ev.potion ? 1 : 0)
   const got = ev.item ? addItem({ ...q.prog, potions }, ev.item) : undefined
-  const prog = got ? got.prog : { ...q.prog, potions }
+  const prog = takePage(got ? got.prog : { ...q.prog, potions }, ev.page)
   const kept = got?.kept ? prog.bag[prog.bag.length - 1] : undefined
   const run = {
     ...q.run,
@@ -68,10 +95,11 @@ export function takeEvent(q: Quest, kind: EventKind, tool: string, now: number):
     shrines: q.run.shrines + (ev.kind === 'shrine' ? 1 : 0),
     thoughts: q.run.thoughts + (ev.kind === 'thought' ? 1 : 0),
     potions: q.run.potions + (ev.potion ? 1 : 0),
-    events: q.run.events + 1,
+    events: q.run.events + (horde > 1 ? 0 : 1),
     ko: q.run.ko + hit.ko,
     found: kept ? [...q.run.found, kept] : q.run.found,
     sold: q.run.sold + (got?.gold ?? 0),
+    ...(ev.page ? { pages: [...(q.run.pages ?? []), ev.page] } : {}),
   }
   // pendant le duel, le mod ne fait pas avancer le nonce (register.tsx, première branche de 'event')
   return { ...q, prog, heroHp: hit.heroHp, run, steps: q.steps + 1, ...(duel ? {} : { phase: 'event' as const, ev, at: now, nonce: q.nonce + 1 }) }
@@ -155,7 +183,7 @@ export const DEFAULT_PLAY: PlayOptions = { autoPotion: true, cps: STREAM_CPS }
 export function playPrompt(q0: Quest, p: PromptProfile, clock: number, o: PlayOptions = DEFAULT_PLAY): { q: Quest; record: PromptRecord } {
   setAutoPotion(o.autoPotion)
   let now = clock
-  const diff = difficulty(p.usage)
+  const diff = withEffort(difficulty(p.usage), p.effort)
   let q = startPrompt(q0, diff, now).q
   const hpStart = q.heroHp
   const potBefore = q.prog.potions
@@ -171,7 +199,16 @@ export function playPrompt(q0: Quest, p: PromptProfile, clock: number, o: PlayOp
     }
     for (const tool of step.tools) {
       if (/wrap_up/.test(tool)) q = summon(q, (now += 1000))
-      else q = takeEvent(q, kindFor(tool), tool, (now += 3000))
+      else {
+        const kind = kindFor(tool)
+        const input = tool === 'Bash' ? { command: bashCommand(q.nonce) } : undefined
+        const waves = respawns(tool, kind) && !q.boss ? extraWaves(tool, q.nonce) : 0
+        q = takeEvent(q, kind, tool, (now += 3000), input)
+        for (let w = 2; w <= waves + 1; w++) {
+          low()
+          q = takeEvent(q, kind, tool, (now += 4000), input, w)
+        }
+      }
       low()
     }
   }

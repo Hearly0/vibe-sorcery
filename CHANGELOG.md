@@ -1,5 +1,52 @@
 # Release notes · Notes de version
 
+## 1.7.0 · The bestiary · Le bestiaire
+
+- **Six new monsters, one for each family of Claude's tools**: the Portal Imp for connectors (Drive, Calendar, Gmail…), the Puppet for computer use, the Mimic Grimoire for skills. The golem keeps only the tools that match nothing.
+- **Six nouveaux monstres, un par famille d'outils de Claude** : le Diablotin de portail pour les connecteurs (Drive, Agenda, Gmail…), la Marionnette pour l'ordinateur piloté, le Grimoire mimique pour les compétences. Le golem ne garde que les outils qui ne correspondent à rien.
+- **Bash read by its command**: `git` brings the Branch Hydra, a test run (`npm test`, `pytest`, `vitest`…) the Flaky Test that flickers in and out of sight, and `rm` the rm -rf Reaper: rare, alone, it hits hard and pays well. Every other command stays a slime.
+- **Bash lu selon sa commande** : `git` amène l'Hydre des branches, un lancement de tests (`npm test`, `pytest`, `vitest`…) le Test instable qui clignote, là puis pas là, et `rm` la Faucheuse rm -rf : rare, seule, elle frappe fort et rapporte gros. Toutes les autres commandes restent des slimes.
+- These six come out in every biome, and a swarm that comes back during a long tool is the same monster. All of them are in the Encyclopedia and the rules.
+- Ces six sortent dans tous les biomes, et la horde qui revient pendant un outil long est le même monstre. Tous ont leur fiche dans l'Encyclopédie et dans les règles.
+- **The forge now goes from +1 to +5**: a small bonus per level, and the rarity no longer changes. A better rarity has to be found or bought. Pieces already forged keep their rarity. The merchant no longer sells legendary gear: it comes from chests and the wyrm.
+- **La forge va maintenant de +1 à +5** : un petit bonus par niveau, et la rareté ne change plus. Une meilleure rareté se trouve ou s'achète. Les pièces déjà forgées gardent leur rareté. Le marchand ne vend plus de légendaires : elles viennent des coffres et du wyrm.
+- **Damage to the wyrm makes the loot**: a big counter climbs with every spell of the duel, and gold, XP and the piece's rarity climb with it. Weapon, spells and upgrades now count against the wyrm too.
+- **Les dégâts au wyrm font le butin** : un gros compteur grimpe à chaque sort du duel, et l'or, l'XP et la rareté de la pièce montent avec lui. L'arme, les sorts et les améliorations comptent maintenant aussi contre le wyrm.
+- **A wyrm that moves**: it flies in and lands in front of the hero, turns its head from heavy blows, opens its jaws to breathe fire, and falls to the ground when beaten.
+- **Un wyrm qui bouge** : il arrive en volant et se pose devant le héros, détourne la tête sur les gros coups, ouvre la gueule pour cracher du feu, et s'écroule au sol quand il est vaincu.
+- **Monsters that act**: the slime, the bat, the ghost, the bug and the golem now move, take the blow, come at the hero and each die their own way.
+- **Des monstres qui agissent** : le slime, la chauve-souris, le fantôme, l'insecte et le golem bougent, encaissent, attaquent le héros et meurent chacun à leur façon.
+- **Familiars: your subagents fight beside the mage.** When Claude sends a subagent, or a session beside this one, a small spirit joins the mage and stays until that work is done, even over several prompts. It throws its light at the monsters, picks up coins on the road and brings back a little loot at the end.
+- **Les familiers : tes sous-agents se battent aux côtés du mage.** Quand Claude lance un sous-agent, ou une session à côté, un petit esprit rejoint le mage et reste jusqu'à la fin de ce travail, même sur plusieurs prompts. Il lance sa lumière sur les monstres, ramasse des pièces en route et rapporte un petit butin à la fin.
+- **Six monsters redrawn**, each with its own entrance, attack and death: the Glitch is now a giant crack full of eyes that darkens the sky and grabs the mage, and comes alone; the Merge Conflict is two goblins tearing one file apart; the Portal Imp charges with its fork and is pulled back into its portal; the Pop-up is a real ad; the Gargoyle is a statue that wakes; the Deprecated Knight an empty, rusty armor.
+- **Six monstres redessinés**, chacun avec son arrivée, son attaque et sa mort : le Glitch est maintenant une fissure géante pleine d'yeux qui éteint le ciel et saisit le mage, et il vient seul ; le Conflit de fusion, deux gobelins qui s'arrachent un fichier ; le Diablotin charge avec sa fourche et se fait ravaler par son portail ; le Pop-up est une vraie pub ; la Gargouille, une statue qui se réveille ; le Chevalier obsolète, une armure rouillée et vide.
+- **Fairer fights**: more HP at every level, monsters that hit less hard as the difficulty climbs, and swarms of a long command that bite less as they pay less. The difficulty's gold and XP bonus comes down a little with the danger.
+- **Des combats plus justes** : plus de PV à chaque niveau, des monstres qui frappent moins fort quand la difficulté monte, et les hordes d'une longue commande mordent moins à mesure qu'elles rapportent moins. Le bonus d'or et d'XP de la difficulté baisse un peu avec le danger.
+- **A simpler start**: a new game shows three tabs instead of eight. The others open when they are of use, and the game says so. The skin is now chosen in the Settings.
+- **Un début plus simple** : une nouvelle partie montre trois onglets au lieu de huit. Les autres s'ouvrent quand ils servent, et le jeu l'annonce. Le skin se choisit maintenant dans les Réglages.
+- **Start over**: `/sorcery reset` starts a new game, and `/sorcery restore` takes the old one back.
+- **Recommencer** : `/sorcery reset` lance une nouvelle partie, et `/sorcery restaurer` reprend l'ancienne.
+- **The three strongest spells shake the scene**: Firestorm swells a second sun over the hero's head and hurls it at the swarm, Hard Reset stops a giant clock and runs it backwards, and Forbidden Purge gathers the light into an orb, crushes it, then strikes. All three hit in impact frames, with no life bar or name in the way, and one big damage total at the end.
+- **Les trois sorts les plus puissants secouent la scène** : Cataclysme fait gonfler un second soleil au-dessus du mage, qui le jette sur la horde, Temps zéro arrête une horloge géante et la fait tourner à l'envers, et Purge interdite aspire la lumière dans une orbe, l'écrase, puis frappe. Les trois frappent en impact frames, sans barre de vie ni nom par-dessus, avec un seul gros total de dégâts à la fin.
+- **Firestorm follows the sky**: under the moon it becomes Moonfall, an ice spell: a white moon leaves the sky, comes over the hero, and he throws it. Under the sun it stays fire. Where neither shows (the Code Flux, the wyrm's lair), one or the other at random.
+- **Cataclysme suit le ciel** : sous la lune, il devient Cataclysme Lune, un sort de glace : une lune toute blanche se détache du ciel, vient au-dessus du mage, et il la jette. Sous le soleil, c'est Cataclysme Soleil, un sort de feu. Là où on ne voit ni l'un ni l'autre (flux de code, antre du wyrm), c'est au hasard.
+- **New French names**: Tempête de feu is now Cataclysme, and Retour arrière is Temps zéro. The English names stay.
+- **Deux nouveaux noms** : Tempête de feu devient Cataclysme et Retour arrière devient Temps zéro, plus courts à crier.
+- **A bigger game screen**: the scene now fills the width of the pane, up to 40% of the room the game shares with the chat. It used to stay small however wide the pane was.
+- **Un écran de jeu plus grand** : la scène remplit maintenant la largeur du panneau, jusqu'à 40 % de la place que le jeu partage avec le chat. Avant, elle restait petite même dans un grand panneau.
+- **Grimoire pages, better paced**: every spell could be learned by level 7. A spell's pages now turn up only from 3 levels before its own, and those of Forbidden Purge from level 18. They are rarer, but shrines can give them too. Spells already learned are kept. A page found now shows in the scene, in the journal and in the loot.
+- **Des pages de grimoire mieux dosées** : on pouvait connaître tous les sorts dès le niveau 7. Les pages d'un sort n'apparaissent plus que 3 niveaux avant le sien, et celles de la Purge interdite dès le niveau 18. Elles sont plus rares, mais les sanctuaires en donnent aussi. Les sorts déjà appris sont gardés. Une page trouvée se voit maintenant dans la scène, dans le journal et dans le butin.
+- **Chest, shrine and thought crystal redrawn**: the chest opens on its gold, the shrine is a red gate whose lanterns light with the plan, the crystal cracks and bursts.
+- **Coffre, sanctuaire et cristal de pensée redessinés** : le coffre s'ouvre sur son or, le sanctuaire est un portail rouge dont les lanternes s'allument avec le plan, le cristal se fend et éclate.
+- **On a computer only**: the game is no longer drawn on a phone. A session followed from the phone still counts.
+- **Sur ordinateur seulement** : le jeu ne s'affiche plus sur téléphone. Une session suivie depuis le téléphone compte toujours.
+- **Damage record**: the game keeps your best duel, and says so on the spot when you beat it. It is in the Book of requests.
+- **Record de dégâts** : le jeu garde ton meilleur duel et l'annonce sur le moment quand tu le bats. Il est dans le Livre des requêtes.
+- **Spells in a speech bubble**: the hero says his line of code in a bubble over his head, instead of a banner across the top.
+- **Les sorts dans une bulle** : le héros dit sa ligne de code dans une bulle au-dessus de sa tête, au lieu d'un bandeau en haut.
+- **The three strongest spells are shouted**: Firestorm, Hard Reset and Forbidden Purge slam their name on the ground beat by beat, in thick outlined letters, like a special move in an anime; then the spell leaves.
+- **Les trois sorts les plus puissants sont criés** : Cataclysme, Temps zéro et Purge interdite claquent leur nom en géant, syllabe par syllabe, avec de gros contours, comme une technique d'animé ; puis le sort part.
+
 ## 1.6.1
 
 - **The scene no longer goes missing on the way to the jungle**: with a swarm on the road, the crossfade between two biomes made a drawing too heavy for the pane, which refused it. The same pixels are now written in about a third less space.

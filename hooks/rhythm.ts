@@ -1,5 +1,5 @@
 import { dec, L } from './i18n'
-import type { Difficulty, Effort, EventKind, MapEvent } from '../types'
+import type { Difficulty, Effort, EventKind, Foe, MapEvent } from '../types'
 
 // The rhythm of the fights (1.6): pure functions, no `$`. register.tsx holds the
 // timers and the queue; everything it decides goes through here.
@@ -26,7 +26,8 @@ const CALM_TOOLS = /AskUserQuestion|ExitPlanMode|EnterPlanMode|request_access|wr
  * from an older one does nothing), `live` counts the tool calls still running,
  * `hordes` the swarms this state brought already, `on` whether it brings more.
  */
-export type Beat = { gen: number; live: number; tool: string; label: string; hordes: number; on: boolean }
+/** `foe` is the monster the tool brought (its swarm comes back as the same one: a long `npm test` stays a flaky test). */
+export type Beat = { gen: number; live: number; tool: string; label: string; hordes: number; on: boolean; foe?: Foe }
 
 export const CALM: Beat = { gen: 0, live: 0, tool: '', label: '', hordes: 0, on: false }
 
@@ -36,8 +37,8 @@ export function respawns(tool: string, kind: EventKind): boolean {
 }
 
 /** A tool call starts: a new state, its first swarm already on the road. */
-export function beatStart(b: Beat, tool: string, label: string, kind: EventKind): Beat {
-  return { gen: b.gen + 1, live: b.live + 1, tool, label, hordes: 1, on: respawns(tool, kind) }
+export function beatStart(b: Beat, tool: string, label: string, kind: EventKind, foe?: Foe): Beat {
+  return { gen: b.gen + 1, live: b.live + 1, tool, label, hordes: 1, on: respawns(tool, kind), ...(foe ? { foe } : {}) }
 }
 
 /** A tool call is over: the state ends with the last call still running. */
@@ -115,7 +116,16 @@ export function payEvent(ev: MapEvent, horde: number, d: Pick<Difficulty, 'effor
   const e = effortPay(d)
   const h = hordePay(horde)
   if (h === 1 && e.gold === 1 && e.xp === 1) return ev
-  return { ...ev, gold: Math.floor(ev.gold * h * e.gold + r), xp: Math.floor(ev.xp * h * e.xp + r) }
+  // a swarm that pays less bites less, as much: a long command must not empty the hero for a few coins
+  let raw = 0
+  let hurt = 0
+  const casts = (h < 1 ? ev.casts : []).map(c => {
+    raw += (c.hurt ?? 0) * h
+    const bite = Math.round(raw) - hurt
+    hurt += bite
+    return c.hurt === undefined ? c : { ...c, hurt: bite }
+  })
+  return { ...ev, ...(h < 1 && ev.kind === 'foe' ? { casts, hurt } : {}), gold: Math.floor(ev.gold * h * e.gold + r), xp: Math.floor(ev.xp * h * e.xp + r) }
 }
 
 /** The effort, worded small beside the difficulty. */
